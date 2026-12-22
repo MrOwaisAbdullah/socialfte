@@ -1,7 +1,6 @@
 """Tests for the weekly digest — Week 4, US5.
 
-Verifies a week with published posts produces a summary sent via Discord and appended
-to MEMORY.md, and a week with zero posts reports the absence of activity.
+Verifies a week with published posts produces a summary sent via Discord, and a week with zero posts reports the absence of activity.
 """
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -27,8 +26,8 @@ def mock_deps():
 
 
 @pytest.mark.asyncio
-async def test_weekly_digest_with_posts(mock_deps, tmp_path, brand):
-    """A week with published posts produces a summary sent via Discord and appended to MEMORY.md."""
+async def test_weekly_digest_with_posts(mock_deps, brand):
+    """A week with published posts produces a summary sent via Discord."""
     from jobs.weekly_digest import _digest_for_brand as weekly_digest
 
     mock_post = MagicMock(id="post-1", platform="instagram", published_at=MagicMock(),
@@ -49,24 +48,18 @@ async def test_weekly_digest_with_posts(mock_deps, tmp_path, brand):
     mock_session.add = AsyncMock()
     mock_session.commit = AsyncMock()
 
-    mock_memory = tmp_path / "MEMORY.md"
-
     with patch("jobs.weekly_digest.Runner.run", new_callable=AsyncMock) as mock_run:
         mock_result = MagicMock()
-        mock_result.final_output = "Good week — 1 post on Instagram, top reach 150."
+        mock_result.final_output = "Good week. 1 post on Instagram, top reach 150."
         mock_run.return_value = mock_result
 
         with patch("notify.discord.send", new_callable=AsyncMock) as mock_send:
-            with patch("jobs.weekly_digest.settings.MEMORY_MD_PATH", str(mock_memory)):
-                await weekly_digest(brand)
-                assert mock_send.called
-                assert mock_memory.exists()
-                content = mock_memory.read_text(encoding="utf-8")
-                assert "Week of" in content
+            await weekly_digest(brand)
+            assert "top reach 150" in mock_send.await_args.args[0]
 
 
 @pytest.mark.asyncio
-async def test_weekly_digest_zero_posts(mock_deps, tmp_path, brand):
+async def test_weekly_digest_zero_posts(mock_deps, brand):
     """A week with zero published posts reports absence of activity."""
     from jobs.weekly_digest import _digest_for_brand as weekly_digest
 
@@ -79,12 +72,6 @@ async def test_weekly_digest_zero_posts(mock_deps, tmp_path, brand):
     mock_session.add = AsyncMock()
     mock_session.commit = AsyncMock()
 
-    mock_memory = tmp_path / "MEMORY.md"
-    mock_memory.write_text("# History", encoding="utf-8")
-
     with patch("notify.discord.send", new_callable=AsyncMock) as mock_send:
-        with patch("jobs.weekly_digest.settings.MEMORY_MD_PATH", str(mock_memory)):
-            await weekly_digest(brand)
-            assert mock_send.called
-            content = mock_memory.read_text(encoding="utf-8")
-            assert "no posts" in content.lower() or "No posts" in content
+        await weekly_digest(brand)
+        assert "no posts" in mock_send.await_args.args[0].lower()

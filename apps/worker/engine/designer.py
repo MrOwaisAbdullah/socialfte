@@ -61,7 +61,7 @@ def quote_of(facts: list, limit: int):
 
 
 def choose(content_type: str, has_photo: bool, facts: list, recent: list[str], seed: int,
-           urdu: bool = False, exclude: set = frozenset()) -> tuple[str, dict[str, float]]:
+           urdu: bool = False, exclude: set = frozenset(), penalty: dict | None = None) -> tuple[str, dict[str, float]]:
     """`recent` is the layouts used, newest first. Picks among the three best."""
     def can_carry(family: str) -> bool:
         if family in PHOTO_FAMILIES and not has_photo:
@@ -79,7 +79,8 @@ def choose(content_type: str, has_photo: bool, facts: list, recent: list[str], s
     for family in fresh:
         since = recent.index(family) if family in recent else 10
         photo_fit = 30 if family in PHOTO_FAMILIES else 20
-        scores[family] = 40 + photo_fit + 2 * min(since, 10) + 5  # 5: no results to learn from yet
+        # Points come off a layout the reviewer keeps rejecting for how it looks.
+        scores[family] = 45 + photo_fit + 2 * min(since, 10) - (penalty or {}).get(family, 0)
     best = sorted(scores, key=lambda f: (-scores[f], f))
     rng = random.Random(seed)
     top = rng.sample(best, len(best)) if len(set(scores.values())) == 1 else best

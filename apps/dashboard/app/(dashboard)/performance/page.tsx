@@ -2,6 +2,7 @@
 // Reads metrics joined to posts, grouped by platform and window.
 // Styled per the existing dashboard conventions (forest green / gold / Instrument Serif / Archivo).
 import { currentBrandId } from '@/lib/brand';
+import ResultsSummary from '@/components/ResultsSummary';
 
 export const dynamic = "force-dynamic";
 
@@ -61,6 +62,7 @@ export default async function PerformancePage() {
       <p className="font-body text-muted">
         Engagement metrics for published posts, collected every 6 hours.
       </p>
+      <ResultsSummary />
 
       {metrics.length === 0 ? (
         <p className="font-body italic text-muted">

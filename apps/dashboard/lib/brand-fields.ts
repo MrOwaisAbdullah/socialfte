@@ -34,7 +34,7 @@ export function parseBrandUpdate(body: unknown): { values: BrandUpdate } | { err
   const values: BrandUpdate = {};
 
   for (const [key, raw] of Object.entries(body as Record<string, unknown>)) {
-    if (key === 'publishingPaused' || key === 'aiImages') {
+    if (key === 'publishingPaused' || key === 'aiImages' || key === 'learn') {
       if (typeof raw !== 'boolean') return { error: `${key} must be true or false.` };
       values[key] = raw;
       continue;

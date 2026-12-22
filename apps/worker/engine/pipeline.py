@@ -13,7 +13,7 @@ from audit import write_audit
 from config import settings
 from db.models import Asset, Brand, Brief, DraftVersion, Fact, Post, Rendition, Source
 from db.session import SessionLocal
-from engine import designer, ground, review, scenes, sources, writer
+from engine import designer, ground, learning, review, scenes, sources, writer
 from engine.packs import pack_for
 from jobs.compose_batch import _build_brand_tokens
 from templates import FAMILIES
@@ -52,6 +52,7 @@ async def draft_brief(brand: Brand, brief_id: uuid.UUID, seed: int | None = None
             select(DraftVersion).where(DraftVersion.brand_id == brand.id)
             .order_by(DraftVersion.created_at.desc()).limit(10)
         )).scalars())
+        notes, penalty = await learning.lessons(session, brand.id) if learning.enabled(brand) else ("", {})
         story, wanted = [], (brief.payload or {}).get("source_ids") or []
         if brief.content_type in sources.SOURCE_TYPES:
             rows = (await session.execute(select(Source).where(
@@ -77,7 +78,7 @@ async def draft_brief(brand: Brand, brief_id: uuid.UUID, seed: int | None = None
 
     async def attempt(number: int, exclude: set, shorter: bool = False, photo=photo, bad_surface=None) -> dict:
         family, scores = designer.choose(brief.content_type, photo is not None, chosen,
-                                         [r.layout_family for r in recent], seed + number, urdu, exclude)
+                                         [r.layout_family for r in recent], seed + number, urdu, exclude, penalty)
         carousel = family == designer.CAROUSEL
         limits = dict(designer.CAROUSEL_LIMITS[urdu] if carousel else FAMILIES[family]["limitsUr" if urdu else "limits"])
         needs = designer.CAROUSEL_NEEDS if carousel else FAMILIES[family].get("needs", [])
@@ -86,7 +87,7 @@ async def draft_brief(brand: Brand, brief_id: uuid.UUID, seed: int | None = None
         look = designer.style([bad_surface, *surfaces] if bad_surface else surfaces, seed + number, urdu)
         shown = photo if family in designer.PHOTO_FAMILIES or family == "checklist" else None
         message = await writer.write(brand, {**payload, "content_type": brief.content_type}, chosen, pack,
-                                     photo=shown, limits=limits, required=needs, sources=story)
+                                     photo=shown, limits=limits, required=needs, sources=story, notes=notes)
         if carousel:
             pages = designer.slides(message, look, urdu)
         else:

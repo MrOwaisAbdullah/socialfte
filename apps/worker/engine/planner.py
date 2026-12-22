@@ -1,6 +1,7 @@
 """Plans dated topics by pillar (FR-013 to FR-017). Code decides the mix, the
 subject and the date. A model is asked only for the topic and angle."""
 import logging
+from types import SimpleNamespace
 from datetime import date, datetime, time, timedelta, timezone
 
 from agents import Agent, Runner
@@ -14,6 +15,7 @@ from brain.profile import brand_profile
 from db.brands import timezone_of
 from db.models import Brand, Brief, ContentPillar, Fact, Post, Source
 from db.session import SessionLocal
+from engine import learning
 from engine.guard import usable
 from engine.packs import CONTENT_FACT_KINDS, Pack, pack_for
 from engine.sources import SOURCE_TYPES, expiry, fetch_new, stories
@@ -151,6 +153,7 @@ async def plan_week(brand: Brand, now: datetime | None = None, count: int = 7) -
             select(Brief).where(Brief.brand_id == brand.id)
             .order_by(Brief.planned_for.desc().nulls_last(), Brief.created_at.desc()).limit(30)
         )).scalars())
+        results = await learning.pillar_results(session, brand.id) if learning.enabled(brand) else []
         waiting = await session.scalar(select(func.count(Post.id)).where(
             Post.brand_id == brand.id, Post.state == "review", Post.is_test.is_(False)))
         waiting += sum(b.status in ("proposed", "accepted", "drafting") for b in briefs)
@@ -165,7 +168,10 @@ async def plan_week(brand: Brand, now: datetime | None = None, count: int = 7) -
     first_day = max(local.date(), last.astimezone(local.tzinfo).date() if last else local.date()) + timedelta(days=1)
     start = datetime.combine(first_day, POST_AT, tzinfo=local.tzinfo)
 
-    slots = plan_slots(pillars, pack, facts, recent, start, count, waiting, sources)
+    # The owner's shares stay stored as they are; only this week's mix leans to what worked.
+    shares = learning.adjusted_shares({p.name: float(p.target_share) for p in pillars}, results)
+    leaning = [SimpleNamespace(id=p.id, name=p.name, target_share=shares[p.name]) for p in pillars]
+    slots = plan_slots(leaning, pack, facts, recent, start, count, waiting, sources)
     if not slots:
         return 0
     ideas = await propose_topics(brand, slots, [(b.payload or {}).get("topic", "") for b in briefs])

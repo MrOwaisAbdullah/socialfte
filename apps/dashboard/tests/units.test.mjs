@@ -129,3 +129,13 @@ test('a source must be an ordinary web address with no future date', async () =>
   assert.equal(parseSource({ url: 'https://x.com/a', trust: 'primary' }).source.trust, 'primary');
   assert.equal(parseSource({ url: 'https://x.com/a', trust: 'anything' }).source.trust, 'other');
 });
+
+test('results say nothing until there are enough, then compare kinds of post', async () => {
+  const { summarize } = await import('../lib/results.ts');
+  const rows = (n) => Array.from({ length: n }, (_, i) => ({ postId: `${i}`, kind: i % 2 ? 'type_led' : 'checklist', reach: 100, actions: i % 2 ? 2 : 8 }));
+  assert.deepEqual(summarize(rows(19)), { enough: false, have: 19, need: 20 });
+  const found = summarize(rows(20));
+  assert.equal(found.groups[0].kind, 'checklist');
+  assert.equal(found.groups[0].verdict, 'does better than usual');
+  assert.equal(found.groups[1].verdict, 'does worse than usual');
+});

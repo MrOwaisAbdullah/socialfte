@@ -386,3 +386,30 @@ async def test_a_render_that_never_reports_is_asked_once_more_then_failed(publis
         assert again.await_count == 1 and (await _read(Session, post_id))[0].state == "render"
         await job.check_renders(now + timedelta(hours=1))
     assert again.await_count == 1 and (await _read(Session, post_id))[0].state == "failed"
+
+
+@pytest.mark.asyncio
+async def test_what_was_decided_and_measured_can_be_read_back(publishing):
+    from db.models import FIRST_BRAND, Brief, ContentPillar, DraftVersion, Metric, ReviewDecision
+    from engine import learning
+
+    Session = publishing["Session"]
+    post_id = await _add(Session, state="published")
+    async with Session() as s:
+        pillar = ContentPillar(brand_id=FIRST_BRAND, name="Advice", target_share=1)
+        s.add(pillar)
+        await s.flush()
+        brief = Brief(brand_id=FIRST_BRAND, pillar_id=pillar.id, content_type="faq", payload={})
+        s.add(brief)
+        await s.flush()
+        version = DraftVersion(brand_id=FIRST_BRAND, post_id=post_id, version=1, content={"brief_id": str(brief.id)},
+                               layout_family="type_led", created_by="engine", content_hash="x")
+        s.add(version)
+        await s.flush()
+        s.add(ReviewDecision(brand_id=FIRST_BRAND, draft_version_id=version.id, content_hash="x",
+                             decision="reject", reason_code="bad_image", actor="dashboard"))
+        s.add(Metric(brand_id=FIRST_BRAND, post_id=post_id, window="7d", reach=100, likes=5))
+        await s.commit()
+    async with Session() as s:
+        assert await learning.pillar_results(s, FIRST_BRAND) == [("Advice", 0.05)]
+        assert (await learning.lessons(s, FIRST_BRAND))[1] == {"type_led": 10}

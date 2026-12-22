@@ -189,10 +189,14 @@ in its phase. B-numbers refer to audit.md. Write the failing test first for ever
 
 ## Phase 6: Learning
 
-- [ ] T090 [US7] Results screen with plain explanations and "not enough data" state
-- [ ] T091 [US7] Reasons and edits become writer and layout preferences. This replaces the unread `MEMORY.md` digest (B66)
-- [ ] T092 [US7] Plan adjustment with 20% exploration and owner control
+- [x] T090 [US7] Results screen with plain explanations and "not enough data" state
+  - Status: Done: plain sentences above the numbers, and nothing claimed below 20 posts.
+- [x] T091 [US7] Reasons and edits become writer and layout preferences. This replaces the unread `MEMORY.md` digest (B66)
+  - Status: Done: repeated reasons, reviewer notes and headline edits reach the writer; layouts rejected for their look lose points. The MEMORY.md digest is gone.
+- [x] T092 [US7] Plan adjustment with 20% exploration and owner control
+  - Status: Done: a fifth of the plan keeps the owner's shares, and a switch on the Brands page turns learning off.
 - [ ] T093 [US7] Replay test on past posts
+  - Status: Rules are tested on made-up histories. A replay of real posts waits for about 20 published ones.
 
 ## Finish
 

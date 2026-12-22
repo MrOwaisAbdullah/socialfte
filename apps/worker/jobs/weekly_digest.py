@@ -1,14 +1,12 @@
 """Weekly performance digest — Week 4, US5.
 
 Summarizes the past week's publishing activity and performance, sends the summary
-to the configured notification channel (Discord), and appends a dated section to
-MEMORY.md for a durable, human-readable history.
+to the configured notification channel (Discord).
 
 Runs on WEEKLY_DIGEST_CRON (default Sundays at 05:00).
 """
 import logging
 from datetime import datetime, timedelta, timezone
-from pathlib import Path
 
 from agents import Agent, Runner
 from sqlalchemy import select, func as sqlfunc
@@ -17,8 +15,7 @@ from audit import write_audit
 from brain import usage
 from brain.base import MODEL_MAP, model, load_prompt
 from db.brands import label, list_brands
-from config import settings
-from db.models import FIRST_BRAND, Brand, Metric, Post
+from db.models import Brand, Metric, Post
 from db.session import SessionLocal
 
 logger = logging.getLogger("worker.weekly_digest")
@@ -93,27 +90,6 @@ async def _write_digest(weekly_data: dict, brand_id=None) -> str:
     return result.final_output
 
 
-async def _append_to_memory(summary: str, brand: Brand | None = None):
-    """Append the digest to MEMORY.md (create if absent)."""
-    path = Path(settings.MEMORY_MD_PATH).resolve()
-    if brand is not None and brand.id != FIRST_BRAND:  # each brand has its own memory
-        path = path.with_name(f"{path.stem}-{brand.slug}{path.suffix}")
-    week_label = datetime.now(timezone.utc).strftime("## Week of %Y-%m-%d")
-    entry = f"\n\n{week_label}\n\n{summary}\n"
-    try:
-        if path.exists():
-            existing = path.read_text(encoding="utf-8")
-            if week_label in existing:
-                logger.info("Weekly digest for %s already exists in MEMORY.md, skipping append", week_label)
-                return
-            path.write_text(existing + entry, encoding="utf-8")
-        else:
-            path.write_text(entry.strip(), encoding="utf-8")
-        logger.info("Appended weekly digest to %s", settings.MEMORY_MD_PATH)
-    except OSError as e:
-        logger.error("Failed to write weekly digest to %s: %s", settings.MEMORY_MD_PATH, e)
-
-
 async def weekly_digest():
     """A summary for every brand in turn."""
     for brand in await list_brands():
@@ -134,8 +110,6 @@ async def _digest_for_brand(brand: Brand):
     except Exception as e:
         logger.error("Failed to generate weekly digest prose: %s", e)
         summary = f"Weekly digest generation failed: {e}"
-
-    await _append_to_memory(summary, brand)
 
     from notify.discord import send
     await send(f"**Weekly Digest: {label(brand)}**\n\n{summary}")

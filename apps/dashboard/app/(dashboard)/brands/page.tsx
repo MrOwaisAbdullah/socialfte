@@ -11,7 +11,7 @@ type Brand = Record<string, unknown> & {
   slug: string;
   status: string;
   publishingPaused: boolean;
-  voice: { guide?: string; reel_voice?: string } | null;
+  voice: { guide?: string; reel_voice?: string; learn?: boolean } | null;
 };
 type Account = { id: string; platform: string; externalAccountId: string; displayName: string | null; expiresAt: string | null };
 
@@ -86,6 +86,9 @@ export default function BrandsPage() {
     const aiImages = form.has('aiImages');
     delete changes.aiImages;
     if (aiImages !== Boolean(brand.aiImages)) changes.aiImages = aiImages;
+    const learn = form.has('learn');
+    delete changes.learn;
+    if (learn !== (brand.voice?.learn !== false)) changes.learn = learn;
     if (Object.keys(changes).length === 0) return setMessage('Nothing changed.');
     await run(`/api/brands/${brand.id}`, 'PATCH', changes, 'Saved.');
   }
@@ -156,6 +159,10 @@ export default function BrandsPage() {
           <label className="flex flex-col gap-1 font-body text-sm text-dark">
             Reel voice (an Azure voice name such as ur-PK-UzmaNeural, empty for no voice)
             <input name="reelVoice" maxLength={60} defaultValue={brand.voice?.reel_voice ?? ''} className={INPUT} />
+          </label>
+          <label className="flex min-h-11 items-center gap-2 font-body text-sm text-dark">
+            <input type="checkbox" name="learn" defaultChecked={brand.voice?.learn !== false} className="h-5 w-5" />
+            Learn from my rejections, edits and results
           </label>
           <div className="flex flex-wrap gap-3">
             <button disabled={busy} className={`${BUTTON} bg-primary text-white`}>Save changes</button>
