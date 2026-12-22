@@ -1,8 +1,9 @@
 // Colours by role (FR-026). A brand gives any palette, and each role is chosen
 // so that text stays readable on what is behind it.
 
-export type Palette = { primary: string; accent: string; light: string; dark: string };
-export type Surface = 'light' | 'dark' | 'brand';
+export type Palette = { primary: string; accent: string; light: string; dark: string; secondary?: string };
+export const SURFACES = ['light', 'tint', 'sand', 'brand', 'deep', 'dark', 'accent', 'bold'] as const;
+export type Surface = (typeof SURFACES)[number];
 export type Roles = {
   surface: string;
   text: string;
@@ -26,6 +27,26 @@ export function contrast(a: string, b: string): number {
   return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
 }
 
+/** `share` of the second colour blended into the first. */
+export function mix(a: string, b: string, share: number): string {
+  const [x, y] = [channels(a), channels(b)];
+  return '#' + x.map((c, i) => Math.round((c * (1 - share) + y[i] * share) * 255).toString(16).padStart(2, '0')).join('');
+}
+
+/** Eight backgrounds from any brand's few colours. */
+export function surfaceColor(p: Palette, surface: Surface): string {
+  return {
+    light: p.light,
+    tint: mix(p.light, p.primary, 0.12),
+    sand: mix(p.light, p.accent, 0.24),
+    brand: p.primary,
+    deep: mix(p.primary, '#000000', 0.5),
+    dark: p.dark,
+    accent: p.accent,
+    bold: p.secondary ?? mix(p.primary, p.accent, 0.5),
+  }[surface];
+}
+
 /** The first colour that passes, otherwise black or white, whichever reads better. */
 export function readable(on: string, preferred: string[], minimum = 4.5): string {
   return (
@@ -35,8 +56,9 @@ export function readable(on: string, preferred: string[], minimum = 4.5): string
 }
 
 export function roles(palette: Palette, surface: Surface): Roles {
-  const background = { light: palette.light, dark: palette.dark, brand: palette.primary }[surface];
-  const text = readable(background, surface === 'light' ? [palette.dark, palette.primary] : [palette.light]);
+  const background = surfaceColor(palette, surface);
+  const text = readable(background, [palette.dark, palette.light, palette.primary].sort(
+    (x, y) => contrast(y, background) - contrast(x, background)));
   // Headlines are large, so 3:1 is enough for the highlight.
   const emphasis = [palette.accent, palette.primary].find((c) => c !== text && contrast(c, background) >= 3) ?? text;
   const button = [palette.accent, palette.primary].find((c) => contrast(c, background) >= 3) ?? text;
@@ -45,7 +67,7 @@ export function roles(palette: Palette, surface: Surface): Roles {
     text,
     emphasis,
     button,
-    buttonText: readable(button, [palette.dark, palette.light]),
+    buttonText: readable(button, [palette.dark, palette.light, palette.primary]),
     line: `${text}33`,
   };
 }

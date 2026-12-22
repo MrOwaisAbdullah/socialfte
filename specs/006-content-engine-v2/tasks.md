@@ -82,8 +82,10 @@ in its phase. B-numbers refer to audit.md. Write the failing test first for ever
   - Status: Colour roles, contrast fallback and the Urdu font are done. Choosable font pairs are not.
 - [x] T038 [P] [US3] Families 1 to 3 and 10 to 11 (photo and product)
   - Status: Done. Measured in feed, square and story shapes with longest, shortest and Urdu copy. Seen only with a placeholder photo. The writer does not yet read each layout's limits (T041).
-- [ ] T039 [P] [US3] Families 4 to 9 (type, number, myth, steps, comparison, news)
-- [ ] T040 [P] [US3] Families 12 to 14 (person, screen, carousel)
+- [x] T039 [P] [US3] Families 4 to 9 (type, number, myth, steps, comparison, news)
+  - Status: Done, with 8 background colours, serif or bold headlines and a highlight box. The writer does not yet produce number, source or column fields (T041).
+- [x] T040 [P] [US3] Families 12 to 14 (person, screen, carousel)
+  - Status: Done as layouts: quote, screen and three carousel slides. Publishing carousels is T044.
 - [ ] T048 [US3] Test FLUX.2 klein 4B and one paid OpenRouter image model on 20 real briefs. Check hosted terms. Owner scores blind
 - [ ] T062 [P] [US3] Test cut-out, text-detection and Desert Ant Eye on 50 real photos: accuracy, time, and memory in the 1 GB container
 - [ ] T063 [US3] Model router: free first, daily allowance, reserve, budget, resting failed providers, license record

@@ -1,86 +1,162 @@
-// Families 1 to 3 and 10 to 11: the ones built around a product photo.
+// The families built around a photo.
 import { resolveAspect } from '../templates/aspect';
-import { Canvas, Footer, Headline, Mark, Photo, Support, look, type FamilyProps } from './parts';
+import { Badge, Canvas, Eyebrow, Footer, Headline, Mark, Photo, Support, look, type FamilyProps } from './parts';
 
-/** 1. Full-bleed photo, short line. The words sit on their own dark fade. */
+const size = (p: FamilyProps) => resolveAspect(p.aspect ?? 'feed');
+
+/** 1. Full-bleed photo, short line. The words sit on their own fade. */
 export function PhotoHero(p: FamilyProps) {
-  const { width, height } = resolveAspect(p.aspect ?? 'feed');
-  const l = look(p.brand, 'dark', p.language);
+  const l = look(p, 'dark');
   const c = l.colors;
+  const bottom = p.aspect === 'reel' ? 300 : l.square ? 60 : 72;
   return (
-    <Canvas aspect={p.aspect} width={width} height={height} urdu={l.urdu}
-      style={{ justifyContent: 'space-between', background: c.surface }}>
+    <Canvas p={p} l={l} {...size(p)} style={{ justifyContent: 'space-between' }}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src={p.imageUrl} alt="" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }} />
-      <div style={{ position: 'relative', alignSelf: 'flex-start' }}>
-        {p.brand.showBrandMark !== false && p.brand.wordmark && (
-          <div style={{ background: c.surface, borderRadius: 999, padding: '12px 28px' }}>
-            <Mark brand={p.brand} color={c.text} font={l.body} />
+      <div style={{ position: 'relative', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+        {p.brand.showBrandMark !== false && p.brand.wordmark ? (
+          <div style={{ background: c.surface, borderRadius: 999, padding: '12px 32px 12px 14px' }}>
+            <Mark l={l} />
           </div>
-        )}
+        ) : <span />}
+        <Badge value={p.badge} label={p.badgeLabel} l={l} />
       </div>
       <div style={{
-        position: 'relative', display: 'flex', flexDirection: 'column', gap: 28,
+        position: 'relative', display: 'flex', flexDirection: 'column',
         // Reach the canvas edges, keeping the words inside the safe area.
-        margin: `0 -72px -${p.aspect === 'reel' ? 300 : 72}px`,
-        padding: `200px 72px ${p.aspect === 'reel' ? 300 : 72}px`,
-        background: `linear-gradient(to bottom, transparent, ${c.surface}E6 200px, ${c.surface}F5)`,
+        margin: `0 -72px -${bottom}px`, padding: `${l.square ? 120 : 220}px 72px ${l.square ? 60 : bottom}px`, gap: l.square ? 18 : 28,
+        background: `linear-gradient(to bottom, transparent, ${c.surface}E6 ${l.square ? 120 : 220}px, ${c.surface}F7)`,
       }}>
-        <Headline text={p.headline} emphasis={p.emphasis} look={l} />
-        <Support text={p.support} look={l} />
-        <Footer cta={p.cta} brand={p.brand} look={l} />
+        <Eyebrow text={p.eyebrow} l={l} />
+        <Headline p={p} l={l} />
+        <Support text={p.support} l={l} />
+        <Footer cta={p.cta} l={l} />
       </div>
     </Canvas>
   );
 }
 
-/** 2. Large framed photo under a two-tone headline. Words never touch the photo. */
+/** 2. Large framed photo under the headline. Words never touch the photo. */
 export function FramedProduct(p: FamilyProps) {
-  const { width, height } = resolveAspect(p.aspect ?? 'feed');
-  const l = look(p.brand, p.surface ?? 'light', p.language);
+  const l = look(p, 'light');
   return (
-    <Canvas aspect={p.aspect} width={width} height={height} urdu={l.urdu} style={{ background: l.colors.surface }}>
-      <Mark brand={p.brand} color={l.colors.text} font={l.body} />
-      <Headline text={p.headline} emphasis={p.emphasis} look={l} />
-      <Photo src={p.imageUrl} />
-      <Support text={p.support} look={l} />
-      <Footer cta={p.cta} brand={p.brand} look={l} />
+    <Canvas p={p} l={l} {...size(p)}>
+      <Mark l={l} />
+      <Eyebrow text={p.eyebrow} l={l} />
+      <Headline p={p} l={l} />
+      {/* A second frame offset behind the photo. */}
+      <Photo src={p.imageUrl} style={{ marginInlineEnd: 18, marginBottom: 18 }}>
+        <span style={{ position: 'absolute', inset: '18px -18px -18px 18px', border: `3px solid ${l.colors.button}`, borderRadius: 28, zIndex: -1 }} />
+        <Badge value={p.badge} label={p.badgeLabel} l={l} style={{ position: 'absolute', right: -24, top: 24 }} />
+      </Photo>
+      <Support text={p.support} l={l} />
+      <Footer cta={p.cta} l={l} />
     </Canvas>
   );
 }
 
 /** 3. Photo in an arch, words centred below. */
 export function ShapeWindow(p: FamilyProps) {
-  const { width, height } = resolveAspect(p.aspect ?? 'feed');
-  const l = look(p.brand, p.surface ?? 'brand', p.language);
+  const l = look(p, 'brand');
   return (
-    <Canvas aspect={p.aspect} width={width} height={height} urdu={l.urdu}
-      style={{ background: l.colors.surface, textAlign: 'center', alignItems: 'stretch' }}>
-      <Photo src={p.imageUrl} radius="468px 468px 24px 24px" style={{ margin: '0 60px', border: `3px solid ${l.colors.line}` }} />
-      <Headline text={p.headline} emphasis={p.emphasis} look={l} />
-      <Support text={p.support} look={l} />
-      <Footer cta={p.cta} brand={p.brand} look={l} />
+    <Canvas p={p} l={l} {...size(p)} style={{ textAlign: 'center' }}>
+      <Photo src={p.imageUrl} radius="468px 468px 28px 28px" style={{ margin: '14px 74px 0' }}>
+        <span style={{ position: 'absolute', inset: -16, border: `2px solid ${l.colors.button}`, borderRadius: '484px 484px 40px 40px' }} />
+        <Badge value={p.badge} label={p.badgeLabel} l={l} style={{ position: 'absolute', left: -110, bottom: 40 }} />
+      </Photo>
+      <Eyebrow text={p.eyebrow} l={l} center />
+      <Headline p={p} l={l} />
+      <Support text={p.support} l={l} />
+      <Footer cta={p.cta} l={l} />
     </Canvas>
   );
 }
 
-/** 10. Item, price and how long it holds. */
-export function PricePlate(p: FamilyProps) {
-  const { width, height } = resolveAspect(p.aspect ?? 'feed');
-  const l = look(p.brand, p.surface ?? 'dark', p.language);
+/** 4. Photo in a ring, like a porthole. */
+export function CircleWindow(p: FamilyProps) {
+  const l = look(p, 'light');
+  const d = { feed: 700, square: 450, reel: 860 }[p.aspect ?? 'feed'];
   return (
-    <Canvas aspect={p.aspect} width={width} height={height} urdu={l.urdu} style={{ background: l.colors.surface }}>
-      <Mark brand={p.brand} color={l.colors.text} font={l.body} />
+    <Canvas p={p} l={l} {...size(p)} style={{ textAlign: 'center', justifyContent: 'space-between' }}>
+      <Mark l={l} />
+      <div data-block data-photo style={{ position: 'relative', alignSelf: 'center', width: d, height: d, flexShrink: 0 }}>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={p.imageUrl} alt="" style={{
+          width: '100%', height: '100%', boxSizing: 'border-box', borderRadius: '50%', objectFit: 'cover',
+          border: `18px solid ${l.colors.emphasis}`, outline: `3px solid ${l.colors.button}`, outlineOffset: 14,
+        }} />
+        <Badge value={p.badge} label={p.badgeLabel} l={l} style={{ position: 'absolute', left: -40, top: '45%' }} />
+      </div>
+      <Headline p={p} l={l} size={l.urdu ? 72 : 88} />
+      <Footer cta={p.cta} l={l} />
+    </Canvas>
+  );
+}
+
+/** 5. Photo beside a column of words. */
+export function SplitPanel(p: FamilyProps) {
+  const l = look(p, 'deep');
+  const { width, height } = size(p);
+  const bleed = p.aspect === 'reel' ? 220 : p.aspect === 'square' ? 60 : 72;
+  return (
+    <Canvas p={p} l={l} width={width} height={height}>
+      <div style={{ flex: '1 1 0', minHeight: 0, display: 'flex', gap: 44, marginInlineEnd: -72, marginTop: -bleed }}>
+        <div style={{ width: 470, display: 'flex', flexDirection: 'column', gap: 34, paddingTop: bleed, justifyContent: 'space-between' }}>
+          <Mark l={l} />
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 30 }}>
+            <Eyebrow text={p.eyebrow} l={l} />
+            <Headline p={p} l={l} size={l.urdu ? 72 : 88} />
+            <Support text={p.support} l={l} style={{ fontSize: 32 }} />
+          </div>
+          <Badge value={p.badge} label={p.badgeLabel} l={l} />
+          <span />
+        </div>
+        <Photo src={p.imageUrl} radius="0 0 0 220px" style={{ flex: 1 }} />
+      </div>
+      <Footer cta={p.cta} l={l} rule={false} />
+    </Canvas>
+  );
+}
+
+/** 6. Photo on top, headline on a solid band that cuts into it. */
+export function Magazine(p: FamilyProps) {
+  const l = look(p, 'sand');
+  const top = p.aspect === 'reel' ? 220 : 72;
+  return (
+    <Canvas p={p} l={l} {...size(p)}>
+      <Photo src={p.imageUrl} radius={0} style={{ margin: `-${p.aspect === 'square' ? 60 : top}px -72px 0` }}>
+        <Badge value={p.badge} label={p.badgeLabel} l={l} style={{ position: 'absolute', right: 56, bottom: 24, zIndex: 1 }} />
+        {p.brand.showBrandMark !== false && p.brand.wordmark && (
+          <span style={{ position: 'absolute', left: 72, top, background: l.colors.surface, borderRadius: 999, padding: '12px 32px 12px 14px' }}>
+            <Mark l={l} />
+          </span>
+        )}
+      </Photo>
+      <Eyebrow text={p.eyebrow} l={l} />
+      <Headline p={p} l={l} />
+      <Support text={p.support} l={l} />
+      <Footer cta={p.cta} l={l} />
+    </Canvas>
+  );
+}
+
+/** 7. Item, price and how long it holds. */
+export function PricePlate(p: FamilyProps) {
+  const l = look(p, 'dark');
+  return (
+    <Canvas p={p} l={l} {...size(p)}>
+      <Mark l={l} />
       <Photo src={p.imageUrl} />
-      <Headline text={p.headline} emphasis={p.emphasis} look={l} size={l.urdu ? 72 : 80} />
+      <Eyebrow text={p.eyebrow} l={l} />
+      <Headline p={p} l={l} size={l.urdu ? 72 : 80} />
       {p.price && (
         <div data-block style={{
-          display: 'flex', alignItems: 'baseline', flexWrap: 'wrap', gap: '8px 28px', flexShrink: 0,
-          borderTop: `2px solid ${l.colors.line}`, paddingTop: 24,
+          display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '8px 28px', flexShrink: 0,
+          background: `${l.colors.text}12`, borderInlineStart: `8px solid ${l.colors.button}`, borderRadius: 16, padding: l.square ? '6px 28px' : '10px 32px',
         }}>
           <span data-block dir="ltr" style={{
             // Prices are written in Latin digits, so they keep the Latin face.
-            fontFamily: p.brand.fonts.heading, fontSize: p.aspect === 'square' ? 96 : 120, lineHeight: 1.1,
+            fontFamily: p.brand.fonts.heading, fontSize: l.square ? 72 : 96, lineHeight: 1.1,
             color: l.colors.emphasis, whiteSpace: 'nowrap',
           }}>
             {p.price}
@@ -92,37 +168,55 @@ export function PricePlate(p: FamilyProps) {
           )}
         </div>
       )}
-      <Support text={p.support} look={l} />
-      <Footer cta={p.cta} brand={p.brand} look={l} />
+      <Support text={p.support} l={l} />
+      <Footer cta={p.cta} l={l} />
     </Canvas>
   );
 }
 
-/** 11. Photo with three to six details. */
+/** 8. Photo with three to six details. */
 export function SpecGrid(p: FamilyProps) {
-  const { width, height } = resolveAspect(p.aspect ?? 'feed');
-  const l = look(p.brand, p.surface ?? 'light', p.language);
+  const l = look(p, 'tint');
   const points = (p.points ?? []).filter(Boolean).slice(0, 6);
   return (
-    <Canvas aspect={p.aspect} width={width} height={height} urdu={l.urdu} style={{ background: l.colors.surface }}>
+    <Canvas p={p} l={l} {...size(p)}>
       <Photo src={p.imageUrl} />
-      <Headline text={p.headline} emphasis={p.emphasis} look={l} size={l.urdu ? 72 : 84} />
+      <Eyebrow text={p.eyebrow} l={l} />
+      <Headline p={p} l={l} size={l.urdu ? 72 : 80} />
       {points.length > 0 && (
-        <ul data-block style={{
-          listStyle: 'none', margin: 0, padding: 0, flexShrink: 0,
-          display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0 40px',
-        }}>
-          {points.map((point) => (
+        <ul data-block style={{ listStyle: 'none', margin: 0, padding: 0, flexShrink: 0, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0 40px' }}>
+          {points.map((point, i) => (
             <li key={point} style={{
-              borderTop: `2px solid ${l.colors.line}`, padding: '18px 0', fontFamily: l.body,
-              fontSize: 30, lineHeight: l.urdu ? 2 : 1.3, color: l.colors.text,
+              display: 'flex', gap: 16, alignItems: 'center', borderTop: `2px solid ${l.colors.line}`, padding: l.square ? '10px 0' : '16px 0',
+              fontFamily: l.body, fontSize: 30, lineHeight: l.urdu ? 2 : 1.3, color: l.colors.text,
             }}>
+              <span style={{ fontFamily: p.brand.fonts.heading, fontSize: 40, color: l.colors.emphasis }}>{i + 1}</span>
               {point}
             </li>
           ))}
         </ul>
       )}
-      <Footer cta={p.cta} brand={p.brand} look={l} />
+      <Footer cta={p.cta} l={l} />
+    </Canvas>
+  );
+}
+
+/** 9. A product screenshot inside a plain window. */
+export function ScreenFrame(p: FamilyProps) {
+  const l = look(p, 'brand');
+  return (
+    <Canvas p={p} l={l} {...size(p)}>
+      <Mark l={l} />
+      <Eyebrow text={p.eyebrow} l={l} />
+      <Headline p={p} l={l} size={l.urdu ? 72 : 84} />
+      <div style={{ flex: '1 1 0', minHeight: 0, display: 'flex', flexDirection: 'column', background: '#fff', borderRadius: 24, overflow: 'hidden', boxShadow: '0 24px 60px rgba(0,0,0,.35)' }}>
+        <div style={{ height: 52, flexShrink: 0, display: 'flex', alignItems: 'center', gap: 12, padding: '0 24px', background: '#e9e9ec' }}>
+          {['#ff5f57', '#febc2e', '#28c840'].map((c) => <span key={c} style={{ width: 16, height: 16, borderRadius: '50%', background: c }} />)}
+        </div>
+        <Photo src={p.imageUrl} radius={0} />
+      </div>
+      <Support text={p.support} l={l} />
+      <Footer cta={p.cta} l={l} />
     </Canvas>
   );
 }

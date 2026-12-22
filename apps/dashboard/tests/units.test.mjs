@@ -4,7 +4,7 @@ import { canMove, POST_TRANSITIONS, STATE_LABELS } from '../lib/post-states.ts';
 import { checkUpload, detectFile } from '../lib/upload.ts';
 import { parseBrandUpdate, slugFor } from '../lib/brand-fields.ts';
 import { parseFact } from '../lib/fact-fields.ts';
-import { contrast, roles } from '../lib/design/tokens.ts';
+import { SURFACES, contrast, roles } from '../lib/design/tokens.ts';
 import { AGENT_SCOPES, allows, hashKey, newKey } from '../lib/agent-keys.ts';
 
 const pad = (...parts) => Buffer.concat([...parts.map((p) => (typeof p === 'string' ? Buffer.from(p, 'latin1') : Buffer.from(p))), Buffer.alloc(16)]);
@@ -88,7 +88,7 @@ test('every colour role stays readable, whatever the brand palette', () => {
     { primary: '#0055ff', accent: '#0044cc', light: '#cccccc', dark: '#111122' },
   ];
   for (const palette of palettes) {
-    for (const surface of ['light', 'dark', 'brand']) {
+    for (const surface of SURFACES) {
       const r = roles(palette, surface);
       const where = `${surface} ${JSON.stringify(palette)}`;
       assert.ok(contrast(r.text, r.surface) >= 4.5, `text on ${where}`);

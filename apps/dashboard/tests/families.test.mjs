@@ -23,18 +23,23 @@ const BRAND = {
 const fill = (length, words = 'solid wood bedroom furniture made for your own room and wall ') =>
   words.repeat(20).slice(0, length).trim();
 
-function content(limits, long) {
-  const at = (key, short) => (limits[key] ? (long ? fill(limits[key]) : short) : undefined);
-  return {
-    imageUrl: PHOTO,
-    headline: at('headline', 'New beds'),
-    emphasis: long ? ['wood'] : [],
-    support: at('support', ''),
-    cta: at('cta', 'Ask us'),
-    price: limits.price ? (long ? 'Rs 12,500,000' : 'Rs 900') : undefined,
-    validity: at('validity', ''),
-    points: limits.point ? Array.from({ length: long ? 6 : 3 }, (_, i) => `${i + 1} ${fill(limits.point - 2)}`) : undefined,
-  };
+// Fields a layout can carry, with a short value for each.
+const SHORT = {
+  eyebrow: 'New', support: '', cta: 'Ask us', validity: '', badge: '', badgeLabel: '', source: 'PBS 2025',
+  attribution: 'Ayesha, Karachi', leftTitle: 'Ply', rightTitle: 'Solid', slide: '1/5', number: '7', price: 'Rs 900',
+};
+const LONGEST = { number: '12,500%', price: 'Rs 12,500,000', badge: '40% ', badgeLabel: 'Save upto', slide: '10/10' };
+
+function content(limits, long, words) {
+  const text = (length) => fill(length, words);
+  const props = { imageUrl: PHOTO, headline: long ? text(limits.headline) : 'New beds', emphasis: [] };
+  for (const [key, short] of Object.entries(SHORT)) {
+    if (limits[key]) props[key] = long ? (LONGEST[key]?.slice(0, limits[key]) ?? text(limits[key])) : short;
+  }
+  const rows = (count, length) => Array.from({ length: count }, (_, i) => `${i + 1} ${text(length - 2)}`);
+  if (limits.point) props.points = rows(long ? 5 : 3, limits.point);
+  if (limits.row) [props.left, props.right] = [rows(long ? 4 : 2, limits.row), rows(long ? 4 : 2, limits.row)];
+  return props;
 }
 
 let browser;
@@ -43,7 +48,7 @@ before(async () => {
 });
 after(() => browser?.close());
 
-async function measure(family, aspect, props) {
+async function measure(family, aspect, props, name) {
   const [width, height] = SIZES[aspect];
   const page = await browser.newPage();
   await page.setViewport({ width, height });
@@ -70,6 +75,18 @@ async function measure(family, aspect, props) {
       }
       if (el.hasAttribute('data-photo') && r.height < full * 0.25) found.push(`photo is only ${Math.round(r.height)} px high`);
     }
+    for (const badge of document.querySelectorAll('[data-badge]')) {
+      const r = badge.getBoundingClientRect();
+      if (r.left < 0 || r.top < 0 || r.right > canvas.width || r.bottom > canvas.height) found.push('badge leaves the canvas');
+      for (const el of blocks) {
+        if (el.hasAttribute('data-photo') || el.contains(badge) || badge.contains(el)) continue;
+        const o = el.getBoundingClientRect();
+        if (Math.min(r.right, o.right) - Math.max(r.left, o.left) > 4 && Math.min(r.bottom, o.bottom) - Math.max(r.top, o.top) > 4) found.push(`badge covers ${el.tagName.toLowerCase()} "${el.textContent.slice(0, 20)}"`);
+      }
+    }
+    for (const item of document.querySelectorAll('[data-block] li, [data-block] > span')) {
+      if (item.scrollWidth > item.clientWidth + 1 && item.clientWidth > 0) found.push(`"${item.textContent.slice(0, 20)}" is wider than its box`);
+    }
     const headline = document.querySelector('[data-headline]');
     const lines = Math.round(headline.getBoundingClientRect().height / parseFloat(getComputedStyle(headline).lineHeight));
     if (lines > 3) found.push(`headline runs to ${lines} lines`);
@@ -77,28 +94,31 @@ async function measure(family, aspect, props) {
     if (button && button.getBoundingClientRect().height > 110) found.push('button text wraps');
     return found;
   }, height);
-  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${family}-${aspect}-${props.language ?? (props.emphasis.length ? 'long' : 'short')}.png` });
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${family}-${aspect}-${name}.png` });
   await page.close();
   return problems;
 }
 
-for (const [family, { limits, limitsUr }] of Object.entries(families)) {
-  test(`${family} holds its longest and shortest copy in every shape`, async () => {
+const URDU = 'آپ کے کمرے کے ناپ کے مطابق لکڑی کا فرنیچر ';
+// Longest and shortest copy, Urdu, and each of the other ways a layout can look.
+const CASES = {
+  long: (f) => ({ ...content(f.limits, true), emphasis: ['wood'] }),
+  short: (f) => content(f.limits, false),
+  urdu: (f) => ({ ...content(f.limitsUr, true, URDU), language: 'ur' }),
+  bold: (f) => ({ ...content(f.limits, true), emphasis: ['wood'], heading: 'bold', highlight: 'box' }),
+  nophoto: (f) => ({ ...content(f.limits, true), imageUrl: undefined }),
+};
+const NEEDS_PHOTO = ['photo_hero', 'framed_product', 'shape_window', 'circle_window', 'split_panel', 'magazine', 'price_plate', 'spec_grid', 'screen_frame'];
+
+for (const [family, spec] of Object.entries(families)) {
+  test(`${family} holds its copy in every shape and style`, async () => {
     const failures = [];
-    for (const aspect of Object.keys(SIZES)) {
-      for (const long of [true, false]) {
-        const problems = await measure(family, aspect, content(limits, long));
-        failures.push(...problems.map((p) => `${aspect} ${long ? 'long' : 'short'}: ${p}`));
+    for (const [name, make] of Object.entries(CASES)) {
+      if (name === 'nophoto' && NEEDS_PHOTO.includes(family)) continue;
+      for (const aspect of Object.keys(SIZES)) {
+        const problems = await measure(family, aspect, make(spec), name);
+        failures.push(...problems.map((p) => `${aspect} ${name}: ${p}`));
       }
-    }
-    const urdu = 'آپ کے کمرے کے ناپ کے مطابق لکڑی کا فرنیچر '.repeat(10);
-    const words = content(limitsUr, true);
-    for (const key of ['headline', 'support', 'cta', 'validity']) if (words[key]) words[key] = urdu.slice(0, limitsUr[key]).trim();
-    if (words.points) words.points = words.points.map((_, i) => `${i + 1} ${urdu.slice(0, limitsUr.point - 2).trim()}`);
-    words.emphasis = [];
-    for (const aspect of Object.keys(SIZES)) {
-      const problems = await measure(family, aspect, { ...words, language: 'ur' });
-      failures.push(...problems.map((p) => `${aspect} urdu: ${p}`));
     }
     assert.deepEqual(failures, []);
   });
