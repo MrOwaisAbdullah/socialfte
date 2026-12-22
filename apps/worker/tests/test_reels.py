@@ -68,3 +68,40 @@ async def test_the_voice_is_off_without_a_key_and_its_length_is_measured(monkeyp
 
     _, seconds = await voice.speak("Tea & <cups>", "ur-PK-UzmaNeural", httpx.MockTransport(answer))
     assert seconds == 2.0 and "Tea &amp; &lt;cups&gt;" in seen["body"]
+
+
+@pytest.mark.asyncio
+async def test_a_reel_is_saved_whole_and_sent_to_render(monkeypatch):
+    """The rows are built from the real models, so a column a model lacks fails here."""
+    import uuid
+    from unittest.mock import AsyncMock, MagicMock
+
+    from db.models import Post, Rendition
+
+    brief = SimpleNamespace(id=uuid.uuid4(), content_type="faq", payload={"topic": "Care"}, status="proposed")
+    brand = SimpleNamespace(id=uuid.uuid4(), voice=None, vertical="furniture", caption_language="english")
+    saved = []
+    session = AsyncMock()
+    session.get = AsyncMock(return_value=brief)
+    empty = MagicMock()
+    empty.scalars.return_value = []
+    session.execute = AsyncMock(return_value=empty)
+    session.add = saved.append
+    factory = MagicMock()
+    factory.return_value.__aenter__ = AsyncMock(return_value=session)
+    factory.return_value.__aexit__ = AsyncMock(return_value=False)
+    for name, value in (("SessionLocal", factory), ("write_audit", AsyncMock()),
+                        ("write_script", AsyncMock(return_value=script())),
+                        ("_build_brand_tokens", AsyncMock(return_value={"colors": {}})),
+                        ("render", AsyncMock(return_value={"url": "https://r.example/cover.jpg"})),
+                        ("dispatch_video_render", AsyncMock())):
+        monkeypatch.setattr(reels, name, value)
+
+    post_id = await reels.draft_reel(brand, brief.id)
+
+    post = next(row for row in saved if isinstance(row, Post))
+    assert (post.id, post.state, post.format, post.is_test) == (post_id, "render", "reel", True)
+    cover, video = [row for row in saved if isinstance(row, Rendition)]
+    assert cover.role == "cover" and (video.role, video.status, video.attempt) == ("reel", "queued", 1)
+    sent = reels.dispatch_video_render.await_args.args
+    assert sent[1] == "SceneReel" and sum(s["seconds"] for s in sent[2]["scenes"]) >= reels.MIN_SECONDS

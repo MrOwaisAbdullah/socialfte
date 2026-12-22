@@ -392,7 +392,10 @@ class Rendition(Base):
     mime: Mapped[str | None] = mapped_column(Text)
     width: Mapped[int | None] = mapped_column(Integer)
     height: Mapped[int | None] = mapped_column(Integer)
+    duration_ms: Mapped[int | None] = mapped_column(Integer)
     status: Mapped[str] = mapped_column(Text, nullable=False, server_default="queued")
+    attempt: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    deadline_at: Mapped[datetime | None] = mapped_column(TIMESTAMP(timezone=True))
     checks: Mapped[dict | None] = mapped_column(JSONB)
 
 
@@ -412,4 +415,19 @@ class Source(Base):
     content_hash: Mapped[str | None] = mapped_column(Text)
     trust: Mapped[str] = mapped_column(Text, nullable=False, server_default="other")
     status: Mapped[str] = mapped_column(Text, nullable=False, server_default="new")
+    created_at: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), nullable=False, server_default=func.now())
+
+
+class ReviewDecision(Base):
+    """What a person decided about one version. Written by the dashboard."""
+    __tablename__ = "review_decisions"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, server_default=func.gen_random_uuid())
+    brand_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    draft_version_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    content_hash: Mapped[str] = mapped_column(Text, nullable=False)
+    decision: Mapped[str] = mapped_column(Text, nullable=False)
+    reason_code: Mapped[str | None] = mapped_column(Text)
+    note: Mapped[str | None] = mapped_column(Text)
+    actor: Mapped[str] = mapped_column(Text, nullable=False)
     created_at: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), nullable=False, server_default=func.now())
