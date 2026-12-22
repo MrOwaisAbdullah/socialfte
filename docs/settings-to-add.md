@@ -8,7 +8,7 @@ to this file. Secrets are never written here, only names.
 | Name | Value | Needed for | If left out |
 |---|---|---|---|
 | `COMPOSE_BATCH_CRON` | `*/15 * * * *` | Drafting each brand at 04:00 its own time | With `0 4 * * *` drafts arrive hours late. A schedule saved on the Jobs page does the same: reset it there |
-| `CREDENTIAL_KEY` | Make with `uv run python -m db.accounts new-key` | Encrypted accounts, and any second brand | Only the first brand can connect accounts, and tokens stay unencrypted. Keep a copy of the key |
+| `CREDENTIAL_KEY` | 32 random bytes in base64. In the worker container: `python -m db.accounts new-key` | Encrypted accounts, and any second brand | Only the first brand can connect accounts, and tokens stay unencrypted. Keep a copy of the key |
 | `MONTHLY_BUDGET_USD` | A number, optional | One spending limit across all brands | Only each brand's own limit applies |
 | `TIKTOK_PRIVACY_LEVEL` | e.g. `SELF_ONLY` | TikTok direct posting | Direct posting is refused |
 | `PUBLISH_PAUSED` | `true` or `false` | Stopping all publishing | `false` |
@@ -32,7 +32,7 @@ already be set. Connecting accounts from the Brands page needs `WORKER_INTERNAL_
 ## One-time steps, after `CREDENTIAL_KEY` is set and the worker has restarted
 
 1. Check the accounts appear on the Brands page.
-2. Remove the old unencrypted tokens: `uv run python -m db.accounts clear-plaintext`.
+2. Remove the old unencrypted tokens: in the worker container, `python -m db.accounts clear-plaintext`.
 
 ## Trying the new engine
 
