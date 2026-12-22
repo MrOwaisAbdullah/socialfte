@@ -67,12 +67,14 @@ in its phase. B-numbers refer to audit.md. Write the failing test first for ever
 ## Phase 2: Better stills
 
 - [ ] T030 [US3] Build the 60-brief test set and the blind scoring sheet
-- [ ] T031 [US2] Fact library: create, confirm, expire
+- [x] T031 [US2] Fact library: create, confirm, expire
+  - Status: Done. Facts page: add (confirmed by the person adding), end, expiry and permission.
 - [ ] T032 [P] [US2] General media description, focus point, clear areas, consent (`media/describe.py`)
 - [ ] T033 [US2] Planner with pillars, occasions, repeat limits and queue limit (replaces B16, B18)
 - [ ] T034 [US2] Grounding: attach facts and media, or choose a photo-free layout. Only photos fill photo slots, and use counts rise only on success (B54, B55)
 - [ ] T035 [US2] Structured writer with per-layout length limits (B17)
-- [ ] T036 [US2] Guard: claims, language, banned phrases, punctuation, with safe and unsafe examples
+- [x] T036 [US2] Guard: claims, language, banned phrases, punctuation, with safe and unsafe examples
+  - Status: Done as a module with safe and unsafe examples. Not wired in until the new writer exists.
 - [ ] T037 [US3] Token system: colour roles, contrast fallback, font pairs, Urdu font
 - [ ] T038 [P] [US3] Families 1 to 3 and 10 to 11 (photo and product)
 - [ ] T039 [P] [US3] Families 4 to 9 (type, number, myth, steps, comparison, news)

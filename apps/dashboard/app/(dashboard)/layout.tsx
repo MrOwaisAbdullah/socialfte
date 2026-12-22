@@ -13,6 +13,7 @@ const NAV_LINKS = [
   { href: '/concepts', label: 'Concepts' },
   { href: '/posts', label: 'Posts' },
   { href: '/assets', label: 'Assets' },
+  { href: '/facts', label: 'Facts' },
   { href: '/calendar', label: 'Calendar' },
   { href: '/performance', label: 'Performance' },
   { href: '/jobs', label: 'Jobs' },

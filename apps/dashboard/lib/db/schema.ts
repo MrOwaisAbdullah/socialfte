@@ -269,3 +269,18 @@ export const agentKeys = pgTable('agent_keys', {
   lastUsedAt: timestamp('last_used_at', { withTimezone: true }),
   revokedAt: timestamp('revoked_at', { withTimezone: true }),
 });
+
+export const facts = pgTable('facts', {
+  id: uuid().defaultRandom().primaryKey(),
+  brandId: uuid('brand_id').notNull(),
+  kind: text().notNull(),
+  subject: text(),
+  statement: text().notNull(),
+  value: jsonb(),
+  validFrom: timestamp('valid_from', { withTimezone: true }),
+  validUntil: timestamp('valid_until', { withTimezone: true }),
+  consentRef: text('consent_ref'),
+  confirmedBy: text('confirmed_by'),
+  confirmedAt: timestamp('confirmed_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});

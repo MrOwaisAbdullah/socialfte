@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { canMove, POST_TRANSITIONS, STATE_LABELS } from '../lib/post-states.ts';
 import { checkUpload, detectFile } from '../lib/upload.ts';
 import { parseBrandUpdate, slugFor } from '../lib/brand-fields.ts';
+import { parseFact } from '../lib/fact-fields.ts';
 import { AGENT_SCOPES, allows, hashKey, newKey } from '../lib/agent-keys.ts';
 
 const pad = (...parts) => Buffer.concat([...parts.map((p) => (typeof p === 'string' ? Buffer.from(p, 'latin1') : Buffer.from(p))), Buffer.alloc(16)]);
@@ -61,4 +62,20 @@ test('an agent key reaches only its own brands and can never approve or publish'
   assert.ok(!allows({ ...row, scopes: ['results:read'] }, 'a', 'drafts:write'));
   assert.ok(!allows({ ...row, revokedAt: new Date() }, 'a', 'results:read'));
   assert.ok(!AGENT_SCOPES.some((s) => /approve|publish/.test(s)));
+});
+
+test('facts need a kind, words, sensible dates and permission where it is owed', () => {
+  const ok = parseFact({ kind: 'offer', statement: ' 10% off ', validFrom: '2026-01-01', validUntil: '2026-01-31' });
+  assert.equal(ok.fact.statement, '10% off');
+  assert.equal(ok.fact.validUntil.toISOString(), '2026-01-31T23:59:59.000Z');
+  for (const bad of [
+    null,
+    { kind: 'rumour', statement: 'x' },
+    { kind: 'price', statement: '  ' },
+    { kind: 'price', statement: 'x', validUntil: 'soon' },
+    { kind: 'price', statement: 'x', validFrom: '2026-02-02', validUntil: '2026-02-01' },
+    { kind: 'testimonial', statement: 'Loved it' },
+  ]) {
+    assert.ok('error' in parseFact(bad), JSON.stringify(bad));
+  }
 });
