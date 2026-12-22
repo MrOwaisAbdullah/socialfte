@@ -40,6 +40,9 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   if (!source) {
     return NextResponse.json({ error: "post not found" }, { status: 404 });
   }
+  if (source.isTest) {
+    return NextResponse.json({ error: "This is a test draft. It cannot be published." }, { status: 409 });
+  }
   if (source.platform === body.platform) {
     return NextResponse.json(
       { error: "target platform matches the source post's platform — reschedule it instead of cross-publishing" },

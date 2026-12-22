@@ -1,6 +1,7 @@
 'use client';
 
 import { FormEvent, useCallback, useEffect, useState } from 'react';
+import AgentKeys from '@/components/brands/AgentKeys';
 
 type Brand = Record<string, unknown> & {
   id: string;
@@ -198,6 +199,8 @@ export default function BrandsPage() {
           </div>
         </form>
       </section>
+
+      <AgentKeys key={current} />
 
       <form onSubmit={add} className="flex flex-wrap items-end gap-3">
         <label className="flex flex-col gap-1 font-body text-sm text-dark">

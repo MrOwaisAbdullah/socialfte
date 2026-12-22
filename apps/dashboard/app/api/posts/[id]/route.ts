@@ -29,6 +29,9 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
 
   // State change (approve / reject / skip)
   if (body.state) {
+    if (existing.isTest) {
+      return NextResponse.json({ error: "This is a test draft. It cannot be approved or published." }, { status: 409 });
+    }
     if (!canMove(existing.state, body.state)) {
       return NextResponse.json(
         { error: `This post is "${STATE_LABELS[existing.state] ?? existing.state}" and cannot be changed to that.` },

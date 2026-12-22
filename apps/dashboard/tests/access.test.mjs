@@ -56,3 +56,10 @@ test('a signed-in person gets past the check', { skip: !process.env.SESSION_SECR
   const res = await fetch(`${BASE}/api/jobs`, { headers: { cookie: `socialfte_session=${token}` } });
   assert.notEqual(res.status, 401);
 });
+
+// An agent key opens /api/agent/* and nothing else, so it cannot approve or publish.
+for (const route of routes.filter((r) => !r.url.startsWith('/api/agent/') && !OPEN.has(r.name))) {
+  test(`refuses an agent key: ${route.name}`, async () => {
+    assert.equal((await call(route, { authorization: 'Bearer sfk_not-a-session' })).status, 401);
+  });
+}

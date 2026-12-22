@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { canMove, POST_TRANSITIONS, STATE_LABELS } from '../lib/post-states.ts';
 import { checkUpload, detectFile } from '../lib/upload.ts';
 import { parseBrandUpdate, slugFor } from '../lib/brand-fields.ts';
+import { AGENT_SCOPES, allows, hashKey, newKey } from '../lib/agent-keys.ts';
 
 const pad = (...parts) => Buffer.concat([...parts.map((p) => (typeof p === 'string' ? Buffer.from(p, 'latin1') : Buffer.from(p))), Buffer.alloc(16)]);
 
@@ -48,4 +49,16 @@ test('brand slugs do not collide', () => {
   assert.equal(slugFor('Smile Dental!', []), 'smile-dental');
   assert.equal(slugFor('Default', ['default', 'default-2']), 'default-3');
   assert.equal(slugFor('؟', []), 'brand');
+});
+
+test('an agent key reaches only its own brands and can never approve or publish', () => {
+  const { key, hash } = newKey();
+  assert.match(key, /^sfk_[\w-]{40,}$/);
+  assert.equal(hashKey(key), hash);
+  const row = { brandIds: ['a'], scopes: [...AGENT_SCOPES], revokedAt: null };
+  assert.ok(allows(row, 'a', 'drafts:write'));
+  assert.ok(!allows(row, 'b', 'drafts:write'));
+  assert.ok(!allows({ ...row, scopes: ['results:read'] }, 'a', 'drafts:write'));
+  assert.ok(!allows({ ...row, revokedAt: new Date() }, 'a', 'results:read'));
+  assert.ok(!AGENT_SCOPES.some((s) => /approve|publish/.test(s)));
 });

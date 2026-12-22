@@ -155,11 +155,13 @@ export async function POST(req: NextRequest) {
     if (newState && postId) {
       try {
         const [current] = await db
-          .select({ state: posts.state, renderUrl: posts.renderUrl })
+          .select({ state: posts.state, renderUrl: posts.renderUrl, isTest: posts.isTest })
           .from(posts)
           .where(eq(posts.id, postId));
         const refused = !current
           ? "This post no longer exists."
+          : current.isTest
+            ? "This is a test draft. It cannot be approved."
           : !canMove(current.state, newState)
             ? `Nothing changed. This post is now "${STATE_LABELS[current.state] ?? current.state}".`
             : newState === "approved" && !current.renderUrl

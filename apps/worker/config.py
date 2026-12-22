@@ -4,6 +4,8 @@ Week 3, Step 1: Reads every env var from docs/socialfte-spec-v2.md §7.
 All values have sensible defaults; actual secrets are operator-supplied.
 """
 from pydantic_settings import BaseSettings
+from typing import Literal
+
 from pydantic import Field
 
 
@@ -157,6 +159,10 @@ class Settings(BaseSettings):
     # PUBLISHING RULES
     # ─────────────────────────────────────────────
     CREDENTIAL_KEY: str = Field(default="")  # encrypts stored account tokens: python -m db.accounts new-key
+    # v1 is the only engine built. v2 will first run in shadow (posts.is_test).
+    ENGINE: Literal["v1"] = Field(default="v1")
+    # Ceiling across all brands. Unset means only each brand's own limit applies.
+    MONTHLY_BUDGET_USD: float | None = Field(default=None)
     PUBLISH_PAUSED: bool = Field(default=False)  # stop all publishing without stopping the worker
     CAP_TIKTOK_PER_DAY: int = Field(default=3)
     CAP_INSTAGRAM_PER_DAY: int = Field(default=2)

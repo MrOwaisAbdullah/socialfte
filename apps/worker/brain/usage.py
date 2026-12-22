@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 
 from sqlalchemy import func, select
 
+from config import settings
 from db.brands import timezone_of
 from db.models import Brand, UsageCost
 from db.session import SessionLocal
@@ -55,16 +56,21 @@ async def record(brand_id, stage: str, model: str, result) -> None:
         logger.warning("Could not record the cost of a %s call: %s", stage, e)
 
 
-async def spent_this_month(brand: Brand) -> float:
-    start = datetime.now(timezone_of(brand)).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+async def spent_this_month(brand: Brand | None = None) -> float:
+    """One brand's spend in its own month, or everyone's when no brand is given."""
+    now = datetime.now(timezone_of(brand) if brand else timezone.utc)
+    start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    query = select(func.coalesce(func.sum(UsageCost.cost_usd), 0)).where(UsageCost.created_at >= start)
+    if brand:
+        query = query.where(UsageCost.brand_id == brand.id)
     async with SessionLocal() as session:
-        total = await session.scalar(
-            select(func.coalesce(func.sum(UsageCost.cost_usd), 0))
-            .where(UsageCost.brand_id == brand.id, UsageCost.created_at >= start))
-    return float(total or 0)
+        return float(await session.scalar(query) or 0)
 
 
 async def over_budget(brand: Brand) -> bool:
+    overall = settings.MONTHLY_BUDGET_USD
+    if overall is not None and await spent_this_month() >= overall:
+        return True
     if brand.monthly_budget_usd is None:
         return False
     return await spent_this_month(brand) >= float(brand.monthly_budget_usd)

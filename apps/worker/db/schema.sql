@@ -338,6 +338,9 @@ ALTER TABLE publications ALTER COLUMN brand_id DROP DEFAULT;  -- it only fills t
 ALTER TABLE publications ADD CONSTRAINT publications_brand_id_fkey FOREIGN KEY (brand_id) REFERENCES brands(id);
 ALTER TABLE metrics ADD COLUMN brand_id UUID NOT NULL DEFAULT '00000000-0000-0000-0000-000000000001';
 ALTER TABLE metrics ALTER COLUMN brand_id DROP DEFAULT;  -- it only fills the rows already there
+
+-- A shadow draft from a newer engine: shown for comparison, never approved or published.
+ALTER TABLE posts ADD COLUMN is_test BOOLEAN NOT NULL DEFAULT false;
 ALTER TABLE metrics ADD CONSTRAINT metrics_brand_id_fkey FOREIGN KEY (brand_id) REFERENCES brands(id);
 ALTER TABLE assets ADD CONSTRAINT assets_brand_id_id_key UNIQUE (brand_id, id);
 ALTER TABLE concepts ADD CONSTRAINT concepts_brand_id_id_key UNIQUE (brand_id, id);

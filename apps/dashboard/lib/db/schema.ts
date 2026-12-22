@@ -85,6 +85,7 @@ export const posts = pgTable(
   {
     id: uuid().defaultRandom().primaryKey(),
     brandId: uuid('brand_id').notNull(),
+    isTest: boolean('is_test').notNull().default(false),
     platform: text().notNull(),
     format: text().notNull(),
     state: text().notNull(),
