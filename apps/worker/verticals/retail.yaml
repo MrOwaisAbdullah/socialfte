@@ -1,0 +1,12 @@
+name: retail
+version: 1
+match: [retail, furniture, shop, store, clothing, fashion, decor, appliance, jewellery, jewelry]
+pillars:
+  - {name: Products, share: 0.40, content_types: [product]}
+  - {name: Care and use, share: 0.25, content_types: [how_to, checklist, myth_fact, faq]}
+  - {name: Offers, share: 0.15, content_types: [offer]}
+  - {name: Choosing well, share: 0.10, content_types: [comparison]}
+  - {name: Trust, share: 0.10, content_types: [testimonial, behind_the_scenes]}
+claims:
+  block: [false_urgency, best_in]
+tone: [plain, specific, no pressure]

@@ -27,6 +27,7 @@ dependencies = [
     # (rather than via that extra) since the extra's Windows wheel build was
     # the actual problem, not litellm's own functionality.
     "litellm>=1.0.0",
+    "pyyaml>=6.0",
     "python-json-logger>=2.0.7",
     # faster-whisper>=0.10.0  # Week 4 audio transcription — uncomment when needed
 ]

@@ -1,0 +1,167 @@
+"""Plans dated topics by pillar (FR-013 to FR-017). Code decides the mix, the
+subject and the date. A model is asked only for the topic and angle."""
+import logging
+from datetime import date, datetime, time, timedelta, timezone
+
+from agents import Agent, Runner
+from pydantic import BaseModel
+from sqlalchemy import func, select
+
+from audit import write_audit
+from brain import usage
+from brain.base import MODEL_MAP, load_prompt, model
+from brain.profile import brand_profile
+from db.brands import timezone_of
+from db.models import Brand, Brief, ContentPillar, Fact, Post
+from db.session import SessionLocal
+from engine.guard import usable
+from engine.packs import CONTENT_FACT_KINDS, Pack, pack_for
+
+logger = logging.getLogger("worker.planner")
+
+QUEUE_LIMIT = 15  # FR-017
+REPEAT_WINDOW = 10  # a fact or content type is not reused while there are others
+POST_AT = time(10, 0)  # brand local time
+
+# Fixed-date occasions only. Eid and other moon-dated days change each year, so
+# the owner adds those as "event" facts with a start date.
+OCCASIONS = {
+    (1, 1): "New Year", (3, 23): "Pakistan Day", (5, 1): "Labour Day", (8, 14): "Independence Day",
+    (9, 6): "Defence Day", (11, 9): "Iqbal Day", (12, 25): "Quaid-e-Azam Day",
+}
+
+
+def occasion_on(day: date) -> str | None:
+    return OCCASIONS.get((day.month, day.day))
+
+
+def plan_slots(pillars: list, pack: Pack, facts: list, recent: list[dict], start: datetime,
+               count: int, waiting: int) -> list[dict]:
+    """`pillars` are the brand's (name, target_share). `recent` is newest first,
+    dicts of pillar, content_type, fact_ids. `waiting` is what a person has not
+    reviewed yet: planning stops at the queue limit."""
+    count = min(count, max(0, QUEUE_LIMIT - waiting))
+    usable_facts = [f for f in facts if usable(f, start)]
+    history = list(recent)
+    types_of = {p.name: p.content_types for p in pack.pillars}
+    every_type = [t for p in pack.pillars for t in p.content_types]
+    slots = []
+
+    for n in range(count):
+        window = history[:REPEAT_WINDOW]
+        used_facts = {i for h in window for i in h.get("fact_ids", [])}
+        counts: dict[str, int] = {}
+        for h in history[:30]:
+            counts[h["pillar"]] = counts.get(h["pillar"], 0) + 1
+        total = sum(counts.values()) + 1
+        # The pillar furthest below its target share goes first.
+        ordered = sorted(pillars, key=lambda p: float(p.target_share) * total - counts.get(p.name, 0), reverse=True)
+
+        for pillar in ordered:
+            choices = []
+            for content_type in types_of.get(pillar.name, every_type):
+                kinds = CONTENT_FACT_KINDS[content_type]
+                matching = [f for f in usable_facts if f.kind in kinds and str(f.id) not in used_facts]
+                if kinds and not matching:
+                    continue
+                last = next((i for i, h in enumerate(window) if h["content_type"] == content_type), len(window) + 1)
+                choices.append((last, content_type, matching[:1]))
+            if not choices:
+                continue  # for example offers, when no offer is on record
+            _, content_type, matching = max(choices, key=lambda c: c[0])
+            day = start + timedelta(days=n)
+            occasion = occasion_on(day.date())
+            reason = f"{pillar.name} is furthest below its share"
+            if occasion:
+                reason += f". It is {occasion}"
+            slot = {
+                "pillar": pillar.name, "pillar_id": getattr(pillar, "id", None), "content_type": content_type,
+                "fact_ids": [str(f.id) for f in matching], "facts": [f.statement for f in matching],
+                "occasion": occasion, "planned_for": day, "reason": reason,
+            }
+            slots.append(slot)
+            history.insert(0, slot)
+            break
+    return slots
+
+
+class Idea(BaseModel):
+    topic: str
+    angle: str
+    audience: str
+
+
+class Ideas(BaseModel):
+    ideas: list[Idea]
+
+
+idea_agent = Agent(name="Planner", instructions=load_prompt("planner.md"), model=model("judgement"), output_type=Ideas)
+
+
+async def propose_topics(brand: Brand, slots: list[dict], recent_topics: list[str]) -> list[Idea]:
+    wanted = "\n".join(
+        f"{n}. pillar: {s['pillar']}. type: {s['content_type']}. date: {s['planned_for']:%d %b %Y}."
+        + (f" occasion: {s['occasion']}." if s["occasion"] else "")
+        + (f" facts: {'; '.join(s['facts'])}" if s["facts"] else " facts: none, so no price or claim.")
+        for n, s in enumerate(slots, 1)
+    )
+    result = await Runner.run(idea_agent, (
+        f"{brand_profile(brand)}\n\nTopics already used, do not repeat them:\n"
+        + ("\n".join(f"- {t}" for t in recent_topics) or "- none")
+        + f"\n\nGive one idea for each slot, in order:\n{wanted}"
+    ))
+    await usage.record(brand.id, "plan", MODEL_MAP["judgement"], result)
+    ideas = result.final_output.ideas
+    if len(ideas) != len(slots):
+        raise ValueError(f"Asked for {len(slots)} topics, got {len(ideas)}")
+    return ideas
+
+
+async def _pillars(session, brand: Brand, pack: Pack) -> list[ContentPillar]:
+    query = select(ContentPillar).where(ContentPillar.brand_id == brand.id, ContentPillar.active.is_(True))
+    rows = list((await session.execute(query)).scalars())
+    if not rows:  # the pack's starting shares, which the owner can change
+        rows = [ContentPillar(brand_id=brand.id, name=p.name, target_share=p.share) for p in pack.pillars]
+        session.add_all(rows)
+        await session.flush()
+    return rows
+
+
+async def plan_week(brand: Brand, now: datetime | None = None, count: int = 7) -> int:
+    """Adds up to `count` dated briefs after the last planned one. Returns how many."""
+    now = now or datetime.now(timezone.utc)
+    pack = pack_for(brand.vertical)
+    async with SessionLocal() as session:
+        pillars = await _pillars(session, brand, pack)
+        facts = list((await session.execute(select(Fact).where(Fact.brand_id == brand.id))).scalars())
+        briefs = list((await session.execute(
+            select(Brief).where(Brief.brand_id == brand.id)
+            .order_by(Brief.planned_for.desc().nulls_last(), Brief.created_at.desc()).limit(30)
+        )).scalars())
+        waiting = await session.scalar(select(func.count(Post.id)).where(
+            Post.brand_id == brand.id, Post.state == "review", Post.is_test.is_(False)))
+        waiting += sum(b.status in ("proposed", "accepted", "drafting") for b in briefs)
+        await session.commit()
+
+    names = {p.id: p.name for p in pillars}
+    recent = [{"pillar": names.get(b.pillar_id), "content_type": b.content_type,
+               "fact_ids": (b.payload or {}).get("fact_ids", [])} for b in briefs]
+    local = now.astimezone(timezone_of(brand))
+    last = max((b.planned_for for b in briefs if b.planned_for), default=None)
+    first_day = max(local.date(), last.astimezone(local.tzinfo).date() if last else local.date()) + timedelta(days=1)
+    start = datetime.combine(first_day, POST_AT, tzinfo=local.tzinfo)
+
+    slots = plan_slots(pillars, pack, facts, recent, start, count, waiting)
+    if not slots:
+        return 0
+    ideas = await propose_topics(brand, slots, [(b.payload or {}).get("topic", "") for b in briefs])
+    async with SessionLocal() as session:
+        for slot, idea in zip(slots, ideas):
+            session.add(Brief(
+                brand_id=brand.id, pillar_id=slot["pillar_id"], content_type=slot["content_type"],
+                vertical=pack.name, goal=None, planned_for=slot["planned_for"],
+                payload={**idea.model_dump(), "fact_ids": slot["fact_ids"], "reason": slot["reason"]},
+            ))
+        await session.commit()
+    await write_audit("planner", "week_planned", str(brand.id), {"briefs": len(slots)})
+    return len(slots)

@@ -313,3 +313,43 @@ class UsageCost(Base):
     free_units: Mapped[float | None] = mapped_column(NUMERIC)
     outcome: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), nullable=False, server_default=func.now())
+
+
+class ContentPillar(Base):
+    __tablename__ = "content_pillars"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, server_default=func.gen_random_uuid())
+    brand_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    name: Mapped[str] = mapped_column(Text, nullable=False)
+    target_share: Mapped[float] = mapped_column(NUMERIC, nullable=False)
+    active: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="true")
+
+
+class Fact(Base):
+    __tablename__ = "facts"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, server_default=func.gen_random_uuid())
+    brand_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    kind: Mapped[str] = mapped_column(Text, nullable=False)
+    subject: Mapped[str | None] = mapped_column(Text)
+    statement: Mapped[str] = mapped_column(Text, nullable=False)
+    value: Mapped[dict | None] = mapped_column(JSONB)
+    valid_from: Mapped[datetime | None] = mapped_column(TIMESTAMP(timezone=True))
+    valid_until: Mapped[datetime | None] = mapped_column(TIMESTAMP(timezone=True))
+    consent_ref: Mapped[str | None] = mapped_column(Text)
+    confirmed_at: Mapped[datetime | None] = mapped_column(TIMESTAMP(timezone=True))
+
+
+class Brief(Base):
+    __tablename__ = "briefs"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, server_default=func.gen_random_uuid())
+    brand_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    pillar_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    content_type: Mapped[str] = mapped_column(Text, nullable=False)
+    vertical: Mapped[str | None] = mapped_column(Text)
+    goal: Mapped[str | None] = mapped_column(Text)
+    planned_for: Mapped[datetime | None] = mapped_column(TIMESTAMP(timezone=True))
+    status: Mapped[str] = mapped_column(Text, nullable=False, server_default="proposed")
+    payload: Mapped[dict | None] = mapped_column(JSONB)
+    created_at: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), nullable=False, server_default=func.now())

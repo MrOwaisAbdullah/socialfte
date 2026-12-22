@@ -70,9 +70,12 @@ in its phase. B-numbers refer to audit.md. Write the failing test first for ever
 - [x] T031 [US2] Fact library: create, confirm, expire
   - Status: Done. Facts page: add (confirmed by the person adding), end, expiry and permission.
 - [ ] T032 [P] [US2] General media description, focus point, clear areas, consent (`media/describe.py`)
-- [ ] T033 [US2] Planner with pillars, occasions, repeat limits and queue limit (replaces B16, B18)
-- [ ] T034 [US2] Grounding: attach facts and media, or choose a photo-free layout. Only photos fill photo slots, and use counts rise only on success (B54, B55)
-- [ ] T035 [US2] Structured writer with per-layout length limits (B17)
+- [x] T033 [US2] Planner with pillars, occasions, repeat limits and queue limit (replaces B16, B18)
+  - Status: Done as a module with tests. Fixed-date occasions only, moon-dated ones are added as event facts. Not yet run on a schedule.
+- [x] T034 [US2] Grounding: attach facts and media, or choose a photo-free layout. Only photos fill photo slots, and use counts rise only on success (B54, B55)
+  - Status: Done as a module with tests. The pipeline must call mark_used when it saves a draft.
+- [x] T035 [US2] Structured writer with per-layout length limits (B17)
+  - Status: Done as a module with tests against a faked model. Not yet tried with a real one.
 - [x] T036 [US2] Guard: claims, language, banned phrases, punctuation, with safe and unsafe examples
   - Status: Done as a module with safe and unsafe examples. Not wired in until the new writer exists.
 - [ ] T037 [US3] Token system: colour roles, contrast fallback, font pairs, Urdu font

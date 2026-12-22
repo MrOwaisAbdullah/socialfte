@@ -1,0 +1,12 @@
+# Used when no other pack matches the brand's line of business.
+name: general
+version: 1
+match: []
+pillars:
+  - {name: What we do, share: 0.35, content_types: [service, product, feature]}
+  - {name: Useful advice, share: 0.35, content_types: [how_to, checklist, faq]}
+  - {name: News from us, share: 0.20, content_types: [offer, announcement, event]}
+  - {name: Trust, share: 0.10, content_types: [testimonial, behind_the_scenes]}
+claims:
+  block: [best_in]
+tone: [plain, specific, no pressure]
