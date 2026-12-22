@@ -95,18 +95,18 @@ in its phase. B-numbers refer to audit.md. Write the failing test first for ever
   - Status: Not done. Needs 50 real photos and a trial inside the 1 GB container.
 - [x] T063 [US3] Model router: free first, daily allowance, reserve, budget, resting failed providers, license record
   - Status: Done for images only: free allowance first with 20% kept back, paid model only if set, a provider resting after three failures, each use recorded. Text models still use the fixed OpenRouter settings.
-- [ ] T064 [US3] Protected map per image, built on upload and for existing photos
-  - Status: Partly done: the subject's position is stored per photo and layouts crop around it. No full protected map.
+- [x] T064 [US3] Protected map per image, built on upload and for existing photos
+  - Status: Done: faces and subject found per photo, old and new, by two small models in the worker. Layouts keep them in view and a picture that hides them fails its checks.
 - [ ] T065 [US3] Art director choices from fixed lists, with `must_stay_visible` taken from the brief
-  - Status: Not built. Layouts use fixed flow instead of free placement.
+  - Status: Not built as described. Layouts keep fixed positions; the photo moves or the layout is swapped to keep the subject clear.
 - [ ] T066 [US3] Placement search with hard rules and scoring. Write the section 9 cases as tests first
-  - Status: Not built as a search. Overflow and overlap are measured on every finished image (T043).
+  - Status: Not built as a search, for the same reason. Hidden subjects, overflow and overlap are measured on every finished image.
 - [x] T067 [P] [US3] Icon concept list, shared Lucide set for dashboard and Remotion, icon slots in layouts
   - Status: Done for stills: 37 concepts, Lucide icons on checklist and spec layouts. Reels (Remotion) do not use them yet.
 - [ ] T068 [US3] Owner reference board, and tuning of scores against owner choices
   - Status: Waiting on the owner's reference board.
-- [ ] T049 [US3] AI image step: text-free scenes, real product cut-outs, checks, labels, cost record
-  - Status: Partly done: text-free scenes for announcement, service and event posts with no photo, lettering check, label, cost record. Not built: placing a cut-out of the real product on a scene. Not yet run against Cloudflare.
+- [x] T049 [US3] AI image step: text-free scenes, real product cut-outs, checks, labels, cost record
+  - Status: Done: text-free scenes, and a clean cut-out of the real product on a made backdrop, both labelled and recorded. Not yet run against Cloudflare or real product photos.
 - [x] T041 [US3] Layout scoring and choice, with stored scores and seed (B15)
   - Status: Done. Drafting step and a run-by-hand test-draft job added. Not yet run against a real model or database outside CI. News and big-number layouts wait for sources, carousels for T044.
 - [x] T042 [US3] Shared browser renderer, multiple outputs, idempotent requests (B51)
@@ -177,15 +177,15 @@ in its phase. B-numbers refer to audit.md. Write the failing test first for ever
 - [x] T082 [US5] Script writer with seven story shapes
   - Status: Done: seven shapes, checked like other drafts. Not yet run against a real model.
 - [ ] T083 [P] [US5] Voice adapter, Urdu script handling, word timings
-  - Status: Azure adapter with Urdu script for Urdu voices. Word timings are not used: words reveal evenly within a scene. Not run against Azure.
+  - Status: Azure adapter with Urdu script. Captions follow the voice by each word's share of the line, not the service's own timings. Not run against Azure.
 - [ ] T084 [P] [US5] Captions, music ducking, loudness
-  - Status: Words reveal as captions, music ducks under the voice, loudness is set in the render workflow. Not yet seen in a real render.
+  - Status: Built: captions, ducking, loudness, subject kept above the words. Frames seen in stills, not yet in a full render with sound.
 - [x] T085 [P] [US5] Cover image from the still system
   - Status: Done: a vertical cover from the still layouts.
 - [x] T086 [US5] Render tracking: deadline, retry, callback checks (B53)
   - Status: Done: deadline, one retry, then failed with a message. A late callback cannot change an approved post.
 - [ ] T087 [US5] Reel checks, then 40 test renders for SC-010
-  - Status: Length, size and loudness are checked in the workflow. Frame checks and the 40 test renders are not done.
+  - Status: Length, size, loudness and blank frames are checked in the workflow. The 40 test renders are not run.
 
 ## Phase 6: Learning
 

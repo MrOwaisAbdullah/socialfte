@@ -1364,9 +1364,10 @@ already fail fast rather than wasting a network round-trip.
 
 ## Content engine v2 (spec 006)
 
-The new engine runs beside the old daily drafting. It makes **test drafts** only, when "Run now"
-is pressed on the Jobs page. A test draft can never be approved or published. Details and
-acceptance state: `specs/006-content-engine-v2/`.
+Each brand is drafted by the old engine until "Draft daily posts with the new engine" is ticked
+on the Brands page. Its posts then wait in Review like any other. "Run now" on the Jobs page also
+makes **test drafts**, which can never be approved or published. A brand that posts only video
+stays on the old drafting. Details and acceptance state: `specs/006-content-engine-v2/`.
 
 | Step | Code (`apps/worker`) | What it does |
 |---|---|---|
@@ -1374,7 +1375,10 @@ acceptance state: `specs/006-content-engine-v2/`.
 | Ground | `engine/ground.py`, `engine/sources.py` | Attaches confirmed facts, approved photos and fetched pages |
 | Write | `engine/writer.py`, `engine/reels.py` | One structured message, checked by `engine/guard.py` |
 | Design and render | `engine/designer.py`, dashboard `/api/internal/render` | Chooses a layout and measures the picture for overflow, overlap, size and contrast |
-| Review | dashboard `/review` | Edit, schedule, reject with a reason, undo |
+| Daily drafting | `engine/daily.py` | Drafts topics two days ahead, one reel on Mondays |
+| Protect photos | `engine/protect.py`, `lib/render/measure.mjs` | Finds faces and the subject, keeps them in view and uncovered |
+| Product on a backdrop | `engine/cutout.py` | With AI images on, some product and offer posts stand the real item on a made backdrop |
+| Review | dashboard `/review` | Edit, schedule, reject with a reason, undo, bring back a version, make another one |
 | Reels | `SceneReel` in `packages/remotion`, `render-video.yml` | Rendered on GitHub, retried once if it never reports |
 | Learn | `engine/learning.py` | Reasons, edits and results adjust wording, layouts and the mix |
 

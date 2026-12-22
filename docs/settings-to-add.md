@@ -80,3 +80,13 @@ listen to the files in `voice-samples/`, then type the chosen name in "Reel voic
 
 To try one reel: Jobs page, Run now on "New engine: make 1 test reel". It appears under Review
 as a test draft once the video has rendered.
+
+## Switching a brand to the new engine
+
+After the test drafts look right, tick "Draft daily posts with the new engine" on the Brands page.
+Nothing is published without your approval. Untick it to go back.
+
+"Make another one" in Review needs `WORKER_INTERNAL_URL` on the dashboard.
+
+The worker now loads two small models to find faces and subjects. It needs no new setting, but
+watch its memory in Dokploy for the first day.
