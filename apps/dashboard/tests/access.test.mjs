@@ -12,9 +12,7 @@ const BASE = process.env.BASE_URL ?? 'http://localhost:3000';
 const API = join(import.meta.dirname, '..', 'app', 'api');
 
 // Open on purpose. Say why when adding one.
-const OPEN = new Set([
-  'GET /api/internal/bootstrap/status', // only says whether setup is finished
-]);
+const OPEN = new Set([]);
 
 const routes = readdirSync(API, { recursive: true, withFileTypes: true })
   .filter((f) => f.name === 'route.ts')
@@ -45,7 +43,7 @@ for (const route of routes) {
 }
 
 test('pages send strangers to login', async () => {
-  for (const path of ['/', '/posts', '/brands', '/facts', '/settings', '/setup']) {
+  for (const path of ['/', '/review', '/calendar', '/posts', '/brand', '/brands', '/brands/new', '/facts', '/jobs', '/activity', '/settings', '/setup']) {
     const res = await fetch(BASE + path, { redirect: 'manual' });
     assert.equal(new URL(res.headers.get('location'), BASE).pathname, '/login', path);
   }

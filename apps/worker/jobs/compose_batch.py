@@ -367,24 +367,66 @@ async def _claim_due(brands: list[Brand], now: datetime) -> list[Brand]:
 
 async def compose_batch():
     """Draft posts for the brands whose turn it is. A scheduled run takes those
-    that are due. "Run now" on the Jobs page takes all of them."""
+    that are due. "Run now" on the Automations page takes all of them."""
     brands = await list_brands()
     if current_trigger.get() != "manual":
         brands = await _claim_due(brands, datetime.now(timezone.utc))
 
     for brand in brands:
+        if brand.id in _drafting:  # someone pressed "Make drafts" for it just now
+            continue
+        _drafting.add(brand.id)
         try:
             if await usage.over_budget(brand):
                 logger.warning("%s has reached its monthly budget, not composing", label(brand))
-                await write_audit("compose_batch", "budget_reached", str(brand.id), {"budget": float(brand.monthly_budget_usd)})
+                await write_audit("compose_batch", "budget_reached", str(brand.id), {})
                 await send(f"**{label(brand)}** has reached its monthly model budget. No drafts today.")
                 continue
-            from engine import daily  # it imports this module
-            drafting = daily.draft_daily if daily.uses_new_engine(brand) else compose_for_brand
-            await asyncio.wait_for(drafting(brand), BRAND_TIME_LIMIT)
+            await _draft(brand)
         except Exception as e:  # this brand's problem, not the others'
             logger.error("Composing for %s failed: %s", label(brand), e or type(e).__name__)
             await write_audit("compose_batch", "brand_failed", str(brand.id), {"error": str(e) or type(e).__name__})
+        finally:
+            _drafting.discard(brand.id)
+
+
+_drafting: set[uuid.UUID] = set()  # brands being drafted for right now
+
+
+async def _draft(brand: Brand) -> None:
+    from engine import daily  # it imports this module
+    drafting = daily.draft_daily if daily.uses_new_engine(brand) else compose_for_brand
+    await asyncio.wait_for(drafting(brand), BRAND_TIME_LIMIT)
+
+
+def claim_drafting(brand: Brand) -> bool:
+    """Takes the brand for draft_now, so two presses make one batch."""
+    if brand.id in _drafting:
+        return False
+    _drafting.add(brand.id)
+    return True
+
+
+async def draft_now(brand: Brand) -> None:
+    """Drafts for one brand because a person asked. Call claim_drafting first. The
+    dashboard reads the two audit entries to show progress and the outcome."""
+    started = datetime.now(timezone.utc)
+    result: dict = {"made": 0, "error": None}
+    try:
+        await write_audit("compose_batch", "drafting_started", str(brand.id), {})
+        if await usage.over_budget(brand):
+            result["error"] = "The monthly model budget is used up."
+        else:
+            await _draft(brand)
+    except Exception as e:
+        logger.error("Drafting for %s failed: %s", label(brand), e or type(e).__name__)
+        result["error"] = (str(e) or type(e).__name__)[:300]
+    finally:
+        _drafting.discard(brand.id)
+        async with SessionLocal() as session:
+            result["made"] = int(await session.scalar(select(func.count(Post.id)).where(
+                Post.brand_id == brand.id, Post.created_at >= started, Post.is_test.is_(False))) or 0)
+        await write_audit("compose_batch", "drafting_finished", str(brand.id), result)
 
 
 async def compose_for_brand(brand: Brand):

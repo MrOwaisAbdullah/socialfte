@@ -1,16 +1,20 @@
 'use client';
 
 import { FormEvent, useEffect, useState } from 'react';
+import { useShell } from '@/components/shell/Shell';
+import { Button, Field, INPUT } from '@/components/ui';
+import { api } from '@/lib/api';
+import { day } from '@/lib/when';
 import type { Item } from './DraftCard';
 import { SURFACES } from '@/lib/design/tokens';
 
-const INPUT = 'w-full rounded-md border border-dark/20 bg-white px-3 py-2 font-body text-sm text-dark';
 // Layouts that can show the same words, so one can stand in for another.
 const SWAPS = ['photo_hero', 'framed_product', 'shape_window', 'circle_window', 'split_panel', 'magazine', 'type_led'];
 type Version = { version: number; by: string; createdAt: string };
 type Photo = { id: string; piece: string | null; kind: string; rejectReason: string | null };
 
-export default function EditPanel({ item, onSaved }: { item: Item; onSaved: () => void }) {
+export default function EditPanel({ item, onSaved }: { item: Item; onSaved: () => Promise<void> }) {
+  const { toast } = useShell();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [versions, setVersions] = useState<Version[]>([]);
@@ -18,9 +22,9 @@ export default function EditPanel({ item, onSaved }: { item: Item; onSaved: () =
   const fields = item.fields;
 
   useEffect(() => {
-    fetch(`/api/posts/${item.id}/versions`).then((r) => (r.ok ? r.json() : [])).then(setVersions).catch(() => {});
-    fetch('/api/assets').then((r) => (r.ok ? r.json() : [])).then((list) => setPhotos(Array.isArray(list) ? list : [])).catch(() => {});
-  }, [item.id]);
+    api<Version[]>(`/api/posts/${item.id}/versions`, { brandId: item.brandId }).then((r) => r.ok && setVersions(r.data));
+    api<Photo[]>('/api/assets', { brandId: item.brandId }).then((r) => r.ok && setPhotos(r.data));
+  }, [item.id, item.brandId]);
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -34,76 +38,73 @@ export default function EditPanel({ item, onSaved }: { item: Item; onSaved: () =
     if (Object.keys(changes).length === 0) return setMessage('Nothing changed.');
     setBusy(true);
     setMessage('Saving. A new image takes up to a minute.');
-    const res = await fetch(`/api/posts/${item.id}/versions`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ...changes, contentHash: item.contentHash }),
-    }).catch(() => null);
-    const body = await res?.json().catch(() => null);
+    const reply = await api<{ warnings?: string[] }>(`/api/posts/${item.id}/versions`, {
+      method: 'POST', brandId: item.brandId, body: { ...changes, contentHash: item.contentHash },
+    });
     setBusy(false);
-    if (!res?.ok) return setMessage(body?.error ?? 'That did not work.');
-    if (body?.warnings?.length) alert(`Saved. These numbers are in no confirmed fact, check them: ${body.warnings.join(', ')}`);
-    onSaved();
+    if (!reply.ok) return setMessage(reply.error);
+    const warnings = reply.data.warnings ?? [];
+    toast(warnings.length ? { text: `Saved. No fact backs these numbers, so check them: ${warnings.join(', ')}`, bad: true } : { text: 'Saved.' });
+    await onSaved();
   }
 
   async function restore(version: number) {
     setBusy(true);
-    const res = await fetch(`/api/posts/${item.id}/versions`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ restore: version, contentHash: item.contentHash }),
-    }).catch(() => null);
+    const reply = await api(`/api/posts/${item.id}/versions`, {
+      method: 'POST', brandId: item.brandId, body: { restore: version, contentHash: item.contentHash },
+    });
     setBusy(false);
-    if (!res?.ok) return setMessage((await res?.json().catch(() => null))?.error ?? 'That did not work.');
-    onSaved();
+    if (!reply.ok) return setMessage(reply.error);
+    toast({ text: `Version ${version} is back.` });
+    await onSaved();
   }
 
   const text = (name: string, label: string, value: unknown) => value === undefined ? null : (
-    <label className="flex flex-col gap-1 font-body text-sm text-dark">{label}
-      <input name={name} defaultValue={String(value)} className={`${INPUT} min-h-11`} />
-    </label>
+    <Field label={label}>
+      <input name={name} defaultValue={String(value)} className={INPUT} />
+    </Field>
   );
   return (
-    <form onSubmit={save} className="flex flex-col gap-3 rounded-md bg-dark/5 p-3">
-      <label className="flex flex-col gap-1 font-body text-sm text-dark">Caption
+    <form onSubmit={save} className="flex flex-col gap-4 rounded-md bg-canvas p-4">
+      <Field label="Caption">
         <textarea name="caption" rows={5} defaultValue={item.caption} className={INPUT} />
-      </label>
+      </Field>
       {fields && (
         <>
           {text('headline', 'Words on the image: headline', fields.headline)}
           {text('support', 'Supporting line', fields.support)}
           {text('cta', 'Button', fields.cta)}
-          <label className="flex flex-col gap-1 font-body text-sm text-dark">Background
-            <select name="surface" defaultValue={String(fields.surface ?? '')} className={`${INPUT} min-h-11`}>
-              {SURFACES.map((s) => <option key={s} value={s}>{s}</option>)}
+          <Field label="Background">
+            <select name="surface" defaultValue={String(fields.surface ?? '')} className={INPUT}>
+              {SURFACES.map((s) => <option key={s} value={s}>{s.charAt(0).toUpperCase() + s.slice(1).replace(/_/g, ' ')}</option>)}
             </select>
-          </label>
+          </Field>
           {item.layout && SWAPS.includes(item.layout) && (
-            <label className="flex flex-col gap-1 font-body text-sm text-dark">Layout
-              <select name="layout" defaultValue={item.layout} className={`${INPUT} min-h-11`}>
+            <Field label="Layout">
+              <select name="layout" defaultValue={item.layout} className={INPUT}>
                 {SWAPS.map((s) => <option key={s} value={s}>{s.replace(/_/g, ' ')}</option>)}
               </select>
-            </label>
+            </Field>
           )}
           {'imageUrl' in fields && (
-            <label className="flex flex-col gap-1 font-body text-sm text-dark">Photo
-              <select name="assetId" defaultValue="" className={`${INPUT} min-h-11`}>
+            <Field label="Photo">
+              <select name="assetId" defaultValue="" className={INPUT}>
                 <option value="">Keep this photo</option>
                 {photos.filter((p) => p.kind === 'photo' && !p.rejectReason).map((p) => <option key={p.id} value={p.id}>{p.piece ?? p.id.slice(0, 8)}</option>)}
               </select>
-            </label>
+            </Field>
           )}
         </>
       )}
-      <button disabled={busy} className="min-h-11 self-start rounded-md bg-primary px-4 font-body text-sm font-medium text-light disabled:opacity-50">Save</button>
+      <Button type="submit" busy={busy} className="self-start">Save changes</Button>
       <p role="status" className="font-body text-sm text-dark">{message}</p>
       {versions.length > 1 && (
         <ul className="flex flex-col gap-1 font-body text-xs text-muted">
           {versions.map((v, i) => (
             <li key={v.version} className="flex items-center gap-2">
-              Version {v.version} by {v.by}, {new Date(v.createdAt).toLocaleDateString('en-GB')}
+              Version {v.version} by {v.by}, {day(v.createdAt)}
               {i > 0 && (
-                <button type="button" disabled={busy} onClick={() => restore(v.version)} className="min-h-11 px-2 text-primary underline">
-                  Bring back
-                </button>
+                <Button kind="quiet" disabled={busy} onClick={() => restore(v.version)}>Bring back</Button>
               )}
             </li>
           ))}

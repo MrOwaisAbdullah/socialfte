@@ -159,7 +159,7 @@ class Settings(BaseSettings):
     # PUBLISHING RULES
     # ─────────────────────────────────────────────
     CREDENTIAL_KEY: str = Field(default="")  # encrypts stored account tokens: python -m db.accounts new-key
-    # The installation's default is v1. A brand moves to the new engine on its Brands page.
+    # The installation's default is v1. A brand moves to the new engine on its Brand settings page.
     ENGINE: Literal["v1"] = Field(default="v1")
     # Ceiling across all brands. Unset means only each brand's own limit applies.
     MONTHLY_BUDGET_USD: float | None = Field(default=None)
@@ -278,7 +278,7 @@ class Settings(BaseSettings):
     # human review on the dashboard's /concepts page (jobs/create_concepts.py).
     # Was never registered as a real job at all (existed only as a manually-
     # invoked script), so the dashboard's own "Run the create_concepts job
-    # first" message had nothing to point at on the Jobs page.
+    # first" message had nothing to point at on the Automations page.
     CREATE_CONCEPTS_CRON: str = Field(default="0 6 * * 0")  # Sundays at 06:00
 
     # ─────────────────────────────────────────────

@@ -14,9 +14,10 @@ export const pairOf = (heading: unknown) => Object.keys(FONT_PAIRS).find((key) =
 export type BrandUpdate = Record<string, unknown> & { guide?: string };
 
 const TEXT: Record<string, number> = {
-  name: 80, vertical: 80, about: 2000, phone: 40, website: 120, socialHandle: 60, reelVoice: 60,
+  name: 80, tagline: 120, vertical: 80, about: 2000, phone: 40, website: 120, socialHandle: 60, reelVoice: 60,
 };
 const COLORS = ['primaryColor', 'accentColor', 'lightColor', 'darkColor'];
+const PLATFORM_IDS = ['facebook', 'instagram', 'youtube_shorts', 'tiktok'];
 const STATUSES = ['active', 'paused', 'archived'];
 const LANGUAGES = ['roman-urdu-english', 'english', 'urdu'];
 
@@ -34,9 +35,14 @@ export function parseBrandUpdate(body: unknown): { values: BrandUpdate } | { err
   const values: BrandUpdate = {};
 
   for (const [key, raw] of Object.entries(body as Record<string, unknown>)) {
-    if (key === 'publishingPaused' || key === 'aiImages' || key === 'learn' || key === 'newEngine') {
+    if (key === 'publishingPaused' || key === 'aiImages' || key === 'learn' || key === 'newEngine' || key === 'showBrandMark') {
       if (typeof raw !== 'boolean') return { error: `${key} must be true or false.` };
       values[key] = raw;
+      continue;
+    }
+    if (key === 'targetPlatforms') {
+      if (!Array.isArray(raw) || raw.length === 0 || raw.some((p) => !PLATFORM_IDS.includes(p))) return { error: 'Choose at least one platform.' };
+      values[key] = [...new Set(raw as string[])];
       continue;
     }
     if (typeof raw !== 'string') return { error: `${key} must be text.` };

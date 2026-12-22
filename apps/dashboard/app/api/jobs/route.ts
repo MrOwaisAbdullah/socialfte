@@ -40,8 +40,8 @@ export async function POST(request: NextRequest) {
       headers: { "x-internal-secret": secret || "" },
     });
     const data = await res.json();
-    return NextResponse.json(data);
-  } catch (e) {
+    return NextResponse.json(data, { status: res.status });
+  } catch {
     return NextResponse.json({ error: "Could not reach worker" }, { status: 502 });
   }
 }

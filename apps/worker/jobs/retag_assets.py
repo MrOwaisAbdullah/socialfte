@@ -12,7 +12,7 @@ This job finds assets with quality_score IS NULL (never successfully
 tagged) and retries brain.vision's tagging call for each — same fields, same
 audit actions as the live upload-time call, just catching up whatever the
 one-shot fire-and-forget call missed. Runs on RETAG_ASSETS_CRON (default
-every 6 hours) and is manually runnable from the dashboard's Jobs page.
+every 6 hours) and is manually runnable from the dashboard's Automations page.
 """
 import logging
 

@@ -95,5 +95,5 @@ R2_BUCKET, RENDER_INTERNAL_SECRET, SESSION_SECRET.
 - drizzle-kit push fails if vector extension is not enabled first.
 - PUPPETEER_EXECUTABLE_PATH env var overrides launch({ executablePath }) at
   import time - remove it from .env.local to use bundled Chromium locally.
-- Route groups: root layout is bare (fonts+globals), (dashboard) has header,
+- Route groups: root layout is bare (fonts+globals), (dashboard) has the shell (brand switcher and menu),
   /render-preview inherits bare - no app chrome in screenshots.

@@ -37,7 +37,7 @@ const urdu = Noto_Nastaliq_Urdu({
 const brandName = process.env.BRAND_NAME;
 
 export const metadata: Metadata = {
-  title: brandName ? `SocialFTE — ${brandName}` : 'SocialFTE',
+  title: brandName ? `${brandName}, SocialFTE` : 'SocialFTE',
   description: brandName
     ? `Draft, review, and publish social content for ${brandName}.`
     : 'Draft, review, and publish social content.',
@@ -50,7 +50,7 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className={`${heading.variable} ${body.variable} ${urdu.variable} ${display.variable} ${fraunces.variable} ${jakarta.variable} ${playfair.variable}`}>
-      <body className="min-h-dvh bg-light font-body text-dark antialiased">
+      <body className="min-h-dvh bg-canvas font-body text-dark antialiased">
         {children}
       </body>
     </html>

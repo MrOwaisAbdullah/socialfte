@@ -58,7 +58,7 @@ CREATE INDEX idx_assets_kind_processed ON assets (kind, processed);  -- process_
 
 -- ─────────────────────────────────────────────────────────────────────────────
 -- concepts — AI-drafted creative direction (headlines/captions/template
--- suggestions) for an asset, reviewed on the dashboard's Concepts page before
+-- suggestions) for an asset, reviewed on the dashboard's Photo ideas page before
 -- compose_batch.py's _get_approved_concept() reuses one instead of generating
 -- fresh copy. state: draft (awaiting review) -> approved (reusable) ->
 -- rejected (never reused) or used (its resulting post was approved — retired
@@ -196,7 +196,7 @@ CREATE TABLE credentials (
 -- ─────────────────────────────────────────────────────────────────────────────
 -- ─────────────────────────────────────────────────────────────────────────────
 -- job_runs — every APScheduler job execution (cron-triggered or manually run
--- from the dashboard's Jobs page), so an operator can see status/last-run/
+-- from the dashboard's Automations page), so an operator can see status/last-run/
 -- errors instead of only a list of registered jobs with no execution history.
 -- ─────────────────────────────────────────────────────────────────────────────
 CREATE TABLE job_runs (
@@ -211,7 +211,7 @@ CREATE TABLE job_runs (
 CREATE INDEX idx_job_runs_job_id_started_at ON job_runs (job_id, started_at DESC);
 
 -- ─────────────────────────────────────────────────────────────────────────────
--- job_schedules — persisted cron overrides, set via the dashboard's Jobs page
+-- job_schedules — persisted cron overrides, set via the dashboard's Automations page
 -- schedule editor (POST /jobs/{id}/schedule). Checked at worker startup
 -- (falls back to the corresponding *_CRON env var when no row exists) and
 -- applied live via APScheduler's reschedule_job when changed, no redeploy.

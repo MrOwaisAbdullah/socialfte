@@ -53,7 +53,7 @@ def trigger_to_cron(trigger: CronTrigger) -> str:
     """Reconstruct a standard 5-field cron string (minute hour day month
     day_of_week) from an APScheduler CronTrigger. APScheduler's own
     str(trigger) is a verbose "cron[month='*', day='*', ...]" repr, not a
-    usable cron expression — this is what the dashboard's Jobs page actually
+    usable cron expression — this is what the dashboard's Automations page actually
     needs to show something readable."""
     fields = {f.name: str(f) for f in trigger.fields}
     dow = fields.get("day_of_week", "*")

@@ -3,6 +3,8 @@ import { test } from 'node:test';
 import { canMove, POST_TRANSITIONS, STATE_LABELS } from '../lib/post-states.ts';
 import { checkUpload, detectFile } from '../lib/upload.ts';
 import { parseBrandUpdate, slugFor } from '../lib/brand-fields.ts';
+import { setupSteps } from '../lib/setup-steps.ts';
+import { inkOn } from '../lib/when.ts';
 import { parseFact } from '../lib/fact-fields.ts';
 import { SURFACES, contrast, roles } from '../lib/design/tokens.ts';
 import { AGENT_SCOPES, allows, hashKey, newKey } from '../lib/agent-keys.ts';
@@ -146,4 +148,21 @@ test("a time typed in the brand's zone is the same moment everywhere", async () 
   // 9 in the evening UTC is already the next day in Karachi.
   assert.deepEqual(partsIn(new Date('2026-10-05T21:00:00Z'), 'Asia/Karachi'), { date: '2026-10-06', time: '02:00' });
   assert.equal(fromZone('2026-07-01', '09:30', 'Europe/London').toISOString(), '2026-07-01T08:30:00.000Z');
+});
+
+test('platforms are kept only when they are known ones', () => {
+  assert.ok('values' in parseBrandUpdate({ targetPlatforms: ['instagram', 'facebook'], tagline: 'Made to last' }));
+  assert.ok('error' in parseBrandUpdate({ targetPlatforms: ['myspace'] }));
+});
+
+test('setup names the first thing that is missing', () => {
+  const empty = { name: 'A', vertical: null, about: null, primaryColor: null, photos: 0, facts: 0, accounts: [], scheduled: 0, published: 0 };
+  assert.equal(setupSteps(empty).find((s) => !s.done).key, 'business');
+  const ready = { ...empty, vertical: 'Shop', about: 'Beds', primaryColor: '#1B4332', photos: 5, facts: 1, accounts: [{}], published: 1 };
+  assert.ok(setupSteps(ready).every((s) => s.done));
+  assert.equal(setupSteps({ ...ready, photos: 4 }).find((s) => !s.done).key, 'photos');
+});
+
+test("the brand's name is readable on any brand colour", () => {
+  for (const color of ['#1B4332', '#F2A541', '#FFFFFF', '#000000', '#777777', '#E4572E', '#22B8A6']) assert.ok(contrast(inkOn(color), color) >= 4.5, color);
 });

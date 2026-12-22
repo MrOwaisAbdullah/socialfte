@@ -54,5 +54,5 @@ async def shadow_drafts():
         except Exception as e:
             logger.error("Test drafts for %s failed: %s", label(brand), e)
             failures.append(f"{label(brand)}: {e}")
-    if failures:  # so the Jobs page shows the run as failed, with the reason
+    if failures:  # so the Automations page shows the run as failed, with the reason
         raise RuntimeError("; ".join(failures)[:1000])

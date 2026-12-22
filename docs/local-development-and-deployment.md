@@ -93,9 +93,9 @@ This creates all 9 tables (`templates`, `assets`, `posts`, `metrics`, `audit_log
 `credentials`, `brand_config`, `job_runs`, `job_schedules`), every index, and the
 `caption_vec` pgvector column. Re-run it any time `schema.sql`/`schema.ts` changes — it's
 additive/idempotent for new columns, not destructive. The last three tables were added
-post-launch (brand config persistence + Jobs page run-tracking/scheduling — see
-`docs/how-it-works.md`'s "Operational fixes and Jobs management" section) — if the `/setup`
-wizard fails to save or the Jobs page can't show run status/schedule edits, re-run this first
+post-launch (brand config persistence + Automations page run-tracking/scheduling — see
+`docs/how-it-works.md`'s "Operational fixes and Jobs management" section) — if Brand
+settings fail to save or the Automations page can't show run status/schedule edits, re-run this first
 to confirm those tables actually exist on the target database.
 
 `templates` needs at least one row before `compose_batch` can produce anything — the worker
@@ -148,7 +148,7 @@ a deployed worker container doesn't have (no shared filesystem with the dashboar
 root copied in). Brand colors/name/tagline collected here only go into `BRAND.md`, a doc
 nothing reads at runtime. For a **live deployment**'s actual brand config (colors, logo,
 social handle — what `compose_batch` and every render actually use), use the dashboard's
-`/setup` page instead — it persists to a `brand_config` DB row both the dashboard and worker
+Brand settings page instead — it persists to a `brand_config` DB row both the dashboard and worker
 read. See `docs/how-it-works.md`'s BOOTSTRAP section for the full picture of which wizard
 does what.
 
@@ -271,7 +271,7 @@ Confirmed live: the worker app's real hostname was `socialfte-worker-2s66t5`, no
 3. Set `WORKER_INTERNAL_URL=http://<worker's real name>:8000` on the **dashboard** app, and
    `RENDER_INTERNAL_URL=http://<dashboard's real name>:3000` on the **worker** app.
 
-Symptoms of getting this wrong: the Jobs page shows "Could not reach worker", and
+Symptoms of getting this wrong: the Automations page says the worker is not answering, and
 `compose_batch`'s still-image render calls fail silently (shortfall logged, no error surfaced
 to the dashboard).
 
@@ -324,14 +324,14 @@ docker compose up -d
 | Worker can't connect to Postgres at all (`Connect call failed ('127.0.0.1', 5432)`) | `DATABASE_URL` isn't set in `apps/worker/.env` — it silently falls back to a localhost placeholder (see `db/session.py`'s comment) rather than crashing on import |
 | `drizzle-kit push` fails immediately | The `vector` extension isn't enabled on the Neon database yet — enable it first, then re-run |
 | A vision/LLM call fails with a 402 "requires more credits" error | The OpenRouter account is out of credit for the requested token budget — check `apps/worker/brain/vision.py`'s `max_tokens` settings and the account's remaining balance at openrouter.ai/settings/credits |
-| Jobs page shows "Could not reach worker" (or vice versa: render/vision calls from the worker fail silently) | `WORKER_INTERNAL_URL`/`RENDER_INTERNAL_URL` set to a hostname that doesn't exist on Dokploy's network — see "The internal-hostname gotcha" above; there is no safe hardcoded default in a real deployment |
+| Automations page says the worker is not answering (or vice versa: render/vision calls from the worker fail silently) | `WORKER_INTERNAL_URL`/`RENDER_INTERNAL_URL` set to a hostname that doesn't exist on Dokploy's network — see "The internal-hostname gotcha" above; there is no safe hardcoded default in a real deployment |
 | `compose_batch` logs "No candidate asset+template pairs found" despite real uploaded assets | `templates` table is empty — should auto-seed on worker startup (`main.py`'s `_seed_templates()`), but confirm with `SELECT count(*) FROM templates`; if it's an existing deployment from before this fix, either restart the worker or insert the 6 rows manually (slugs must match `apps/dashboard/components/templates/registry.ts` exactly) |
 | Worker logs a `Permission denied: '/AGENT_LOG.md'` warning | Expected inside Docker without a volume mount — the write now falls back to `/app/AGENT_LOG.md` automatically (see `audit.py`), so this is a warning, not a failure; the real `audit_log` DB row is written either way |
-| `/setup` wizard's "Verify & Finish" doesn't seem to save anything, or `/setup` keeps showing as incomplete after a successful run | `brand_config` table doesn't exist yet — run `drizzle-kit push` (see "Database schema" above) |
+| Brand settings do not save | `brand_config` table doesn't exist yet — run `drizzle-kit push` (see "Database schema" above) |
 | Video posts fail with `Client error '422 Unprocessable Entity'` on `.../actions/workflows/render-video.yml/dispatches` | `RENDER_WORKFLOW_REF` (default `master`) doesn't match a real branch/tag in the repo — GitHub's `workflow_dispatch` API 422s outright on an unknown `ref`. Confirm via `gh repo view <owner>/<repo> --json defaultBranchRef` |
 | The dispatch itself succeeds (no 422) but the actual GitHub Actions run fails — R2 upload step errors `Invalid endpoint: https://.r2.cloudflarestorage.com`, or the "Notify the worker" step errors `curl: (3) URL rejected` | The 6 repo secrets `docs/github-actions-setup.md` documents were never set — check with `gh secret list --repo <owner>/<repo>`. `CALLBACK_URL` specifically must be the **dashboard's** public URL + `/api/render-complete` (e.g. `https://social.yourbrand.com/api/render-complete`), never the worker directly — the worker has no public port at all |
 | Assets consistently score very low `quality_score` (single digits) despite looking fine, especially with `lighting_ok`/`composition_ok` both true | The vision model is drifting to a 0-10 scale instead of the prompted 0-100 (`skills/asset-tagging.md`) — confirm by checking if `lighting_ok`/`composition_ok` contradict the low score; already-mis-scored rows aren't auto-corrected by `retag_assets` (it only targets `quality_score IS NULL`) — reset the column to `NULL` by hand for any row you want re-scored |
-| Captions always come out in plain English even after setting a language in `/setup` | Confirm the `caption_language` column exists (`drizzle-kit push` after this fix) and that `/setup`'s "Verify & Finish" actually ran successfully — `compose_batch.py`'s `_build_brand_tokens()` falls back to `CAPTION_LANGUAGE` (env var) only when the DB row's field is null/empty |
+| Captions always come out in plain English even after setting a language in Brand settings | Confirm the `caption_language` column exists (`drizzle-kit push` after this fix) and that Brand settings shows the language — `compose_batch.py`'s `_build_brand_tokens()` falls back to `CAPTION_LANGUAGE` (env var) only when the DB row's field is null/empty |
 | Still-image posts fail with a 500 from `/api/internal/render`; dashboard logs show `Failed to launch the browser process... chrome_crashpad_handler: --database is required` | Puppeteer's Chrome can't find a writable directory for its crash-handler subprocess (the container's non-root user has no real home dir) — needs `infra/Dockerfile.dashboard`'s `XDG_CONFIG_HOME`/`XDG_CACHE_HOME` fix and a rebuilt image, not just a redeploy of existing code |
 | Newly uploaded assets all get tagged with the same generic variant despite visually distinct filenames | `assets.original_filename` column doesn't exist yet — run `drizzle-kit push` (see "Database schema" above); without it, vision tagging never sees the uploader's filename hint at all |
 | Dashboard jobs page returns 502, worker logs show `IndentationError` on startup | Dead code placed after a `continue` statement in `apps/worker/jobs/retag_assets.py` — the unreachable block causes a syntax error that crashes the worker before it starts. Fix: remove the duplicate code block after `continue` (the same 404 handling already exists earlier in the `except` block). Symptom: worker never starts, all dashboard→worker calls return 502 |

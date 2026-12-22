@@ -439,3 +439,29 @@ async def test_two_hundred_overlapping_attempts_send_nothing_twice(publishing, m
     for post_id in ids:
         post, statuses = await _read(publishing["Session"], post_id)
         assert (post.state, statuses) == ("published", ["published"])
+
+
+@pytest.mark.asyncio
+async def test_the_dashboards_brand_overview_counts_each_brand_alone(db):
+    """The dashboard has no database of its own to test against, so its query runs here."""
+    import re
+    from db.models import FIRST_BRAND
+
+    source = (DB_DIR.parent.parent / "dashboard/lib/overview.ts").read_text(encoding="utf-8")
+    query = re.search(r"sql`(.*?)`", source, re.S).group(1)
+    assert "${" not in query
+    async with db.begin() as conn:
+        raw = (await conn.get_raw_connection()).driver_connection
+        other = await raw.fetchval("INSERT INTO brands (slug, name, status) VALUES ('second', 'Second', 'active') RETURNING id")
+        for state, test in (("review", False), ("review", True), ("approved", False), ("failed", False)):
+            await raw.execute("INSERT INTO posts (brand_id, platform, format, state, is_test, scheduled_at, render_url) "
+                              "VALUES ($1, 'instagram', 'image', $2, $3, now(), 'https://x/a.png')", FIRST_BRAND, state, test)
+        await raw.execute("INSERT INTO audit_log (actor, action, subject_id, payload) "
+                          "VALUES ('compose_batch', 'drafting_finished', $1, '{\"made\": 2, \"error\": null}')", str(FIRST_BRAND))
+        await raw.execute("INSERT INTO audit_log (actor, action, subject_id) VALUES ('compose_batch', 'drafting_started', $1)", str(other))
+        rows = {r["id"]: r for r in await raw.fetch(query)}
+    first, second = rows[FIRST_BRAND], rows[other]
+    assert (first["waiting"], first["scheduled"], first["problems"], first["published"]) == (1, 1, 1, 0)
+    assert first["nextAt"].endswith("Z") and '"made": 2' in first["lastDraft"] and not first["drafting"]
+    assert (second["waiting"], second["scheduled"], second["name"]) == (0, 0, "Second")
+    assert second["drafting"] and second["lastDraft"] is None

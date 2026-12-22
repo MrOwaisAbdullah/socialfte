@@ -146,7 +146,7 @@ async def lifespan(app: FastAPI):
         JOB_DEFAULT_CRONS[job_id] = default_cron
         cron = overrides.get(job_id, default_cron)
         # Wrapped with tracked() so every execution — cron-triggered or
-        # manually run from the dashboard's Jobs page — records a job_runs
+        # manually run from the dashboard's Automations page — records a job_runs
         # row (status, timing, error). The manual endpoint calls job.func(),
         # which after registration IS this wrapped version, so one wrapper
         # covers both paths.
@@ -299,6 +299,25 @@ async def connect_account(brand_id: UUID, request: Request, payload: AccountRequ
     except (RuntimeError, ValueError) as e:  # no usable CREDENTIAL_KEY
         raise HTTPException(status_code=409, detail=str(e))
     await write_audit("accounts", "account_connected", str(brand_id), {"platform": payload.platform})
+    return {"ok": True}
+
+
+@app.post("/brands/{brand_id}/draft", status_code=202)
+async def draft_for_one_brand(brand_id: UUID, request: Request):
+    """Draft this brand's posts now. It takes minutes, so it runs on."""
+    _require_secret(request, "x-internal-secret")
+    from jobs.compose_batch import claim_drafting, draft_now
+
+    brand = await get_brand(brand_id)
+    if not brand:
+        raise HTTPException(status_code=404, detail="Brand not found")
+    if brand.status in ("paused", "archived"):
+        raise HTTPException(status_code=409, detail="This brand is archived or paused. Restore it first.")
+    if not claim_drafting(brand):
+        raise HTTPException(status_code=409, detail="Drafts are already being made for this brand.")
+    task = asyncio.create_task(draft_now(brand))
+    _drafting.add(task)
+    task.add_done_callback(_drafting.discard)
     return {"ok": True}
 
 

@@ -1,9 +1,15 @@
 'use client';
 
 import { useState } from 'react';
-import Preview from './Preview';
-import EditPanel from './EditPanel';
+import { useShell } from '@/components/shell/Shell';
+import { Button, Field, INPUT, StateTag, Tag } from '@/components/ui';
+import { api } from '@/lib/api';
+import { formatName, platformName } from '@/lib/platforms';
 import { REJECT_REASONS } from '@/lib/reasons';
+import { when } from '@/lib/when';
+import { fromZone } from '@/lib/zone';
+import EditPanel from './EditPanel';
+import Preview from './Preview';
 
 export type Item = {
   id: string; brandId: string; brandName: string; timezone: string; platform: string; format: string; state: string;
@@ -15,132 +21,160 @@ export type Item = {
   version: number | null; contentHash: string;
 };
 
-const BUTTON = 'min-h-11 rounded-md px-4 font-body text-sm font-medium disabled:opacity-50';
-const INPUT = 'min-h-11 rounded-md border border-dark/20 bg-white px-3 font-body text-sm text-dark';
+type Open = 'time' | 'reject' | 'edit' | null;
 
-export default function DraftCard({ item, showBrand, onDone }: { item: Item; showBrand: boolean; onDone: () => void }) {
-  const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState('');
-  const [when, setWhen] = useState('');
-  const [reason, setReason] = useState('');
-  const [editing, setEditing] = useState(false);
+export default function DraftCard({ item, showBrand, onDone }: { item: Item; showBrand: boolean; onDone: () => Promise<void> }) {
+  const { toast } = useShell();
+  const [busy, setBusy] = useState('');
+  const [error, setError] = useState('');
+  const [time, setTime] = useState('');
+  const [open, setOpen] = useState<Open>(null);
   const [reviewer, setReviewer] = useState('');
+  const [asked, setAsked] = useState(false);
+  const toggle = (which: Open) => setOpen(open === which ? null : which);
 
-  async function act(action: string, extra: Record<string, unknown> = {}) {
-    setBusy(true);
-    const res = await fetch(`/api/review/${item.id}`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action, brandId: item.brandId, contentHash: item.contentHash, ...extra }),
-    }).catch(() => null);
-    setBusy(false);
-    if (!res?.ok) return setMessage((await res?.json().catch(() => null))?.error ?? 'That did not work.');
-    onDone();
+  const send = (action: string, extra: Record<string, unknown> = {}) => api(`/api/review/${item.id}`, {
+    method: 'POST', brandId: item.brandId, body: { action, brandId: item.brandId, contentHash: item.contentHash, ...extra },
+  });
+
+  async function act(action: string, said: string, extra: Record<string, unknown> = {}) {
+    setBusy(action + (extra.when ?? ''));
+    setError('');
+    const reply = await send(action, extra);
+    setBusy('');
+    if (!reply.ok) return setError(reply.error);
+    toast({
+      text: said,
+      action: action === 'approve' ? { label: 'Undo', run: async () => {
+        const undone = await send('undo');
+        toast(undone.ok ? { text: 'Taken back. It is waiting for review again.' } : { text: undone.error, bad: true });
+        await onDone();
+      } } : undefined,
+    });
+    await onDone();
   }
 
-  const [asked, setAsked] = useState(false);
+  function approve(at: Date | null) {
+    if (item.reviewRole && !reviewer.trim()) return setError(`Write who is approving. This topic needs ${item.reviewRole}.`);
+    act('approve', at ? `Approved. It goes out ${when(at.toISOString(), item.timezone)}.` : 'Approved. It goes out in a few minutes.',
+      { when: at ? at.toISOString() : 'now', reviewerRole: reviewer });
+  }
+
   async function again() {
     setAsked(true);
-    const res = await fetch(`/api/posts/${item.id}/again`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ brandId: item.brandId }),
-    }).catch(() => null);
-    if (res?.ok) return;
+    const reply = await api(`/api/posts/${item.id}/again`, { method: 'POST', brandId: item.brandId, body: { brandId: item.brandId } });
+    if (reply.ok) return toast({ text: 'Making another version. It appears here in a few minutes.' });
     setAsked(false);
-    setMessage((await res?.json().catch(() => null))?.error ?? 'That did not work.');
+    setError(reply.error);
   }
 
-  const sendAt = item.scheduledAt && new Date(item.scheduledAt).toLocaleString('en-GB', { timeZone: item.timezone });
+  // The plan already gave most drafts a day. One that has passed is no use.
+  const planned = item.scheduledAt && new Date(item.scheduledAt).getTime() > Date.now() + 60_000 ? new Date(item.scheduledAt) : null;
+  const decide = (item.state === 'review' || item.state === 'failed') && !item.isTest;
+  const unbacked = item.claims.filter((c) => !c.fact).length;
+
   return (
-    <article className="flex flex-col gap-3 rounded-lg border border-dark/10 bg-light p-4">
-      <header className="flex flex-wrap items-center gap-2 font-body text-sm">
-        {showBrand && <strong className="text-dark">{item.brandName}</strong>}
-        <span className="capitalize text-dark">{item.platform.replace('_', ' ')} · {item.format}</span>
-        {item.isTest && <span className="rounded bg-amber-100 px-2 py-0.5 text-xs text-amber-800">Test draft</span>}
-        {item.aiImage && <span className="rounded bg-violet-100 px-2 py-0.5 text-xs text-violet-800">AI image</span>}
-        {item.version && <span className="ml-auto text-xs text-muted">Version {item.version}</span>}
-      </header>
-      {item.topic && <p className="font-body text-sm text-dark"><strong>{item.topic}.</strong> <span className="text-muted">{item.reason}</span></p>}
-      <Preview images={item.images} platform={item.platform} />
-      {item.format === 'reel' && (item.video
-        ? <video src={item.video} controls playsInline preload="none" poster={item.images[0]} className="mx-auto w-full max-w-xs rounded-md" />
-        : <p className="font-body text-sm text-muted">The video is still rendering.</p>)}
-      <p className="whitespace-pre-wrap font-body text-sm text-dark">{item.caption}</p>
-      {item.claims.length > 0 && (
-        <details className="font-body text-sm text-dark" open>
-          <summary className="min-h-11 cursor-pointer py-2">Claims to check ({item.claims.length})</summary>
-          <ul className="flex flex-col gap-2">
-            {item.claims.map((claim) => (
-              <li key={claim.text} className="rounded bg-dark/5 p-2">
-                “{claim.text}”<br />
-                <span className="text-muted">{claim.fact ? `From your ${claim.kind} fact: ${claim.fact}` : 'No fact on record. Check this yourself.'}</span>
-              </li>
+    <article id={item.id} aria-label={item.topic || 'Draft'} className="grid scroll-mt-20 gap-5 rounded-lg border border-line bg-light p-4 sm:p-5 md:grid-cols-[minmax(0,20rem)_minmax(0,1fr)] md:gap-7">
+      <div className="flex flex-col gap-3">
+        {item.format === 'reel' && item.video
+          ? <video src={item.video} controls playsInline preload="none" poster={item.images[0]} className="w-full rounded" />
+          : <Preview images={item.images} platform={item.platform} />}
+        {item.format === 'reel' && !item.video && <p className="text-sm text-muted">The video is still being made. This is its cover.</p>}
+      </div>
+
+      <div className="flex min-w-0 flex-col gap-4 text-sm leading-relaxed text-dark">
+        <header className="flex flex-col gap-1.5">
+          <div className="flex flex-wrap items-center gap-2 text-muted">
+            {showBrand && <strong className="text-dark">{item.brandName}</strong>}
+            <span>{formatName(item.format)} for {platformName(item.platform)}</span>
+            {item.state !== 'review' && <StateTag state={item.state} />}
+            {item.isTest && <Tag tone="info">Test, cannot be published</Tag>}
+            {item.aiImage && <Tag>AI background</Tag>}
+          </div>
+          {item.topic && <h2 className="text-lg font-semibold leading-snug">{item.topic}</h2>}
+          {item.reason && <p className="text-muted">{item.reason}</p>}
+        </header>
+
+        <p className="max-w-prose whitespace-pre-wrap">{item.caption || 'No caption'}</p>
+
+        {item.claims.length > 0 && (
+          <details open={unbacked > 0} className="rounded-md border border-line">
+            <summary className="flex min-h-11 cursor-pointer items-center px-3 font-medium">
+              {unbacked ? `${unbacked} of ${item.claims.length} ${item.claims.length === 1 ? 'claim' : 'claims'} without a fact behind it` : item.claims.length === 1 ? 'The one claim matches your facts' : `All ${item.claims.length} claims match your facts`}
+            </summary>
+            <ul className="flex flex-col gap-3 border-t border-line p-3">
+              {item.claims.map((claim) => (
+                <li key={claim.text}>
+                  “{claim.text}”
+                  <span className={`block ${claim.fact ? 'text-muted' : 'text-bad'}`}>{claim.fact ? `Your fact: ${claim.fact}` : 'Check this yourself before approving.'}</span>
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
+        {item.sources.length > 0 && (
+          <ul>
+            {item.sources.map((source) => (
+              <li key={source.url}><a href={source.url} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center text-accent underline underline-offset-4">Read the source: {source.publisher}, {source.date}</a></li>
             ))}
           </ul>
-        </details>
-      )}
-      {item.sources.length > 0 && (
-        <ul className="font-body text-sm text-dark">
-          {item.sources.map((source) => (
-            <li key={source.url}>
-              <a href={source.url} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center text-primary underline">
-                Source: {source.publisher}, {source.date}
-              </a>
-            </li>
-          ))}
-        </ul>
-      )}
-      {item.reviewRole && item.state === 'review' && (
-        <label className="flex flex-col gap-1 font-body text-sm text-dark">
-          Needs {item.reviewRole}. Name and role of who is approving
-          <input value={reviewer} onChange={(e) => setReviewer(e.target.value)} className="min-h-11 rounded-md border border-dark/20 bg-white px-3" />
-        </label>
-      )}
-      {item.note?.note && <p className="font-body text-xs text-muted">Image check: {item.note.note} ({item.note.score?.toFixed(1)} of 5)</p>}
-      {item.error && <p className="font-body text-sm text-red-700">{item.error}</p>}
-      {item.state === 'approved' && sendAt && <p className="font-body text-sm text-dark">Goes out {sendAt} ({item.timezone}).</p>}
-      {message && <p role="alert" className="font-body text-sm text-red-700">{message}</p>}
+        )}
+        {item.error && <p className="rounded-md bg-bad-soft px-3 py-2 text-bad">{item.state === 'failed' ? 'It could not be sent: ' : ''}{item.error}</p>}
+        {item.state === 'approved' && item.scheduledAt && <p className="font-semibold">Goes out {when(item.scheduledAt, item.timezone)}</p>}
 
-      {item.state === 'review' && !item.isTest && (
-        <div className="flex flex-col gap-2 border-t border-dark/10 pt-3">
-          <div className="flex flex-wrap items-end gap-2">
-            <button disabled={busy} onClick={() => act('approve', { when: 'now', reviewerRole: reviewer })} className={`${BUTTON} bg-green-700 text-white`}>Publish now</button>
-            <label className="flex flex-col font-body text-xs text-muted">
-              Or choose a time (this device’s clock)
-              <input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} className={INPUT} />
-            </label>
-            <button disabled={busy || !when} onClick={() => act('approve', { when: new Date(when).toISOString(), reviewerRole: reviewer })} className={`${BUTTON} bg-primary text-light`}>Schedule</button>
+        {decide && (
+          <div className="mt-auto flex flex-col gap-3 border-t border-line pt-4">
+            {item.reviewRole && (
+              <Field label={`Approved by (this topic needs ${item.reviewRole})`}>
+                <input value={reviewer} onChange={(e) => setReviewer(e.target.value)} placeholder="Name and role" className={INPUT} />
+              </Field>
+            )}
+            <div className="flex flex-wrap gap-2">
+              {planned
+                ? <Button kind="good" busy={busy.startsWith('approve')} onClick={() => approve(planned)}>Approve for {when(planned.toISOString(), item.timezone)}</Button>
+                : <Button kind="good" busy={busy.startsWith('approve')} onClick={() => approve(null)}>{item.state === 'failed' ? 'Send again now' : 'Approve and publish now'}</Button>}
+              <Button kind="danger" disabled={!!busy} aria-expanded={open === 'reject'} onClick={() => toggle('reject')}>Reject</Button>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Button kind="plain" disabled={!!busy} aria-expanded={open === 'time'} onClick={() => toggle('time')}>Choose another time</Button>
+              <Button kind="plain" aria-expanded={open === 'edit'} onClick={() => toggle('edit')}>Edit</Button>
+              {item.state === 'review' && item.version && item.layout && <Button kind="plain" disabled={!!busy || asked} onClick={again}>{asked ? 'Making another version' : 'Make another version'}</Button>}
+            </div>
+            {open === 'time' && (
+              <form className="flex flex-wrap items-end gap-2 rounded-md bg-canvas p-3" onSubmit={(e) => { e.preventDefault(); approve(fromZone(time.slice(0, 10), time.slice(11, 16), item.timezone)); }}>
+                <Field label="Day and time" hint={`${item.timezone.replace('_', ' ')} time`}>
+                  <input type="datetime-local" required value={time} onChange={(e) => setTime(e.target.value)} className={INPUT} />
+                </Field>
+                <div className="flex flex-wrap gap-2 pb-[1.4rem]">
+                  <Button type="submit" busy={busy.startsWith('approve')}>Approve for this time</Button>
+                  {planned && <Button kind="plain" disabled={!!busy} onClick={() => approve(null)}>Publish now instead</Button>}
+                </div>
+              </form>
+            )}
+            {open === 'reject' && (
+              <fieldset className="rounded-md bg-canvas p-3">
+                <legend className="float-left mb-2 w-full font-medium">What is wrong with it? This helps the next drafts.</legend>
+                <div className="clear-left flex flex-wrap gap-2">
+                  {Object.entries(REJECT_REASONS).map(([code, label]) => <Button key={code} kind="plain" disabled={!!busy} onClick={() => act('reject', 'Rejected.', { reasonCode: code })}>{label}</Button>)}
+                </div>
+              </fieldset>
+            )}
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <select value={reason} onChange={(e) => setReason(e.target.value)} aria-label="Reason for rejecting" className={INPUT}>
-              <option value="">Reason for rejecting…</option>
-              {Object.entries(REJECT_REASONS).map(([code, label]) => <option key={code} value={code}>{label}</option>)}
-            </select>
-            <button disabled={busy || !reason} onClick={() => act('reject', { reasonCode: reason })} className={`${BUTTON} bg-red-700 text-white`}>Reject</button>
+        )}
+        {item.isTest && item.state === 'review' && <div><Button kind="plain" aria-expanded={open === 'edit'} onClick={() => toggle('edit')}>Edit</Button></div>}
+        {item.state === 'publish_unknown' && (
+          <div className="flex flex-col gap-2 border-t border-line pt-4">
+            <p>{platformName(item.platform)} never confirmed this post. Open the app and look. Is it there?</p>
+            <div className="flex flex-wrap gap-2">
+              <Button kind="good" busy={busy === 'live'} onClick={() => act('live', 'Marked as published.')}>Yes, it is live</Button>
+              <Button kind="plain" busy={busy === 'not_live'} onClick={() => act('not_live', 'It will be sent again.')}>No, send it again</Button>
+            </div>
           </div>
-        </div>
-      )}
-      {item.state === 'publish_unknown' && (
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="font-body text-sm text-dark">Look on {item.platform.replace('_', ' ')}. Is it there?</span>
-          <button disabled={busy} onClick={() => act('live')} className={`${BUTTON} bg-green-700 text-white`}>It is live</button>
-          <button disabled={busy} onClick={() => act('not_live')} className={`${BUTTON} bg-dark/10 text-dark`}>Not live, send again</button>
-        </div>
-      )}
-      {item.state === 'approved' && (
-        <button disabled={busy} onClick={() => act('undo')} className={`${BUTTON} self-start bg-dark/10 text-dark`}>Undo approval</button>
-      )}
-      {['review', 'failed'].includes(item.state) && (
-        <>
-          {item.state === 'review' && item.version && item.layout && (
-            <button disabled={busy || asked} onClick={again} className={`${BUTTON} self-start bg-dark/10 text-dark`}>
-              {asked ? 'A fresh one will appear in a few minutes' : 'Make another one'}
-            </button>
-          )}
-          <button onClick={() => setEditing(!editing)} aria-expanded={editing} className={`${BUTTON} self-start bg-dark/10 text-dark`}>
-            {editing ? 'Close editing' : 'Edit'}
-          </button>
-          {editing && <EditPanel item={item} onSaved={onDone} />}
-        </>
-      )}
+        )}
+        {item.state === 'approved' && <div><Button kind="plain" busy={busy === 'undo'} onClick={() => act('undo', 'Taken back. It is waiting for review again.')}>Take back approval</Button></div>}
+        {error && <p role="alert" className="text-bad">{error}</p>}
+        {open === 'edit' && <EditPanel item={item} onSaved={onDone} />}
+      </div>
     </article>
   );
 }

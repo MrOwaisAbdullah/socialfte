@@ -124,3 +124,26 @@ async def test_a_failed_second_try_keeps_the_old_post(monkeypatch):
     assert not any("state" in sql for sql in written)
     daily.write_audit.assert_awaited_with("engine", "draft_again_failed", daily.write_audit.await_args.args[2],
                                           {"error": "no layout passed"})
+
+
+@pytest.mark.asyncio
+async def test_drafts_asked_for_by_a_person_are_for_that_brand_and_report_the_outcome(monkeypatch):
+    from jobs import compose_batch as job
+    asked = brand()
+    factory = session_factory()
+    factory.return_value.__aenter__.return_value.scalar = AsyncMock(return_value=2)
+    monkeypatch.setattr(job, "SessionLocal", factory)
+    monkeypatch.setattr(job, "write_audit", AsyncMock())
+    monkeypatch.setattr(job.usage, "over_budget", AsyncMock(return_value=False))
+    monkeypatch.setattr(job, "_draft", AsyncMock())
+    assert job.claim_drafting(asked) and not job.claim_drafting(asked)
+    await job.draft_now(asked)
+    job._draft.assert_awaited_once_with(asked)
+    job.write_audit.assert_awaited_with("compose_batch", "drafting_finished", str(asked.id), {"made": 2, "error": None})
+
+    # It is free again, and a failure is told, not lost.
+    assert job.claim_drafting(asked)
+    job._draft.side_effect = RuntimeError("no model")
+    await job.draft_now(asked)
+    assert job.write_audit.await_args.args[3]["error"] == "no model"
+    assert asked.id not in job._drafting

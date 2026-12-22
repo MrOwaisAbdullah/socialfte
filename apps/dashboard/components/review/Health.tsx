@@ -1,14 +1,19 @@
 'use client';
 
+// What needs attention across every brand, and the switch that stops them all.
 import { useCallback, useEffect, useState } from 'react';
+import { useShell } from '@/components/shell/Shell';
+import { Button } from '@/components/ui';
+import { api } from '@/lib/api';
 
 type State = { problems: string[]; spentUsd: number; allPaused: boolean };
 
 export default function Health() {
+  const { ask, toast, reload } = useShell();
   const [state, setState] = useState<State | null>(null);
   const load = useCallback(async () => {
-    const res = await fetch('/api/health').catch(() => null);
-    if (res?.ok) setState(await res.json());
+    const reply = await api<State>('/api/health');
+    if (reply.ok) setState(reply.data);
   }, []);
   useEffect(() => {
     load();
@@ -17,28 +22,26 @@ export default function Health() {
 
   async function pause() {
     const paused = !state!.allPaused;
-    const res = await fetch('/api/publishing/pause', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ paused }),
-    }).catch(() => null);
-    if (!res?.ok) return alert('Could not change it. Try again.');
-    await load();
+    const sure = await ask(paused
+      ? { title: 'Pause publishing for every brand?', text: 'Approved posts wait until you resume. Drafts are still made.', yes: 'Pause all publishing', danger: true }
+      : { title: 'Resume publishing for every brand?', text: 'Approved posts whose time has passed go out in the next few minutes. This also resumes brands you paused one by one.', yes: 'Resume all publishing' });
+    if (!sure) return;
+    const reply = await api('/api/publishing/pause', { method: 'POST', body: { paused } });
+    if (!reply.ok) return toast({ text: reply.error, bad: true });
+    toast({ text: paused ? 'Publishing is paused for every brand.' : 'Publishing is on again.' });
+    await Promise.all([load(), reload()]);
   }
 
   return (
-    <section aria-label="Health" className="flex flex-col gap-2 rounded-lg border border-dark/10 p-3 font-body text-sm text-dark">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <span>
-          {state.allPaused ? <strong className="text-red-700">Publishing is paused.</strong>
-            : state.problems.length ? `${state.problems.length} thing(s) need attention.` : 'Everything is running.'}
-          <span className="ml-2 text-muted">Models this month: ${state.spentUsd.toFixed(2)}</span>
-        </span>
-        <button onClick={pause} className={`min-h-11 rounded-md px-4 font-medium ${state.allPaused ? 'bg-green-700 text-white' : 'bg-red-700 text-white'}`}>
-          {state.allPaused ? 'Resume publishing' : 'Pause all publishing'}
-        </button>
+    <section aria-label="Across all brands" className="flex flex-col gap-3 border-y border-line py-3 text-sm">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p>
+          <span className="font-semibold">{state.allPaused ? 'Publishing is paused everywhere.' : state.problems.length ? `${state.problems.length} ${state.problems.length === 1 ? 'thing needs' : 'things need'} attention.` : 'Everything is running.'}</span>
+          <span className="text-muted"> AI models cost ${state.spentUsd.toFixed(2)} this month.</span>
+        </p>
+        <Button kind={state.allPaused ? 'good' : 'danger'} onClick={pause}>{state.allPaused ? 'Resume all publishing' : 'Pause all publishing'}</Button>
       </div>
-      {state.problems.length > 0 && (
-        <ul className="list-disc pl-5">{state.problems.map((p) => <li key={p}>{p}</li>)}</ul>
-      )}
+      {state.problems.length > 0 && <ul className="list-disc break-words pl-5 leading-relaxed text-bad">{state.problems.map((p) => <li key={p}>{p}</li>)}</ul>}
     </section>
   );
 }

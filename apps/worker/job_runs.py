@@ -1,5 +1,5 @@
 """Job execution tracking — records every job run (cron-triggered or manually
-run from the dashboard's Jobs page) to job_runs, so the dashboard can show
+run from the dashboard's Automations page) to job_runs, so the dashboard can show
 last-run status/history instead of just a list of registered jobs with no
 idea whether they're actually working.
 

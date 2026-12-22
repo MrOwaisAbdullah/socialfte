@@ -173,8 +173,11 @@ can't reach a live Docker container's actual config, since the deployed
 worker has no repo root on disk to write to at all (confirmed live: it tried
 to write `AGENT_LOG.md` to `/` and got a permission error — same root cause).
 
-**The dashboard wizard** (`/setup`, six steps in
-`apps/dashboard/app/setup/page.tsx`) is what actually configures a **live**
+**In the dashboard** a brand is made in three steps at `/brands/new` and changed at
+`/brand` (see "The dashboard" at the end). Both write the brand's own row. The older
+`/setup` wizard described next is gone, and its address leads to Home.
+
+**The first wizard** (`/setup`, removed in December 2026) configured a **live**
 deployment. Its last step (`POST /api/internal/bootstrap/verify`) upserts
 brand name, tagline, primary/accent colors, logo URL, social handle, and the
 brand-mark toggle into a single-row `brand_config` DB table, and sets
@@ -1364,9 +1367,9 @@ already fail fast rather than wasting a network round-trip.
 
 ## Content engine v2 (spec 006)
 
-Each brand is drafted by the old engine until "Draft daily posts with the new engine" is ticked
-on the Brands page. Its posts then wait in Review like any other. "Run now" on the Jobs page also
-makes **test drafts**, which can never be approved or published. A brand that posts only video
+Brands added in the dashboard start on the new engine. An older brand is drafted by the old one
+until "Use the new drafting engine" is ticked in Brand settings. Its posts then wait in Review like
+any other. "Make 3 test posts" on the Automations page also makes **test drafts**, which can never be approved or published. A brand that posts only video
 stays on the old drafting. Details and acceptance state: `specs/006-content-engine-v2/`.
 
 | Step | Code (`apps/worker`) | What it does |
@@ -1388,3 +1391,28 @@ checked against its sources again just before sending, and goes back to review i
 
 The database is built from `db/schema.sql`, and existing databases are upgraded by the files in
 `db/migrations/` when the worker starts.
+
+## The dashboard
+
+Every screen belongs to one brand, shown at the top in that brand's own colour. Pressing it
+switches brand and stays on the same screen.
+
+| Screen | Address | What it is for |
+|---|---|---|
+| Home | `/` | The next thing to do, what needs attention, setup steps, Make drafts now |
+| Review | `/review` | Approve, reject, edit. Can show one brand or all of them |
+| Calendar | `/calendar` | The week on the brand's clock. Drag a post, or open it and choose a time |
+| All posts | `/posts` | Everything ever made, by status |
+| Results | `/performance` | Reach and reactions, and which kinds of post do better |
+| Photos and videos, Prices and facts, News sources | `/assets`, `/facts`, `/sources` | What posts are made from |
+| Brand settings | `/brand` | Business, look, voice, platforms and accounts, drafting, agent keys, pause, archive |
+| All brands | `/brands` | Every brand's state, Add a brand, Pause all publishing |
+| Automations, Activity log | `/jobs`, `/activity` | Scheduled work, and what was done |
+
+Photo ideas (`/concepts`) shows only for brands on the old engine.
+
+Each request from a page names its brand in an `x-brand-id` header (`lib/api.ts`), so switching
+brand in one tab cannot change what another open tab saves. "Make drafts now" calls the worker's
+`POST /brands/{id}/draft`, which drafts that one brand, and never twice at once.
+
+`tests/screens.test.mjs` opens every screen with made-up data on a desktop and a phone size.

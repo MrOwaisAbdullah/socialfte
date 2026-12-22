@@ -1,0 +1,215 @@
+// Opens the dashboard's screens in a browser with made-up data, on a desktop and a
+// phone, and walks through the things a person does most. No database is needed:
+// the shell asks /api for everything, and those calls are answered here.
+//
+// Needs a running dashboard: BASE_URL, SESSION_SECRET. SHOTS=folder keeps pictures.
+import assert from 'node:assert/strict';
+import { createHmac } from 'node:crypto';
+import { after, before, test } from 'node:test';
+import puppeteer from 'puppeteer';
+
+const BASE = process.env.BASE_URL ?? 'http://localhost:3000';
+const skip = !process.env.SESSION_SECRET;
+const ONE = '00000000-0000-0000-0000-000000000001';
+const TWO = '00000000-0000-0000-0000-000000000002';
+const NEW = '00000000-0000-0000-0000-000000000003';
+const svg = (color, label) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="400" height="500"><rect width="400" height="500" fill="${color}"/><text x="30" y="260" font-size="40" fill="white">${label}</text></svg>`)}`;
+const days = (n) => new Date(Date.now() + n * 86_400_000).toISOString();
+
+const overview = (more) => ({
+  slug: 'x', status: 'active', vertical: null, about: null, primaryColor: null, logoUrl: null, timezone: 'Asia/Karachi', publishingPaused: false, engine: 'v2',
+  waiting: 0, scheduled: 0, published: 0, problems: 0, photos: 0, facts: 0, nextAt: null, drafting: false, lastDraft: null, pictures: [], accounts: [],
+  targetPlatforms: ['instagram', 'facebook'], ...more,
+});
+const BRANDS = [
+  overview({ id: ONE, name: 'Walnut Street Furniture', vertical: 'Shop', about: 'Beds', primaryColor: '#1B4332', waiting: 3, scheduled: 2, published: 14, photos: 22, facts: 6, problems: 1, nextAt: days(1),
+    pictures: [svg('#1B4332', 'Oak bed'), svg('#C9A227', 'Sofa')], accounts: [{ platform: 'instagram', name: 'walnut', expiresAt: days(3) }] }),
+  overview({ id: TWO, name: 'Bright Smile Dental', vertical: 'Health clinic', primaryColor: '#F2A541', photos: 2 }),
+];
+const post = (n, more = {}) => ({
+  id: `10000000-0000-0000-0000-00000000000${n}`, brandId: ONE, brandName: 'Walnut Street Furniture', timezone: 'Asia/Karachi', platform: 'instagram', format: 'image', state: 'review',
+  caption: 'Solid sheesham, made to order in four weeks.\n\nKing size bed, Rs 85,000. Message us for sizes.', images: [svg('#1B4332', `Post ${n}`)], renderUrl: svg('#1B4332', `Post ${n}`), slides: [],
+  scheduledAt: days(n), createdAt: days(-1), error: null, isTest: false, aiImage: false, topic: 'What a solid wood bed costs', reason: 'Prices get the most questions.', video: null, sources: [], reviewRole: null, note: null, layout: 'photo_hero',
+  claims: [{ text: 'King size bed, Rs 85,000', fact: 'King size bed, Rs 85,000', kind: 'price' }], fields: { headline: 'Solid wood', cta: 'Message us', surface: 'light' }, version: 1, contentHash: `h${n}`, time: '18:00', ...more,
+});
+const REVIEW = [post(1), post(2, { platform: 'facebook', claims: [{ text: 'Lasts 50 years', fact: null, kind: null }] }), post(3, { scheduledAt: null })];
+const week = (start) => ({
+  weekStart: start, timezone: 'Asia/Karachi', platforms: ['instagram', 'facebook'],
+  days: Array.from({ length: 7 }, (_, i) => ({
+    date: new Date(Date.parse(start) + i * 86_400_000).toISOString().slice(0, 10),
+    platforms: { instagram: { cap: 3, count: 1, posts: i % 2 ? [post(i, { state: i > 3 ? 'approved' : 'published' })] : [] }, facebook: { cap: 1, count: i === 3 ? 2 : 0, posts: i === 3 ? [post(8), post(9)] : [] } },
+  })),
+});
+const run = (status, error = null) => ({ status, trigger: 'scheduled', started_at: days(-1), finished_at: days(-1), error });
+const full = (b) => ({ ...b, voice: { engine: b.engine, guide: '' }, aiImages: false, phone: '0300 1234567', website: 'example.com', socialHandle: '@x', accentColor: '#C9A227', fontHeading: null, captionLanguage: 'english', monthlyBudgetUsd: null });
+
+/** What the made-up server answers. `sent` keeps every change a screen asks for. */
+function answer(state, method, path, query, headers, body) {
+  if (method !== 'GET') {
+    state.sent.push({ method, path, brand: headers['x-brand-id'], body });
+    if (path === '/api/brands/select') state.current = body.id;
+    if (path === '/api/brands' && method === 'POST') {
+      state.brands = [...state.brands, overview({ ...body, id: NEW })];
+      return { id: NEW };
+    }
+    return { ok: true };
+  }
+  if (path === '/api/brands/overview') return { current: state.current, brands: state.brands };
+  if (path === '/api/brands') return { current: state.current, brands: state.brands.map(full) };
+  if (path.endsWith('/accounts')) return [{ id: 'a', platform: 'instagram', externalAccountId: '178', displayName: 'walnut', expiresAt: days(3) }];
+  if (path === '/api/review') return { counts: { review: 3, approved: 2 }, items: state.current !== ONE ? [] : query.get('state') === 'review' ? REVIEW : [post(4, { state: 'approved' }), post(5, { state: 'approved' })] };
+  if (path === '/api/posts' && query.get('weekStart')) return week(query.get('weekStart'));
+  if (path === '/api/posts') return [...REVIEW, post(4, { state: 'approved' }), post(5, { state: 'published' }), post(6, { state: 'failed', error: 'Token expired', renderUrl: null }), post(7, { state: 'rejected' })];
+  if (path === '/api/assets') return Array.from({ length: 6 }, (_, i) => ({ id: `p${i}`, url: svg('#566472', `Photo ${i}`), piece: 'bed', kind: 'photo', hasPeople: i === 1, consent: false, rejectReason: i === 2 ? 'poor lighting' : null, timesUsed: i, createdAt: days(-i), description: 'A bed by a window' }));
+  if (path === '/api/facts') return [{ id: 'f', kind: 'price', subject: 'King bed', statement: 'King size bed, Rs 85,000', validUntil: null }, { id: 'g', kind: 'offer', subject: null, statement: '10% off sofas', validUntil: days(9) }];
+  if (path === '/api/sources') return [{ id: 's', url: 'https://example.com/a-long-address/that-goes-on', story: 'Budget', publisher: 'example.com', title: null, publishedAt: days(-1), trust: 'other', status: 'ok' }];
+  if (path === '/api/concepts') return [{ id: 'c', conceptType: 'price-focused', headlines: ['Beds that last', 'Second'], captions: ['One caption', 'Two'], creativeDirection: 'Plain', state: 'draft', createdAt: days(-1), assetFilename: 'bed.jpg' }];
+  if (path === '/api/jobs') return [{ id: 'publish_due', name: 'x', next_run: days(0), schedule_text: 'Every 15 minutes', last_run: run('failed', 'Token expired') }, { id: 'compose_batch', name: 'x', next_run: days(0), schedule_text: 'Every 15 minutes', last_run: run('success') }, { id: 'shadow_drafts', name: 'x', next_run: null, schedule_text: 'x', last_run: null }];
+  if (path === '/api/health') return { problems: ['1 post(s) failed to publish.'], spentUsd: 1.2, allPaused: false };
+  if (path === '/api/stats') return { recentActivity: [{ actor: 'dashboard', action: 'post_approve', subjectId: 'x', createdAt: days(0), payload: { from: 'review', to: 'approved' } }], activityHasMore: true };
+  if (path === '/api/results') return { rejected: [{ code: 'bad_wording', count: 2 }], posts: [{ ...post(5), picture: svg('#1B4332', 'P'), publishedAt: days(-3), kind: 'photo_hero', reach: 1240, likes: 80, comments: 4, shares: 2, saves: 11 }], summary: { enough: true, have: 24, overall: 0.06, groups: [{ kind: 'photo_hero', posts: 9, rate: 0.09, verdict: 'does better than usual' }, { kind: 'type_led', posts: 6, rate: 0.03, verdict: 'does worse than usual' }] } };
+  return [];
+}
+
+let browser;
+before(async () => {
+  if (!skip) browser = await puppeteer.launch({ args: ['--no-sandbox'] });
+});
+after(() => browser?.close());
+
+async function open(path, { width = 1366, brand = ONE } = {}) {
+  const context = await browser.createBrowserContext();
+  const page = await context.newPage();
+  await page.setViewport({ width, height: width < 600 ? 780 : 860 });
+  const token = createHmac('sha256', process.env.SESSION_SECRET).update('socialfte-session').digest('hex');
+  await context.setCookie({ name: 'socialfte_session', value: token, domain: new URL(BASE).hostname, path: '/' });
+  const state = { current: brand, brands: BRANDS, sent: [], errors: [] };
+  page.on('pageerror', (e) => state.errors.push(String(e)));
+  page.on('console', (m) => m.type() === 'error' && state.errors.push(m.text()));
+  await page.setRequestInterception(true);
+  page.on('request', (request) => {
+    const url = new URL(request.url());
+    if (!url.pathname.startsWith('/api/')) return request.continue();
+    let body = null;
+    try { body = JSON.parse(request.postData() ?? 'null'); } catch { /* a file */ }
+    request.respond({ contentType: 'application/json', body: JSON.stringify(answer(state, request.method(), url.pathname, url.searchParams, request.headers(), body)) });
+  });
+  await page.goto(BASE + path, { waitUntil: 'networkidle0' });
+  return { page, state, done: () => context.close() };
+}
+const shot = (page, name) => process.env.SHOTS && page.screenshot({ path: `${process.env.SHOTS}/${name}.png`, fullPage: false });
+const press = async (page, text, scope = '') => {
+  const found = await page.waitForSelector(`${scope} ::-p-xpath(.//*[self::button or self::a or self::label][contains(normalize-space(.), "${text}")])`, { timeout: 5000 });
+  await found.click();
+};
+const sees = (page, text) => page.waitForFunction((t) => document.body.innerText.includes(t), { timeout: 5000 }, text);
+
+const SCREENS = ['/', '/review', '/calendar', '/posts', '/performance', '/assets', '/facts', '/sources', '/concepts', '/brand', '/brands', '/brands/new', '/jobs', '/activity'];
+for (const width of [1366, 375]) {
+  for (const path of SCREENS) {
+    test(`${path} at ${width}`, { skip }, async () => {
+      const { page, state, done } = await open(path, { width });
+      const found = await page.evaluate(() => {
+        const visible = (e) => e.checkVisibility() && e.getBoundingClientRect().width > 2;
+        return {
+          headings: [...document.querySelectorAll('h1')].filter(visible).length,
+          wide: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+          nameless: [...document.querySelectorAll('button, a, input:not([type=hidden]), select, textarea')].filter(visible)
+            .filter((e) => !(e.innerText?.trim() || e.getAttribute('aria-label') || e.labels?.length)).map((e) => e.outerHTML.slice(0, 120)),
+          small: [...document.querySelectorAll('main button, main select, main input:not([type=checkbox]):not([type=radio]):not([type=file])')].filter(visible)
+            .filter((e) => e.getBoundingClientRect().height < 31).map((e) => e.outerHTML.slice(0, 120)),
+          text: document.body.innerText,
+        };
+      });
+      await shot(page, `${width}-${path.slice(1).replace('/', '-') || 'home'}`);
+      assert.equal(found.headings, 1, 'one main heading');
+      assert.ok(found.wide <= 0, `${found.wide}px wider than the screen`);
+      assert.deepEqual(found.nameless, []);
+      assert.deepEqual(found.small, []);
+      assert.doesNotMatch(found.text, /—|undefined|null|NaN|Invalid Date/);
+      assert.deepEqual(state.errors, []);
+      await done();
+    });
+  }
+}
+
+test('approving uses the planned time, names the brand, and can be undone', { skip }, async () => {
+  const { page, state, done } = await open('/review');
+  await press(page, 'Approve for', 'article');
+  await sees(page, 'Approved. It goes out');
+  const [approved] = state.sent;
+  assert.equal(approved.brand, ONE);
+  assert.deepEqual([approved.body.action, approved.body.brandId, approved.body.contentHash, approved.body.when], ['approve', ONE, 'h1', REVIEW[0].scheduledAt]);
+  await press(page, 'Undo');
+  await sees(page, 'Taken back');
+  assert.equal(state.sent[1].body.action, 'undo');
+  await done();
+});
+
+test('rejecting asks for the reason first', { skip }, async () => {
+  const { page, state, done } = await open('/review');
+  await press(page, 'Reject', 'article');
+  assert.equal(state.sent.length, 0);
+  await press(page, 'Wrong facts', 'article');
+  await sees(page, 'Rejected.');
+  assert.equal(state.sent[0].body.reasonCode, 'wrong_facts');
+  await done();
+});
+
+test('a new brand is made in three steps, chosen, and shown what to do next', { skip }, async () => {
+  const { page, state, done } = await open('/brands/new', { width: 375 });
+  await press(page, 'Continue');
+  await sees(page, 'Give the brand a name.');
+  await page.type('main input', 'Karachi Code House');
+  await press(page, 'Digital services');
+  await page.type('textarea', 'Websites for small shops.');
+  await press(page, 'Continue');
+  await sees(page, 'Main colour');
+  await press(page, 'Teal');
+  await shot(page, 'wizard-look');
+  await press(page, 'Continue');
+  await sees(page, 'Where should it post?');
+  await Promise.all([page.waitForNavigation({ waitUntil: 'networkidle0' }), press(page, 'Add brand', 'form')]);
+  const made = state.sent.find((s) => s.path === '/api/brands').body;
+  assert.deepEqual([made.name, made.vertical, made.primaryColor, made.targetPlatforms], ['Karachi Code House', 'Digital services agency', '#0B5D5E', ['instagram', 'facebook']]);
+  await sees(page, 'Set up this brand');
+  await shot(page, 'new-brand-home');
+  await done();
+});
+
+test('switching brand keeps the page and changes what is loaded', { skip }, async () => {
+  const { page, state, done } = await open('/facts');
+  await press(page, 'Switch brand', 'aside');
+  await page.waitForSelector('dialog[open]');
+  await shot(page, 'switch');
+  await Promise.all([page.waitForNavigation({ waitUntil: 'networkidle0' }), press(page, 'Bright Smile', 'dialog')]);
+  assert.equal(new URL(page.url()).pathname, '/facts');
+  await sees(page, 'Posts for Bright Smile Dental');
+  await press(page, 'Add a fact', 'main');
+  await page.type('dialog textarea', 'Check-up, Rs 2,000');
+  await press(page, 'Add fact', 'dialog');
+  await sees(page, 'Fact added.');
+  assert.equal(state.sent.at(-1).brand, TWO);
+  await done();
+});
+
+test('one part of the settings saves only what changed there', { skip }, async () => {
+  const { page, state, done } = await open('/brand');
+  await page.type('#business input', '!');
+  await page.type('#voice textarea', 'Plain words.');
+  await press(page, 'Save changes', '#voice');
+  await sees(page, 'Saved.');
+  assert.deepEqual(state.sent[0].body, { guide: 'Plain words.' });
+  assert.match(await page.$eval('#business input', (e) => e.value), /!$/, 'the unsaved name stays');
+  await done();
+});
+
+test('deleting asks first, and Escape means no', { skip }, async () => {
+  const { page, state, done } = await open('/posts');
+  await (await page.waitForSelector('main ul button')).click();
+  await press(page, 'Delete', 'dialog');
+  await sees(page, 'Delete this post?');
+  await page.keyboard.press('Escape');
+  assert.equal(state.sent.length, 0);
+  await done();
+});

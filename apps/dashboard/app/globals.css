@@ -2,7 +2,25 @@
 @tailwind components;
 @tailwind utilities;
 
-/* BRAND.md §4: never pure white/black. Cream/charcoal set the base tone. */
 html {
   color-scheme: light;
+  /* Keeps what is scrolled or tabbed to clear of the bars on a small screen. */
+  scroll-padding: 5rem 0;
+}
+
+@layer base {
+  :focus-visible {
+    outline: 3px solid #2456c7;
+    outline-offset: 2px;
+  }
+  dialog::backdrop {
+    background: rgb(22 33 44 / 0.55);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
 }

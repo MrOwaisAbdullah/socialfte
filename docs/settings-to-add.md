@@ -7,7 +7,7 @@ to this file. Secrets are never written here, only names.
 
 | Name | Value | Needed for | If left out |
 |---|---|---|---|
-| `COMPOSE_BATCH_CRON` | `*/15 * * * *` | Drafting each brand at 04:00 its own time | With `0 4 * * *` drafts arrive hours late. A schedule saved on the Jobs page does the same: reset it there |
+| `COMPOSE_BATCH_CRON` | `*/15 * * * *` | Drafting each brand at 04:00 its own time | With `0 4 * * *` drafts arrive hours late. A schedule saved on the Automations page does the same: reset it there |
 | `CREDENTIAL_KEY` | 32 random bytes in base64. In the worker container: `python -m db.accounts new-key` | Encrypted accounts, and any second brand | Only the first brand can connect accounts, and tokens stay unencrypted. Keep a copy of the key |
 | `MONTHLY_BUDGET_USD` | A number, optional | One spending limit across all brands | Only each brand's own limit applies |
 | `TIKTOK_PRIVACY_LEVEL` | e.g. `SELF_ONLY` | TikTok direct posting | Direct posting is refused |
@@ -20,7 +20,7 @@ to this file. Secrets are never written here, only names.
 | `DASHBOARD_PASSWORD` | A password you choose | Sign-in separate from the session secret | `SESSION_SECRET` is still accepted as the password |
 
 `WORKER_INTERNAL_URL`, `APP_URL`, `SESSION_SECRET` and `RENDER_INTERNAL_SECRET` should
-already be set. Connecting accounts from the Brands page needs `WORKER_INTERNAL_URL`.
+already be set. Connecting accounts from the Brand settings page needs `WORKER_INTERNAL_URL`.
 
 ## GitHub repository secrets (video rendering)
 
@@ -31,12 +31,12 @@ already be set. Connecting accounts from the Brands page needs `WORKER_INTERNAL_
 
 ## One-time steps, after `CREDENTIAL_KEY` is set and the worker has restarted
 
-1. Check the accounts appear on the Brands page.
+1. Check the accounts appear on the Brand settings page.
 2. Remove the old unencrypted tokens: in the worker container, `python -m db.accounts clear-plaintext`.
 
 ## Trying the new engine
 
-On the Jobs page press Run now on "New engine: make 3 test drafts". It needs `RENDER_INTERNAL_URL`
+On the Automations page press Run now next to "Make 3 test posts". It needs `RENDER_INTERNAL_URL`
 and `R2_PUBLIC_URL` on the worker, which the current drafting already uses. The drafts appear in
 Posts marked "Test draft". They cannot be approved or published.
 
@@ -50,7 +50,7 @@ Posts marked "Test draft". They cannot be approved or published.
 
 ## AI background images (optional)
 
-Set on the **worker**, then tick "Make AI background images" on the Brands page.
+Set on the **worker**, then tick "Make AI backgrounds when there is no photo" on the Brand settings page.
 
 | Name | Value |
 |---|---|
@@ -61,7 +61,7 @@ Set on the **worker**, then tick "Make AI background images" on the Brands page.
 
 ## Industry packs and sources
 
-Nothing to set. The pack is chosen from the brand's line of business on the Brands page (for
+Nothing to set. The pack is chosen from the brand's line of business on the Brand settings page (for
 example "furniture store" or "dental clinic"). News and number posts need links added under
 Library, Sources. Posts for health brands ask for the approver's role before approval.
 
@@ -76,14 +76,14 @@ Library, Sources. Posts for health brands ask for the approver's role before app
 
 To pick a voice: on a machine with the two values set, run in `apps/worker`
 `uv run python -m scripts.voice_samples "Your sample line" ur-PK-UzmaNeural ur-PK-AsadNeural en-US-AvaNeural`,
-listen to the files in `voice-samples/`, then type the chosen name in "Reel voice" on the Brands page.
+listen to the files in `voice-samples/`, then choose it in "Voice in reels" on the Brand settings page.
 
-To try one reel: Jobs page, Run now on "New engine: make 1 test reel". It appears under Review
+To try one reel: Automations page, Run now next to "Make 1 test reel". It appears under Review
 as a test draft once the video has rendered.
 
 ## Switching a brand to the new engine
 
-After the test drafts look right, tick "Draft daily posts with the new engine" on the Brands page.
+After the test drafts look right, tick "Use the new drafting engine" on the Brand settings page.
 Nothing is published without your approval. Untick it to go back.
 
 "Make another one" in Review needs `WORKER_INTERNAL_URL` on the dashboard.

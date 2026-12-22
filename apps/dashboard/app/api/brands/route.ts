@@ -15,14 +15,17 @@ export async function GET() {
 
 export async function POST(request: NextRequest) {
   const body = await request.json().catch(() => null);
-  const parsed = parseBrandUpdate({ name: body?.name ?? '' });
+  // Everything the guided setup asked, checked as the settings form checks it.
+  const parsed = parseBrandUpdate({ ...body, name: body?.name ?? '' });
   if ('error' in parsed) return NextResponse.json({ error: parsed.error }, { status: 400 });
-  const name = parsed.values.name as string;
+  const { guide, reelVoice, learn, newEngine, status: _status, ...values } = parsed.values;
+  const name = values.name as string;
+  const voice = { ...(guide ? { guide } : {}), ...(reelVoice ? { reel_voice: reelVoice as string } : {}), ...(newEngine ? { engine: 'v2' } : {}) };
 
   const taken = (await db.select({ slug: brands.slug }).from(brands)).map((b) => b.slug);
   const [created] = await db
     .insert(brands)
-    .values({ name, slug: slugFor(name, taken), status: 'active' })
+    .values({ ...values, name, slug: slugFor(name, taken), status: 'active', setupComplete: true, voice: Object.keys(voice).length ? voice : null })
     .returning({ id: brands.id });
   await db.insert(auditLog).values({
     brandId: created.id,

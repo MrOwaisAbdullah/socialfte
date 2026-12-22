@@ -50,7 +50,7 @@ export async function GET(request: NextRequest) {
       actor: r.actor,
       action: r.action,
       subjectId: r.subject_id,
-      createdAt: String(r.created_at),
+      createdAt: new Date(r.created_at).toISOString(),
       payload: r.payload,
     })),
     activityHasMore: activityOffset + recentActivity.rows.length < totalActivity,

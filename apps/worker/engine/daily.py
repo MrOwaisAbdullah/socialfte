@@ -1,5 +1,5 @@
 """The new engine as a brand's daily drafter. Off until the owner chooses it on the
-Brands page. Its posts are ordinary ones: they wait for a person like any other."""
+Brand settings page. Its posts are ordinary ones: they wait for a person like any other."""
 import logging
 import uuid
 from datetime import datetime, timedelta, timezone

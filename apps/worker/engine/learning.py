@@ -19,7 +19,7 @@ REASON_NOTES = {
 
 
 def enabled(brand) -> bool:
-    """The owner can switch learning off on the Brands page."""
+    """The owner can switch learning off on the Brand settings page."""
     return (getattr(brand, "voice", None) or {}).get("learn") is not False
 
 

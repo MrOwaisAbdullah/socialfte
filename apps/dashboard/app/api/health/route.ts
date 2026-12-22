@@ -19,7 +19,7 @@ export async function GET() {
   ]);
   const problems = [
     ...jobs.map((j) => `The job “${j.job_id}” failed last time: ${(j.error ?? '').slice(0, 200)}`),
-    ...posts.map((p) => p.state === 'failed' ? `${p.count} post(s) failed to publish.` : `${p.count} post(s) may or may not be live. Check the platform.`),
+    ...posts.map((p) => p.state === 'failed' ? `${p.count} ${Number(p.count) === 1 ? 'post' : 'posts'} failed to publish.` : `${p.count} ${Number(p.count) === 1 ? 'post' : 'posts'} may or may not be live. Check the platform.`),
     ...accounts.map((a) => `${a.brand}: the ${a.platform} sign-in runs out on ${a.day}.`),
   ];
   return NextResponse.json({

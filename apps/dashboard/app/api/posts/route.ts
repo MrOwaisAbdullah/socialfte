@@ -1,4 +1,4 @@
-// GET /api/posts — list all posts (with optional state filter).
+// GET /api/posts — list all posts. state=a,b keeps only those states.
 // GET /api/posts?weekStart=YYYY-MM-DD — Calendar week data (Week 5, US4, T039/T040).
 // GET /api/posts?schedulable=1&platform=<platform> — same-platform posts eligible
 // to be manually placed on the calendar (Add to Calendar picker, reschedule path):
@@ -153,7 +153,7 @@ export async function GET(request: NextRequest) {
       })
       .from(posts)
       .leftJoin(templates, eq(posts.templateId, templates.id))
-      .where(and(mine, eq(posts.state, stateFilter)))
+      .where(and(mine, inArray(posts.state, stateFilter.split(','))))
       .orderBy(desc(posts.createdAt))
       .limit(100);
     return NextResponse.json(filteredPosts.map(p => ({ ...p, scheduledAt: p.scheduledAt?.toISOString() ?? null, createdAt: p.createdAt?.toISOString() ?? null })));
