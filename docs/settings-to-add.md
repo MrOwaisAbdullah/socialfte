@@ -40,14 +40,6 @@ On the Jobs page press Run now on "New engine: make 3 test drafts". It needs `RE
 and `R2_PUBLIC_URL` on the worker, which the current drafting already uses. The drafts appear in
 Posts marked "Test draft". They cannot be approved or published.
 
-## Coming with Phase 2, not read by the code yet
-
-| Name | Where | Value |
-|---|---|---|
-| `CLOUDFLARE_ACCOUNT_ID` | Worker | Cloudflare account ID |
-| `CLOUDFLARE_AI_TOKEN` | Worker | A token limited to Workers AI |
-| `MODEL_ROUTES` | Worker | Optional override of which model does what |
-
 ## Checks that need the live accounts
 
 - Sign in to the dashboard, open Brands and Jobs.
@@ -66,3 +58,25 @@ Set on the **worker**, then tick "Make AI background images" on the Brands page.
 | `CLOUDFLARE_AI_TOKEN` | An API token with Workers AI permission |
 | `CLOUDFLARE_IMAGES_PER_DAY` | Default 40. 20% is kept back |
 | `IMAGE_FALLBACK_MODEL` | Empty means never pay. An OpenRouter image model to use when the free one cannot |
+
+## Industry packs and sources
+
+Nothing to set. The pack is chosen from the brand's line of business on the Brands page (for
+example "furniture store" or "dental clinic"). News and number posts need links added under
+Library, Sources. Posts for health brands ask for the approver's role before approval.
+
+## Reels
+
+| Name | Where | Value | If left out |
+|---|---|---|---|
+| `AZURE_SPEECH_KEY` | Worker | Key of an Azure Speech resource (it has a free tier) | Reels have music and words, no voice |
+| `AZURE_SPEECH_REGION` | Worker | The resource's region, e.g. `eastus` | Same |
+
+`GITHUB_TOKEN` and `GITHUB_REPO` on the worker are needed for any video render.
+
+To pick a voice: on a machine with the two values set, run in `apps/worker`
+`uv run python -m scripts.voice_samples "Your sample line" ur-PK-UzmaNeural ur-PK-AsadNeural en-US-AvaNeural`,
+listen to the files in `voice-samples/`, then type the chosen name in "Reel voice" on the Brands page.
+
+To try one reel: Jobs page, Run now on "New engine: make 1 test reel". It appears under Review
+as a test draft once the video has rendered.

@@ -13,11 +13,12 @@ import Shot9, { compositionConfig as cfg9 } from './compositions/LifestyleFrame'
 import Shot10, { compositionConfig as cfg10 } from './compositions/PriceReveal';
 import Shot11, { compositionConfig as cfg11 } from './compositions/ProductSplit';
 import Shot12, { compositionConfig as cfg12 } from './compositions/PromoHighlight';
-import Shot13, { compositionConfig as cfg13 } from './compositions/SetReveal';
-import Shot14, { compositionConfig as cfg14 } from './compositions/ShaderDissolve';
-import Shot15, { compositionConfig as cfg15 } from './compositions/ShowcaseCard';
+import Shot13, { compositionConfig as cfg13, calculateMetadata as meta13 } from './compositions/SceneReel';
+import Shot14, { compositionConfig as cfg14 } from './compositions/SetReveal';
+import Shot15, { compositionConfig as cfg15 } from './compositions/ShaderDissolve';
+import Shot16, { compositionConfig as cfg16 } from './compositions/ShowcaseCard';
 
-export const shots: { Comp: React.FC; config: any }[] = [
+export const shots: { Comp: React.FC; config: any; meta?: any }[] = [
   { Comp: Shot0 as React.FC, config: cfg0 },
   { Comp: Shot1 as React.FC, config: cfg1 },
   { Comp: Shot2 as React.FC, config: cfg2 },
@@ -31,7 +32,8 @@ export const shots: { Comp: React.FC; config: any }[] = [
   { Comp: Shot10 as React.FC, config: cfg10 },
   { Comp: Shot11 as React.FC, config: cfg11 },
   { Comp: Shot12 as React.FC, config: cfg12 },
-  { Comp: Shot13 as React.FC, config: cfg13 },
+  { Comp: Shot13 as React.FC, config: cfg13, meta: meta13 },
   { Comp: Shot14 as React.FC, config: cfg14 },
   { Comp: Shot15 as React.FC, config: cfg15 },
+  { Comp: Shot16 as React.FC, config: cfg16 },
 ];

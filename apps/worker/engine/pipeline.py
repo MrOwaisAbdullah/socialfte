@@ -27,9 +27,9 @@ class BadRender(Exception):
     """No version of the image passed the measurements."""
 
 
-async def render(brand_id, family: str, props: dict, tokens: dict) -> dict:
+async def render(brand_id, family: str, props: dict, tokens: dict, aspect: str = "feed") -> dict:
     """{url, measured}. The same layout and words are only rendered once."""
-    request = {"templateId": family, "props": props, "aspect": "feed", "brandId": str(brand_id), "brand": tokens}
+    request = {"templateId": family, "props": props, "aspect": aspect, "brandId": str(brand_id), "brand": tokens}
     request["requestId"] = hashlib.sha256(json.dumps(request, sort_keys=True, default=str).encode()).hexdigest()[:40]
     async with httpx.AsyncClient(timeout=120.0) as client:
         response = await client.post(

@@ -9,6 +9,7 @@ export type Item = {
   id: string; brandId: string; brandName: string; timezone: string; platform: string; format: string; state: string;
   caption: string; images: string[]; scheduledAt: string | null; error: string | null; isTest: boolean; aiImage: boolean;
   topic: string; reason: string; claims: { text: string; fact: string | null; kind: string | null }[];
+  video: string | null;
   sources: { url: string; publisher: string; date: string }[]; reviewRole: string | null;
   note: { note?: string; score?: number } | null; layout: string | null; fields: Record<string, unknown> | null;
   version: number | null; contentHash: string;
@@ -48,6 +49,9 @@ export default function DraftCard({ item, showBrand, onDone }: { item: Item; sho
       </header>
       {item.topic && <p className="font-body text-sm text-dark"><strong>{item.topic}.</strong> <span className="text-muted">{item.reason}</span></p>}
       <Preview images={item.images} platform={item.platform} />
+      {item.format === 'reel' && (item.video
+        ? <video src={item.video} controls playsInline preload="none" poster={item.images[0]} className="mx-auto w-full max-w-xs rounded-md" />
+        : <p className="font-body text-sm text-muted">The video is still rendering.</p>)}
       <p className="whitespace-pre-wrap font-body text-sm text-dark">{item.caption}</p>
       {item.claims.length > 0 && (
         <details className="font-body text-sm text-dark" open>

@@ -53,7 +53,10 @@ export async function GET(request: NextRequest) {
         format: post.format,
         state: post.state,
         caption: post.caption ?? '',
-        images: mine.length > 1 ? mine.map((r) => r.url!) : post.renderUrl ? [post.renderUrl] : [],
+        // A reel has a cover and, once rendered, the video.
+        video: mine.find((r) => r.role === 'reel')?.url ?? null,
+        images: post.format === 'reel' ? mine.filter((r) => r.role === 'cover').map((r) => r.url!)
+          : mine.length > 1 ? mine.map((r) => r.url!) : post.renderUrl ? [post.renderUrl] : [],
         scheduledAt: post.scheduledAt,
         error: post.error,
         isTest: post.isTest,

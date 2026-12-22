@@ -64,6 +64,21 @@ jobs:
         working-directory: packages/remotion
         run: npx remotion render "$COMPOSITION_ID" out/render.mp4 --props=./input-props.json
 
+      # Reels carry voice and music, so their level is set to what the platforms expect
+      # and the length and size are checked before anyone sees them.
+      - name: Check and level the reel
+        if: inputs.composition_id == 'SceneReel'
+        working-directory: packages/remotion
+        run: |
+          command -v ffmpeg >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg)
+          seconds=$(ffprobe -v error -show_entries format=duration -of csv=p=0 out/render.mp4)
+          awk -v s="$seconds" 'BEGIN { exit !(s >= 6.5 && s <= 46) }' || { echo "Bad length: $seconds"; exit 1; }
+          [ "$(stat -c %s out/render.mp4)" -lt 100000000 ] || { echo "File too large"; exit 1; }
+          if ffprobe -v error -select_streams a -show_entries stream=codec_type -of csv=p=0 out/render.mp4 | grep -q audio; then
+            ffmpeg -v error -y -i out/render.mp4 -af loudnorm=I=-14:TP=-1.5:LRA=11 -c:v copy -c:a aac -b:a 160k out/level.mp4
+            mv out/level.mp4 out/render.mp4
+          fi
+
       - name: Upload to R2
         working-directory: packages/remotion
         env:

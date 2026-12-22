@@ -7,7 +7,7 @@ import { shots } from './registry.gen';
 export const RemotionRoot: React.FC = () => {
   return (
     <>
-      {shots.map(({ Comp, config }) => (
+      {shots.map(({ Comp, config, meta }) => (
         <Composition
           key={config.id}
           id={config.id}
@@ -16,6 +16,7 @@ export const RemotionRoot: React.FC = () => {
           fps={config.fps}
           width={config.width}
           height={config.height}
+          calculateMetadata={meta}
         />
       ))}
     </>

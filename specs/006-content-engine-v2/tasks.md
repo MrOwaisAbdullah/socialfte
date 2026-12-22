@@ -171,13 +171,21 @@ in its phase. B-numbers refer to audit.md. Write the failing test first for ever
 ## Phase 5: Reels
 
 - [ ] T080 [US5] Owner picks voices from samples, one per brand and language
-- [ ] T081 [US5] `SceneReel` composition with brand input and content-driven length (B28, B29)
-- [ ] T082 [US5] Script writer with seven story shapes
+  - Status: Waiting for the owner. A sample script and a voice field on the Brands page are ready.
+- [x] T081 [US5] `SceneReel` composition with brand input and content-driven length (B28, B29)
+  - Status: Done: SceneReel takes the brand and the scenes, length follows the content. Three frames checked by eye.
+- [x] T082 [US5] Script writer with seven story shapes
+  - Status: Done: seven shapes, checked like other drafts. Not yet run against a real model.
 - [ ] T083 [P] [US5] Voice adapter, Urdu script handling, word timings
+  - Status: Azure adapter with Urdu script for Urdu voices. Word timings are not used: words reveal evenly within a scene. Not run against Azure.
 - [ ] T084 [P] [US5] Captions, music ducking, loudness
-- [ ] T085 [P] [US5] Cover image from the still system
-- [ ] T086 [US5] Render tracking: deadline, retry, callback checks (B53)
+  - Status: Words reveal as captions, music ducks under the voice, loudness is set in the render workflow. Not yet seen in a real render.
+- [x] T085 [P] [US5] Cover image from the still system
+  - Status: Done: a vertical cover from the still layouts.
+- [x] T086 [US5] Render tracking: deadline, retry, callback checks (B53)
+  - Status: Done: deadline, one retry, then failed with a message. A late callback cannot change an approved post.
 - [ ] T087 [US5] Reel checks, then 40 test renders for SC-010
+  - Status: Length, size and loudness are checked in the workflow. Frame checks and the 40 test renders are not done.
 
 ## Phase 6: Learning
 

@@ -14,7 +14,7 @@ export const pairOf = (heading: unknown) => Object.keys(FONT_PAIRS).find((key) =
 export type BrandUpdate = Record<string, unknown> & { guide?: string };
 
 const TEXT: Record<string, number> = {
-  name: 80, vertical: 80, about: 2000, phone: 40, website: 120, socialHandle: 60,
+  name: 80, vertical: 80, about: 2000, phone: 40, website: 120, socialHandle: 60, reelVoice: 60,
 };
 const COLORS = ['primaryColor', 'accentColor', 'lightColor', 'darkColor'];
 const STATUSES = ['active', 'paused', 'archived'];

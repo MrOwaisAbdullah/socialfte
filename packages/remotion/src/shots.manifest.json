@@ -104,6 +104,14 @@
   "transparent": false
  },
  {
+  "id": "SceneReel",
+  "durationInSeconds": 12,
+  "fps": 30,
+  "width": 1080,
+  "height": 1920,
+  "transparent": false
+ },
+ {
   "id": "SetReveal",
   "durationInSeconds": 10,
   "fps": 30,

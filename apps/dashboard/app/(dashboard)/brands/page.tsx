@@ -11,7 +11,7 @@ type Brand = Record<string, unknown> & {
   slug: string;
   status: string;
   publishingPaused: boolean;
-  voice: { guide?: string } | null;
+  voice: { guide?: string; reel_voice?: string } | null;
 };
 type Account = { id: string; platform: string; externalAccountId: string; displayName: string | null; expiresAt: string | null };
 
@@ -79,6 +79,7 @@ export default function BrandsPage() {
     const changes: Record<string, string | boolean> = {};
     for (const [key, value] of form.entries()) {
       const before = key === 'guide' ? (brand.voice?.guide ?? '')
+        : key === 'reelVoice' ? (brand.voice?.reel_voice ?? '')
         : key === 'fontPair' ? pairOf(brand.fontHeading) : String(brand[key] ?? '');
       if (String(value) !== before) changes[key] = String(value);
     }
@@ -151,6 +152,10 @@ export default function BrandsPage() {
           <label className="flex flex-col gap-1 font-body text-sm text-dark">
             Brand guide: voice, facts and prices the captions may use
             <textarea name="guide" rows={10} defaultValue={brand.voice?.guide ?? ''} className={INPUT} />
+          </label>
+          <label className="flex flex-col gap-1 font-body text-sm text-dark">
+            Reel voice (an Azure voice name such as ur-PK-UzmaNeural, empty for no voice)
+            <input name="reelVoice" maxLength={60} defaultValue={brand.voice?.reel_voice ?? ''} className={INPUT} />
           </label>
           <div className="flex flex-wrap gap-3">
             <button disabled={busy} className={`${BUTTON} bg-primary text-white`}>Save changes</button>

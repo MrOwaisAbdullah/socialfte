@@ -13,6 +13,7 @@ from uuid import UUID
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from fastapi import FastAPI, HTTPException, Request
 from pydantic import BaseModel
+from sqlalchemy import select
 
 from audit import write_audit
 from db.accounts import import_legacy, save_account
@@ -21,7 +22,7 @@ from db.brands import get_brand
 from config import settings
 from db.migrate import migrate
 from db.session import engine, SessionLocal
-from db.models import Asset, Post, Template
+from db.models import Asset, DraftVersion, Post, Rendition, Template
 from scheduling import cron_to_trigger, trigger_to_cron, humanize_cron, build_cron, InvalidSchedule
 from job_runs import tracked, current_trigger, last_runs
 from job_schedules import get_overrides, save_override
@@ -114,6 +115,8 @@ async def lifespan(app: FastAPI):
     from jobs.create_concepts import create_concepts
     from jobs.shadow_drafts import shadow_drafts
     from engine.sources import read_and_expire
+    from jobs.check_renders import check_renders
+    from jobs.shadow_reel import shadow_reel
 
     job_definitions = [
         ("refresh_tokens", refresh_tokens, settings.TOKEN_REFRESH_CRON, "Refresh platform tokens"),
@@ -125,6 +128,8 @@ async def lifespan(app: FastAPI):
         ("process_footage", process_footage, settings.PROCESS_FOOTAGE_CRON, "Process uploaded video clips (audio + cover-frames)"),
         ("retag_assets", retag_assets, settings.RETAG_ASSETS_CRON, "Retag assets vision-tagging missed"),
         ("create_concepts", create_concepts, settings.CREATE_CONCEPTS_CRON, "Generate creative concepts for review"),
+        ("check_renders", check_renders, "*/10 * * * *", "Retry or give up on video renders that never reported back"),
+        ("shadow_reel", shadow_reel, "0 7 * * 1", "New engine: make 1 test reel (runs only with Run now)"),
         ("fetch_sources", read_and_expire, "*/30 * * * *", "Read new source links and drop out-of-date news drafts"),
         ("shadow_drafts", shadow_drafts, "0 6 * * 1", "New engine: make 3 test drafts (runs only with Run now)"),
     ]
@@ -320,6 +325,20 @@ async def render_complete(request: Request, payload: RenderCompleteRequest):
         post = await session.get(Post, post_id)
         if not post:
             raise HTTPException(status_code=404, detail="post not found")
+
+        # Only a post waiting for its video changes: a late or repeated callback must
+        # not pull an approved or published post back into review.
+        if post.state not in ("render", "failed"):
+            return {"ok": True, "ignored": post.state}
+        reel = (await session.execute(
+            select(Rendition).join(DraftVersion, Rendition.draft_version_id == DraftVersion.id)
+            .where(DraftVersion.post_id == post.id, Rendition.role == "reel")
+            .order_by(DraftVersion.version.desc()).limit(1))).scalars().first()
+        if reel:
+            reel.status = "ready" if payload.status == "success" else "failed"
+            if payload.status == "success":
+                reel.url = f"{settings.R2_PUBLIC_URL}/{payload.output_key}"
+                post.error = None
 
         if payload.status == "success":
             post.render_url = f"{settings.R2_PUBLIC_URL}/{payload.output_key}"

@@ -164,6 +164,10 @@ class Settings(BaseSettings):
     # Ceiling across all brands. Unset means only each brand's own limit applies.
     MONTHLY_BUDGET_USD: float | None = Field(default=None)
     # AI background scenes. Without the Cloudflare pair and a fallback model none are made.
+    # Voiceover for reels. Both empty means reels are silent apart from music.
+    AZURE_SPEECH_KEY: str = ""
+    AZURE_SPEECH_REGION: str = ""
+
     CLOUDFLARE_ACCOUNT_ID: str = Field(default="")
     CLOUDFLARE_AI_TOKEN: str = Field(default="")
     CLOUDFLARE_IMAGE_MODEL: str = Field(default="@cf/black-forest-labs/flux-2-klein-4b")

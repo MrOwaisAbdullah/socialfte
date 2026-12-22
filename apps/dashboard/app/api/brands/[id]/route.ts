@@ -13,13 +13,15 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   const [brand] = isUuid(id) ? await db.select().from(brands).where(eq(brands.id, id)).limit(1) : [];
   if (!brand) return NextResponse.json({ error: 'Brand not found' }, { status: 404 });
 
-  const { guide, ...values } = parsed.values;
+  const { guide, reelVoice, ...values } = parsed.values;
   await db
     .update(brands)
     .set({
       ...values,
       // No guide at all reads as null, so the model is told not to invent facts.
-      ...(guide === undefined ? {} : { voice: { ...brand.voice, guide } }),
+      ...(guide === undefined && reelVoice === undefined ? {} : {
+        voice: { ...brand.voice, ...(guide === undefined ? {} : { guide }), ...(reelVoice === undefined ? {} : { reel_voice: reelVoice }) },
+      }),
       updatedAt: new Date(),
     })
     .where(eq(brands.id, id));

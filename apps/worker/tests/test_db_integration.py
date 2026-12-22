@@ -360,3 +360,29 @@ async def test_only_drafts_past_their_date_leave_the_queue(publishing):
         await sources.read_and_expire()
     assert (await _read(Session, old))[0].state == "rejected"
     assert (await _read(Session, fresh))[0].state == "review"
+
+
+@pytest.mark.asyncio
+async def test_a_render_that_never_reports_is_asked_once_more_then_failed(publishing):
+    from datetime import datetime, timedelta, timezone
+
+    from db.models import FIRST_BRAND, DraftVersion, Rendition
+    from jobs import check_renders as job
+
+    Session = publishing["Session"]
+    post_id = await _add(Session, state="render", format="reel")
+    now = datetime.now(timezone.utc)
+    async with Session() as s:
+        version = DraftVersion(brand_id=FIRST_BRAND, post_id=post_id, version=1, content={"reel": {"scenes": []}},
+                               created_by="engine", content_hash="x")
+        s.add(version)
+        await s.flush()
+        s.add(Rendition(brand_id=FIRST_BRAND, draft_version_id=version.id, role="reel", status="queued",
+                        attempt=1, deadline_at=now - timedelta(minutes=1)))
+        await s.commit()
+    with patch.object(job, "SessionLocal", Session), patch.object(job, "write_audit", AsyncMock()), \
+         patch.object(job, "send", AsyncMock()), patch.object(job, "dispatch_video_render", AsyncMock()) as again:
+        await job.check_renders(now)
+        assert again.await_count == 1 and (await _read(Session, post_id))[0].state == "render"
+        await job.check_renders(now + timedelta(hours=1))
+    assert again.await_count == 1 and (await _read(Session, post_id))[0].state == "failed"
