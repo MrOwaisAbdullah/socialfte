@@ -15,6 +15,7 @@ from agents import Agent, ModelSettings, Runner
 from audit import write_audit
 from brain import usage
 from brain.base import MODEL_MAP, load_prompt, model
+from engine.guard import BANNED_PHRASES
 from config import settings
 
 logger = logging.getLogger("worker.composer")
@@ -24,48 +25,7 @@ logger = logging.getLogger("worker.composer")
 # loading the humanizer-main skill's Wikipedia "Signs of AI writing" reference —
 # promotional/significance-inflation phrases that are especially common in
 # generated furniture-marketing copy specifically.
-HUMANIZER_BANNED_PHRASES = [
-    "elevate your space",
-    "elevate your home",
-    "transform your home",
-    "transform your space",
-    "in today's fast-paced world",
-    "we're thrilled to announce",
-    "we are thrilled to announce",
-    "look no further",
-    "step into",
-    "unleash",
-    "unlock the",
-    "game-changer",
-    "game changer",
-    "whether you're",
-    "at the end of the day",
-    "nestled",
-    "boasts a",
-    "showcases",
-    "showcasing",
-    "exemplifies",
-    "epitomizes",
-    "redefines",
-    "stands as a testament",
-    "serves as a testament",
-    "a testament to",
-    "underscores its",
-    "underscoring its",
-    "highlighting its",
-    "reflects the brand's",
-    "embodies the",
-    "timeless elegance",
-    "crafted to perfection",
-    "commitment to quality",
-    "in the heart of",
-    "breathtaking",
-    "must-have",
-    "must have",
-    "amazing",
-    "stunning",
-    "luxurious",
-]
+HUMANIZER_BANNED_PHRASES = BANNED_PHRASES  # one list for both engines
 
 
 def check_humanizer(caption: str, language: str | None = None) -> list[str]:
