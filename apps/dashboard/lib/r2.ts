@@ -1,6 +1,6 @@
 // R2 storage client — Week 2, Story 6. See
 // specs/002-week2-dashboard-render/contracts/r2-client.md.
-import { S3Client, PutObjectCommand, DeleteObjectCommand } from '@aws-sdk/client-s3';
+import { S3Client, PutObjectCommand, DeleteObjectCommand, GetObjectCommand } from '@aws-sdk/client-s3';
 
 const client = new S3Client({
   region: 'auto', // R2's convention
@@ -20,6 +20,17 @@ export async function uploadBuffer(key: string, buffer: Buffer, contentType: str
       ContentType: contentType,
     })
   );
+}
+
+/** The object's text, or null if there is no such object. */
+export async function getText(key: string): Promise<string | null> {
+  try {
+    const result = await client.send(new GetObjectCommand({ Bucket: process.env.R2_BUCKET, Key: key }));
+    return (await result.Body?.transformToString()) ?? null;
+  } catch (e) {
+    if (e instanceof Error && e.name === 'NoSuchKey') return null;
+    throw e;
+  }
 }
 
 export function getPublicUrl(key: string): string {

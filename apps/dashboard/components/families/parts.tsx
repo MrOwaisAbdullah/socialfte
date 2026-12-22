@@ -92,7 +92,7 @@ export function Mark({ l, color }: { l: Look; color?: string }) {
   const c = color ?? l.colors.text;
   const [first, ...rest] = brand.wordmark.split(' ');
   return (
-    <div data-block dir="ltr" style={{ display: 'flex', alignItems: 'center', gap: 18, flexShrink: 0, alignSelf: l.urdu ? 'flex-end' : 'flex-start' }}>
+    <div data-block data-logo dir="ltr" style={{ display: 'flex', alignItems: 'center', gap: 18, flexShrink: 0, alignSelf: l.urdu ? 'flex-end' : 'flex-start' }}>
       <span style={{
         width: 68, height: 68, borderRadius: '50%', border: `2px solid ${l.colors.button}`, overflow: 'hidden',
         display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: brand.fonts.heading, fontSize: 36, color: c,
@@ -246,7 +246,7 @@ export function Badge({ value, label, l, style }: { value?: string; label?: stri
       display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
       transform: 'rotate(-8deg)', boxShadow: '0 14px 36px rgba(0,0,0,.28)', textAlign: 'center', ...style,
     }}>
-      {label && <span style={{ fontFamily: l.body, fontSize: 24, fontWeight: 600, textTransform: 'uppercase' }}>{label}</span>}
+      {label && <span style={{ fontFamily: l.body, fontSize: 26, fontWeight: 600, textTransform: 'uppercase' }}>{label}</span>}
       <span style={{ fontFamily: l.heading, fontSize: 62, lineHeight: 1.1, whiteSpace: 'nowrap' }}>{value}</span>
     </span>
   );

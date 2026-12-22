@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { after, before, test } from 'node:test';
 import puppeteer from 'puppeteer';
+import { intendedText, measurePage } from '../lib/render/measure.mjs';
 
 const BASE = process.env.BASE_URL ?? 'http://localhost:3000';
 const { families } = JSON.parse(readFileSync(new URL('../../../packages/templates/registry.json', import.meta.url)));
@@ -57,46 +58,10 @@ async function measure(family, aspect, props, name) {
   const response = await page.goto(url.toString(), { waitUntil: 'networkidle0' });
   assert.equal(response.status(), 200);
   await page.evaluate(() => document.fonts.ready);
-  const problems = await page.evaluate((full) => {
-    const found = [];
-    const canvas = document.querySelector('[data-canvas]').getBoundingClientRect();
-    const blocks = [...document.querySelectorAll('[data-block]')];
-    for (const [i, el] of blocks.entries()) {
-      const r = el.getBoundingClientRect();
-      const name = el.hasAttribute('data-photo') ? 'photo' : `${el.tagName.toLowerCase()} "${el.textContent.slice(0, 20)}"`;
-      if (r.left < -0.5 || r.top < -0.5 || r.right > canvas.width + 0.5 || r.bottom > canvas.height + 0.5) found.push(`${name} leaves the canvas`);
-      if (!el.hasAttribute('data-photo') && el.scrollWidth > el.clientWidth + 1) found.push(`${name} is wider than its box`);
-      for (const other of blocks.slice(i + 1)) {
-        if (el.contains(other) || other.contains(el)) continue;
-        const o = other.getBoundingClientRect();
-        if (Math.min(r.right, o.right) - Math.max(r.left, o.left) > 1 && Math.min(r.bottom, o.bottom) - Math.max(r.top, o.top) > 1) {
-          found.push(`${name} overlaps ${other.tagName.toLowerCase()} "${other.textContent.slice(0, 20)}"`);
-        }
-      }
-      if (el.hasAttribute('data-photo') && r.height < full * 0.25) found.push(`photo is only ${Math.round(r.height)} px high`);
-    }
-    for (const badge of document.querySelectorAll('[data-badge]')) {
-      const r = badge.getBoundingClientRect();
-      if (r.left < 0 || r.top < 0 || r.right > canvas.width || r.bottom > canvas.height) found.push('badge leaves the canvas');
-      for (const el of blocks) {
-        if (el.hasAttribute('data-photo') || el.contains(badge) || badge.contains(el)) continue;
-        const o = el.getBoundingClientRect();
-        if (Math.min(r.right, o.right) - Math.max(r.left, o.left) > 4 && Math.min(r.bottom, o.bottom) - Math.max(r.top, o.top) > 4) found.push(`badge covers ${el.tagName.toLowerCase()} "${el.textContent.slice(0, 20)}"`);
-      }
-    }
-    for (const item of document.querySelectorAll('[data-block] li, [data-block] > span')) {
-      if (item.scrollWidth > item.clientWidth + 1 && item.clientWidth > 0) found.push(`"${item.textContent.slice(0, 20)}" is wider than its box`);
-    }
-    const headline = document.querySelector('[data-headline]');
-    const lines = Math.round(headline.getBoundingClientRect().height / parseFloat(getComputedStyle(headline).lineHeight));
-    if (lines > 3) found.push(`headline runs to ${lines} lines`);
-    const button = document.querySelector('[data-button]');
-    if (button && button.getBoundingClientRect().height > 110) found.push('button text wraps');
-    return found;
-  }, height);
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${family}-${aspect}-${name}.png` });
+  const measured = await measurePage(page, intendedText(props));
   await page.close();
-  return problems;
+  return measured.failures;
 }
 
 const URDU = 'آپ کے کمرے کے ناپ کے مطابق لکڑی کا فرنیچر ';
@@ -123,3 +88,15 @@ for (const [family, spec] of Object.entries(families)) {
     assert.deepEqual(failures, []);
   });
 }
+
+test('the measurements catch pale text, small text, overlap and missing words', async () => {
+  const page = await browser.newPage();
+  await page.setContent(`<div data-canvas style="width:600px;height:600px;position:relative;background:#fff;font-family:Arial">
+    <p data-block style="position:absolute;top:10px;left:10px;margin:0;font-size:40px;color:#ddd">Pale words</p>
+    <p data-block style="position:absolute;top:30px;left:10px;margin:0;font-size:12px;color:#000">Tiny words</p></div>`);
+  const { failures } = await measurePage(page, ['Pale words', 'Never written']);
+  await page.close();
+  for (const part of ['Pale words', 'overlaps', 'as small as 12', 'Never written']) {
+    assert.ok(failures.some((f) => f.includes(part)), `nothing about ${part}: ${failures}`);
+  }
+});
