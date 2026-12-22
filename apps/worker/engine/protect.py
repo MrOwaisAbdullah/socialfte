@@ -79,7 +79,7 @@ def _clip(x: float, y: float, w: float, h: float) -> list[float]:
 
 def find(data: bytes) -> dict:
     image = _decode(data)
-    return {"faces": _faces(image), "subject": _subject(image)}
+    return {"size": [image.shape[1], image.shape[0]], "faces": _faces(image), "subject": _subject(image)}
 
 
 async def for_asset(asset) -> dict:

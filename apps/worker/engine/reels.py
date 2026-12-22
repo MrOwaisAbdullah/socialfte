@@ -16,7 +16,7 @@ from brain.base import MODEL_MAP, load_prompt, model
 from brain.profile import brand_profile
 from db.models import Asset, Brand, Brief, DraftVersion, Fact, Post, Rendition, Source
 from db.session import SessionLocal
-from engine import ground, sources, voice, writer
+from engine import ground, protect, sources, voice, writer
 from engine.guard import check
 from engine.packs import Pack, pack_for
 from engine.pipeline import caption_vector, render
@@ -124,7 +124,8 @@ async def write_script(brand, brief: dict, facts: list, pack: Pack, story: list 
     raise writer.DraftRejected("; ".join(wrong))
 
 
-async def _scenes(brand, script: Script, photo_url: str | None, voice_name: str | None, key: str) -> list[dict]:
+async def _scenes(brand, script: Script, photo_url: str | None, voice_name: str | None, key: str,
+                  keep: dict | None = None) -> list[dict]:
     scenes = []
     for n, scene in enumerate(script.scenes):
         last = n == len(script.scenes) - 1
@@ -135,12 +136,15 @@ async def _scenes(brand, script: Script, photo_url: str | None, voice_name: str 
             path = f"voice/{brand.id}/{key}-{n}.wav"
             upload_buffer(path, audio, "audio/wav")
             item["audioUrl"] = get_public_url(path)
+            item["spoken"] = round(spoken, 2)  # the words appear as they are said
         item["seconds"] = seconds_for(scene.on_screen, spoken)
         if last:
             item["cta"] = script.cta
             item["seconds"] = max(item["seconds"], 3.0)
         elif n == 0 and photo_url:
             item["imageUrl"] = photo_url
+            if keep:
+                item["protect"] = keep
         scenes.append(item)
     # A very short script is held a little longer on its last scene.
     if (short := MIN_SECONDS - sum(s["seconds"] for s in scenes)) > 0:
@@ -176,7 +180,13 @@ async def draft_reel(brand: Brand, brief_id: uuid.UUID, send_at: datetime | None
 
     post_id = uuid.uuid4()
     photo_url = get_public_url(photo.r2_key) if photo else None
-    scenes = await _scenes(brand, script, photo_url, voice_name, str(post_id))
+    if photo and getattr(photo, "protect", False) is None:
+        try:
+            photo.protect = await protect.for_asset(photo)
+        except Exception as e:
+            logger.warning("Faces and subject not found in %s: %s", photo.r2_key, e)
+    keep = getattr(photo, "protect", None) if photo else None
+    scenes = await _scenes(brand, script, photo_url, voice_name, str(post_id), keep)
     tokens = await _build_brand_tokens(brand)
     brand_tokens = {k: v for k, v in tokens.items() if k not in ("id", "profile") and v is not None}
     urdu = (brand.caption_language or "").lower() in ("ur", "urdu")
@@ -186,6 +196,8 @@ async def draft_reel(brand: Brand, brief_id: uuid.UUID, send_at: datetime | None
     cover_props = {"headline": script.scenes[0].on_screen[:36 if urdu else 42], "surface": "dark", "emphasis": []}
     if photo_url:
         cover_props["imageUrl"] = photo_url
+        if keep:
+            cover_props["protect"] = keep
     if urdu:
         cover_props["language"] = "ur"
     cover = await render(brand.id, "photo_hero" if photo_url else "type_led", cover_props, brand_tokens, aspect="reel")

@@ -105,3 +105,15 @@ async def test_a_reel_is_saved_whole_and_sent_to_render(monkeypatch):
     assert cover.role == "cover" and (video.role, video.status, video.attempt) == ("reel", "queued", 1)
     sent = reels.dispatch_video_render.await_args.args
     assert sent[1] == "SceneReel" and sum(s["seconds"] for s in sent[2]["scenes"]) >= reels.MIN_SECONDS
+
+
+@pytest.mark.asyncio
+async def test_a_scene_carries_how_long_it_is_said_and_what_to_keep(monkeypatch):
+    from unittest.mock import AsyncMock
+
+    monkeypatch.setattr(reels.voice, "speak", AsyncMock(return_value=(b"wav", 2.5)))
+    monkeypatch.setattr(reels, "upload_buffer", lambda *a: None)
+    monkeypatch.setattr(reels, "get_public_url", lambda path: path)
+    keep = {"size": [1200, 900], "faces": [], "subject": [0.1, 0.1, 0.5, 0.5]}
+    scenes = await reels._scenes(SimpleNamespace(id=1), script(), "https://r.example/p.jpg", "en-US-AvaNeural", "k", keep)
+    assert scenes[0]["protect"] == keep and all(s["spoken"] == 2.5 for s in scenes if "audioUrl" in s)

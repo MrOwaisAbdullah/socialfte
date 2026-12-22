@@ -25,7 +25,7 @@ def test_the_subject_is_boxed_where_it_stands():
 
 
 def test_a_plain_picture_has_nothing_to_keep():
-    assert protect.find(picture()) == {"faces": [], "subject": None}
+    assert protect.find(picture()) == {"size": [1200, 900], "faces": [], "subject": None}
 
 
 def test_a_file_that_is_no_picture_is_refused():
