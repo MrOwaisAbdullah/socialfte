@@ -222,7 +222,7 @@ async def test_a_test_draft_is_saved_whole_and_is_never_published(db, publishing
     Session = publishing["Session"]
     async with Session() as s:
         brand = await s.get(Brand, FIRST_BRAND)
-        brief = Brief(brand_id=FIRST_BRAND, content_type="how_to", payload={"topic": "Care", "angle": "Dry cloth"})
+        brief = Brief(brand_id=FIRST_BRAND, content_type="faq", payload={"topic": "Care", "angle": "Dry cloth"})
         s.add(brief)
         await s.commit()
     with patch.object(pipeline, "SessionLocal", Session), patch.object(pipeline, "write_audit", AsyncMock()), \
