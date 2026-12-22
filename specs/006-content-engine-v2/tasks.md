@@ -69,7 +69,8 @@ in its phase. B-numbers refer to audit.md. Write the failing test first for ever
 - [ ] T030 [US3] Build the 60-brief test set and the blind scoring sheet
 - [x] T031 [US2] Fact library: create, confirm, expire
   - Status: Done. Facts page: add (confirmed by the person adding), end, expiry and permission.
-- [ ] T032 [P] [US2] General media description, focus point, clear areas, consent (`media/describe.py`)
+- [x] T032 [P] [US2] General media description, focus point, clear areas, consent (`media/describe.py`)
+  - Status: Done with one difference: it is in `brain/vision.py`. Stores a description, the subject's position, people and lettering, and consent. Photos with people wait for consent. Clear areas are not stored.
 - [x] T033 [US2] Planner with pillars, occasions, repeat limits and queue limit (replaces B16, B18)
   - Status: Done as a module with tests. Fixed-date occasions only, moon-dated ones are added as event facts. Not yet run on a schedule.
 - [x] T034 [US2] Grounding: attach facts and media, or choose a photo-free layout. Only photos fill photo slots, and use counts rise only on success (B54, B55)
@@ -103,7 +104,8 @@ in its phase. B-numbers refer to audit.md. Write the failing test first for ever
   - Status: Done. Three draft variants compared side by side is not built: one is made, repaired up to twice if measurements fail, and once more on a low score. The scorer is not yet judged against the owner.
 - [x] T044 [US3] Carousel publishing for Instagram and Facebook
   - Status: Code done, tested against a stand-in for Meta. Not yet posted to a real account. Carousels cannot be copied to another platform.
-- [ ] T045 [US4] Retail pack, moving existing furniture knowledge into it
+- [x] T045 [US4] Retail pack, moving existing furniture knowledge into it
+  - Status: Done. The retail pack holds the furniture words used to read file names.
 - [ ] T046 [US3] Score the retail part of the test set. Fix layouts until SC-004 passes
 
 **Checkpoint**: owner compares ten v1 and ten v2 drafts, unlabelled.

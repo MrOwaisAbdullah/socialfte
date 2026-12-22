@@ -80,7 +80,10 @@ async def draft_brief(brand: Brand, brief_id: uuid.UUID, seed: int | None = None
             pages = designer.slides(message, look, urdu)
         else:
             photo_url = f"{settings.R2_PUBLIC_URL.rstrip('/')}/{shown.r2_key}" if shown else None
-            pages = [(family, designer.props(family, message, chosen, photo_url, limits, look, urdu))]
+            page = designer.props(family, message, chosen, photo_url, limits, look, urdu)
+            if photo_url and page.get("imageUrl") and shown.focus_x is not None and shown.focus_y is not None:
+                page["focus"] = f"{round(shown.focus_x * 100)}% {round(shown.focus_y * 100)}%"
+            pages = [(family, page)]
         outputs = [await render(brand.id, layout, props, brand_tokens) for layout, props in pages]
         failures = [f for o in outputs for f in (o.get("measured") or {}).get("failures") or []]
         return {"family": family, "scores": scores, "look": look, "shown": shown, "message": message,

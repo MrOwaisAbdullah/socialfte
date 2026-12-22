@@ -101,7 +101,7 @@ export function Checklist(p: FamilyProps) {
       <Mark l={l} />
       <Eyebrow text={p.eyebrow} l={l} />
       <Headline p={p} l={l} size={l.urdu ? 72 : 84} />
-      {photo && <Photo src={photo} />}
+      {photo && <Photo src={photo} focus={p.focus} />}
       <ul data-block style={{
         listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', justifyContent: 'center',
         gap: p.aspect === 'square' ? 14 : 22, flex: photo ? '0 0 auto' : '1 1 0',
@@ -167,7 +167,7 @@ export function NewsCard(p: FamilyProps) {
         </span>
       )}
       <Headline p={p} l={l} size={l.urdu ? 72 : 88} />
-      {photo ? <Photo src={photo} radius={12} /> : <span style={{ height: 8, flexShrink: 0, background: l.colors.text }} />}
+      {photo ? <Photo src={photo} focus={p.focus} radius={12} /> : <span style={{ height: 8, flexShrink: 0, background: l.colors.text }} />}
       <Support text={p.support} l={l} />
       {!photo && <span style={{ flex: 1 }} />}
       {p.source && <p data-block style={{ margin: 0, fontFamily: l.body, fontSize: 26, color: l.colors.text }}>Source: {p.source}</p>}
@@ -188,7 +188,7 @@ export function QuoteCard(props: FamilyProps) {
         <Headline p={p} l={l} size={l.urdu ? 72 : p.headline.length > 60 ? 72 : 88} />
         {p.imageUrl && (
           // eslint-disable-next-line @next/next/no-img-element
-          <img data-block src={p.imageUrl} alt="" style={{ width: 170, height: 170, borderRadius: '50%', objectFit: 'cover', alignSelf: 'center', border: `6px solid ${l.colors.button}` }} />
+          <img data-block src={p.imageUrl} alt="" style={{ width: 170, height: 170, borderRadius: '50%', objectFit: 'cover', objectPosition: p.focus, alignSelf: 'center', border: `6px solid ${l.colors.button}` }} />
         )}
         <Eyebrow text={p.attribution} l={l} center />
       </Middle>
@@ -211,7 +211,7 @@ export function CarouselCover(p: FamilyProps) {
         <Mark l={l} />
         <SlideNumber p={p} l={l} />
       </div>
-      {p.imageUrl && <Photo src={p.imageUrl} />}
+      {p.imageUrl && <Photo src={p.imageUrl} focus={p.focus} />}
       <div style={{ flex: p.imageUrl ? '0 0 auto' : '1 1 0', display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 30 }}>
         <Eyebrow text={p.eyebrow} l={l} />
         <Headline p={p} l={l} size={p.imageUrl ? undefined : Math.round(headlineSize(p.headline, l) * 1.15)} />
@@ -230,7 +230,7 @@ export function CarouselBody(p: FamilyProps) {
         <Mark l={l} />
         <SlideNumber p={p} l={l} />
       </div>
-      {p.imageUrl && <Photo src={p.imageUrl} />}
+      {p.imageUrl && <Photo src={p.imageUrl} focus={p.focus} />}
       <div style={{ flex: p.imageUrl ? '0 0 auto' : '1 1 0', display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 30 }}>
         {p.number && <span data-block dir="ltr" style={{ alignSelf: l.urdu ? 'flex-end' : 'flex-start', fontFamily: p.brand.fonts.heading, fontSize: 180, lineHeight: 1, color: l.colors.emphasis }}>{p.number}</span>}
         <Headline p={p} l={l} size={l.urdu ? 72 : 108} />

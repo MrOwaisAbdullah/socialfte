@@ -55,7 +55,7 @@ def test_planning_stops_at_the_review_queue_limit():
 
 def asset(piece="bed", kind="photo", used=0, **kw):
     return NS(id=uuid.uuid4(), piece=piece, kind=kind, processed=True, reject_reason=None,
-              times_used=used, quality_score=5, **kw)
+              times_used=used, quality_score=5, has_people=False, has_text=False, consent=False, description=None, **kw)
 
 
 def test_only_approved_photos_fill_photo_slots():

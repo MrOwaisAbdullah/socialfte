@@ -12,7 +12,7 @@ export function PhotoHero(p: FamilyProps) {
   return (
     <Canvas p={p} l={l} {...size(p)} style={{ justifyContent: 'space-between' }}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={p.imageUrl} alt="" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }} />
+      <img src={p.imageUrl} alt="" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', objectPosition: p.focus }} />
       <div style={{ position: 'relative', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
         {p.brand.showBrandMark !== false && p.brand.wordmark ? (
           <div style={{ background: c.surface, borderRadius: 999, padding: '12px 32px 12px 14px' }}>
@@ -45,7 +45,7 @@ export function FramedProduct(p: FamilyProps) {
       <Eyebrow text={p.eyebrow} l={l} />
       <Headline p={p} l={l} />
       {/* A second frame offset behind the photo. */}
-      <Photo src={p.imageUrl} style={{ marginInlineEnd: 18, marginBottom: 18 }}>
+      <Photo src={p.imageUrl} focus={p.focus} style={{ marginInlineEnd: 18, marginBottom: 18 }}>
         <span style={{ position: 'absolute', inset: '18px -18px -18px 18px', border: `3px solid ${l.colors.button}`, borderRadius: 28, zIndex: -1 }} />
         <Badge value={p.badge} label={p.badgeLabel} l={l} style={{ position: 'absolute', right: -24, top: 24 }} />
       </Photo>
@@ -60,7 +60,7 @@ export function ShapeWindow(p: FamilyProps) {
   const l = look(p, 'brand');
   return (
     <Canvas p={p} l={l} {...size(p)} style={{ textAlign: 'center' }}>
-      <Photo src={p.imageUrl} radius="468px 468px 28px 28px" style={{ margin: '14px 74px 0' }}>
+      <Photo src={p.imageUrl} focus={p.focus} radius="468px 468px 28px 28px" style={{ margin: '14px 74px 0' }}>
         <span style={{ position: 'absolute', inset: -16, border: `2px solid ${l.colors.button}`, borderRadius: '484px 484px 40px 40px' }} />
         <Badge value={p.badge} label={p.badgeLabel} l={l} style={{ position: 'absolute', left: -110, bottom: 40 }} />
       </Photo>
@@ -82,7 +82,7 @@ export function CircleWindow(p: FamilyProps) {
       <div data-block data-photo style={{ position: 'relative', alignSelf: 'center', width: d, height: d, flexShrink: 0 }}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={p.imageUrl} alt="" style={{
-          width: '100%', height: '100%', boxSizing: 'border-box', borderRadius: '50%', objectFit: 'cover',
+          width: '100%', height: '100%', boxSizing: 'border-box', borderRadius: '50%', objectFit: 'cover', objectPosition: p.focus,
           border: `18px solid ${l.colors.emphasis}`, outline: `3px solid ${l.colors.button}`, outlineOffset: 14,
         }} />
         <Badge value={p.badge} label={p.badgeLabel} l={l} style={{ position: 'absolute', left: -40, top: '45%' }} />
@@ -111,7 +111,7 @@ export function SplitPanel(p: FamilyProps) {
           <Badge value={p.badge} label={p.badgeLabel} l={l} />
           <span />
         </div>
-        <Photo src={p.imageUrl} radius="0 0 0 220px" style={{ flex: 1 }} />
+        <Photo src={p.imageUrl} focus={p.focus} radius="0 0 0 220px" style={{ flex: 1 }} />
       </div>
       <Footer cta={p.cta} l={l} rule={false} />
     </Canvas>
@@ -124,7 +124,7 @@ export function Magazine(p: FamilyProps) {
   const top = p.aspect === 'reel' ? 220 : 72;
   return (
     <Canvas p={p} l={l} {...size(p)}>
-      <Photo src={p.imageUrl} radius={0} style={{ margin: `-${p.aspect === 'square' ? 60 : top}px -72px 0` }}>
+      <Photo src={p.imageUrl} focus={p.focus} radius={0} style={{ margin: `-${p.aspect === 'square' ? 60 : top}px -72px 0` }}>
         <Badge value={p.badge} label={p.badgeLabel} l={l} style={{ position: 'absolute', right: 56, bottom: 24, zIndex: 1 }} />
         {p.brand.showBrandMark !== false && p.brand.wordmark && (
           <span style={{ position: 'absolute', left: 72, top, background: l.colors.surface, borderRadius: 999, padding: '12px 32px 12px 14px' }}>
@@ -146,7 +146,7 @@ export function PricePlate(p: FamilyProps) {
   return (
     <Canvas p={p} l={l} {...size(p)}>
       <Mark l={l} />
-      <Photo src={p.imageUrl} />
+      <Photo src={p.imageUrl} focus={p.focus} />
       <Eyebrow text={p.eyebrow} l={l} />
       <Headline p={p} l={l} size={l.urdu ? 72 : 80} />
       {p.price && (
@@ -180,7 +180,7 @@ export function SpecGrid(p: FamilyProps) {
   const points = (p.points ?? []).filter(Boolean).slice(0, 6);
   return (
     <Canvas p={p} l={l} {...size(p)}>
-      <Photo src={p.imageUrl} />
+      <Photo src={p.imageUrl} focus={p.focus} />
       <Eyebrow text={p.eyebrow} l={l} />
       <Headline p={p} l={l} size={l.urdu ? 72 : 80} />
       {points.length > 0 && (
@@ -213,7 +213,7 @@ export function ScreenFrame(p: FamilyProps) {
         <div style={{ height: 52, flexShrink: 0, display: 'flex', alignItems: 'center', gap: 12, padding: '0 24px', background: '#e9e9ec' }}>
           {['#ff5f57', '#febc2e', '#28c840'].map((c) => <span key={c} style={{ width: 16, height: 16, borderRadius: '50%', background: c }} />)}
         </div>
-        <Photo src={p.imageUrl} radius={0} />
+        <Photo src={p.imageUrl} focus={p.focus} radius={0} />
       </div>
       <Support text={p.support} l={l} />
       <Footer cta={p.cta} l={l} />

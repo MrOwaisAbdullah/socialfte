@@ -20,6 +20,7 @@ export type FamilyProps = {
   cta?: string;
   points?: string[];
   imageUrl?: string;
+  focus?: string; // where the photo's subject sits, as CSS object-position
   price?: string;
   validity?: string;
   badge?: string;
@@ -253,14 +254,14 @@ export function Badge({ value, label, l, style }: { value?: string; label?: stri
 }
 
 /** Takes whatever height the words leave. */
-export function Photo({ src, radius = 28, style, children, frame }: {
-  src?: string; radius?: number | string; style?: CSSProperties; children?: ReactNode; frame?: string;
+export function Photo({ src, focus, radius = 28, style, children, frame }: {
+  src?: string; focus?: string; radius?: number | string; style?: CSSProperties; children?: ReactNode; frame?: string;
 }) {
   return (
     <div data-block data-photo style={{ flex: '1 1 0', minHeight: 0, position: 'relative', ...style }}>
       <div style={{ position: 'absolute', inset: 0, overflow: 'hidden', borderRadius: radius, border: frame }}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={src} alt="" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }} />
+        <img src={src} alt="" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', objectPosition: focus }} />
       </div>
       {children}
     </div>

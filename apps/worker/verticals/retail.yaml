@@ -10,3 +10,14 @@ pillars:
 claims:
   block: [false_urgency, best_in]
 tone: [plain, specific, no pressure]
+# Words in a photo's file name that say what it shows.
+subjects:
+  bed: [bed, bedroom, cot, divan]
+  sofa: [sofa, couch, settee]
+  table: [table, dining, desk, console, coffee]
+  chair: [chair, seat]
+  wardrobe: [wardrobe, closet, almirah, cupboard]
+  bench: [bench, stool, ottoman]
+  shelf: [shelf, rack, cabinet, bookshelf]
+  recliner: [recliner, lounger]
+  dressing table: [dressing, vanity]

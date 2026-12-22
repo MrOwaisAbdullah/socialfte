@@ -6,6 +6,9 @@ interface Asset {
   id: string;
   r2Key: string;
   piece: string | null;
+  hasPeople?: boolean | null;
+  consent?: boolean;
+  description?: string | null;
   tier: string | null;
   variant: string | null;
   qualityScore: number | null;
@@ -46,6 +49,14 @@ export default function AssetsPage() {
       if (res.ok) setAssets(await res.json());
     } catch {}
     setRefreshing(false);
+  };
+
+  const setConsent = async (id: string, consent: boolean) => {
+    const res = await fetch(`/api/assets/${id}`, {
+      method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ consent }),
+    });
+    if (!res.ok) return alert("Could not save. Try again.");
+    await fetchAssets(true);
   };
 
   const deleteAsset = useCallback(async (id: string, piece: string | null) => {
@@ -337,6 +348,14 @@ export default function AssetsPage() {
                   {asset.rejectReason ? "Rejected" : "Active"}
                 </span>
               </div>
+              {asset.description && <p className="mt-1 font-body text-xs text-dark">{asset.description}</p>}
+              {asset.hasPeople && (
+                <label className="mt-2 flex min-h-11 items-center gap-2 font-body text-xs text-dark">
+                  <input type="checkbox" className="h-4 w-4" checked={!!asset.consent}
+                    onChange={(e) => setConsent(asset.id, e.target.checked)} />
+                  The people in this photo agreed to its use
+                </label>
+              )}
               <p className="mt-1 font-body text-xs text-muted">
                 Used {asset.timesUsed}x · {asset.tier || "?"} · {asset.variant || "?"}
               </p>

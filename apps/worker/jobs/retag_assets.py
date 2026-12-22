@@ -16,10 +16,10 @@ every 6 hours) and is manually runnable from the dashboard's Jobs page.
 """
 import logging
 
-from sqlalchemy import select
+from sqlalchemy import and_, or_, select
 
 from audit import write_audit
-from brain.vision import _analyze_asset, QUALITY_SCORE_REJECT_THRESHOLD, _filename_to_piece
+from brain.vision import _analyze_asset, apply_analysis, QUALITY_SCORE_REJECT_THRESHOLD, _filename_to_piece
 from config import settings
 from db.brands import list_brands
 from db.models import Asset
@@ -57,7 +57,11 @@ async def retag_assets():
     async with SessionLocal() as session:
         untagged = (
             await session.execute(
-                select(Asset).where(Asset.quality_score.is_(None)).limit(BATCH_LIMIT)
+                select(Asset).where(or_(
+                    Asset.quality_score.is_(None),
+                    # tagged before photos were described
+                    and_(Asset.description.is_(None), Asset.kind == "photo", Asset.reject_reason.is_(None)),
+                )).limit(BATCH_LIMIT)
             )
         ).scalars().all()
 
@@ -141,12 +145,7 @@ async def retag_assets():
         async with SessionLocal() as session:
             row = await session.get(Asset, asset.id)
             if row:
-                row.piece = analysis.piece
-                row.tier = analysis.tier
-                row.variant = analysis.variant
-                row.quality_score = analysis.quality_score
-                row.lighting_ok = analysis.lighting_ok
-                row.composition_ok = analysis.composition_ok
+                apply_analysis(row, analysis)
                 row.reject_reason = reject_reason
                 await session.commit()
 

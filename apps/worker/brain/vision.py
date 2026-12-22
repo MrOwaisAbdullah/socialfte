@@ -20,6 +20,7 @@ from audit import write_audit
 from brain import usage
 from brain.base import MODEL_MAP, load_prompt, model
 from config import settings
+from engine.packs import PACKS
 
 logger = logging.getLogger("worker.vision")
 
@@ -35,6 +36,20 @@ class AssetAnalysis(BaseModel):
     quality_score: int  # 0-100
     lighting_ok: bool
     composition_ok: bool
+    description: str  # what the photo shows, in one plain sentence
+    focus_x: float  # centre of the main subject, 0 (left) to 1 (right)
+    focus_y: float  # 0 (top) to 1 (bottom)
+    has_people: bool  # a person who could be recognised
+    has_text: bool  # lettering, a logo or a price that is part of the picture
+
+
+def apply_analysis(asset, analysis: AssetAnalysis) -> None:
+    """Copies what the model saw onto the photo's record."""
+    for name in ("piece", "tier", "variant", "quality_score", "lighting_ok", "composition_ok", "has_people", "has_text"):
+        setattr(asset, name, getattr(analysis, name))
+    asset.description = analysis.description.strip()[:500]
+    asset.focus_x = min(1.0, max(0.0, analysis.focus_x))
+    asset.focus_y = min(1.0, max(0.0, analysis.focus_y))
 
 
 vision_agent = Agent(
@@ -71,40 +86,15 @@ def _filename_hint(original_filename: str | None) -> str | None:
 
 
 def _filename_to_piece(original_filename: str | None) -> str | None:
-    """Extract a furniture piece type from filename when vision fails.
-
-    Maps common filename patterns to piece types:
-    - "bed", "bedroom", "cot" -> "bed"
-    - "sofa", "couch", "settee" -> "sofa"
-    - "table", "dining", "desk", "console" -> "table"
-    - "chair", "seat" -> "chair"
-    - "wardrobe", "closet", "almirah" -> "wardrobe"
-    - "bench", "stool" -> "bench"
-    - "shelf", "rack", "cabinet" -> "shelf"
-    - "recliner", "lounger" -> "recliner"
-    - "dressing", "vanity" -> "dressing table"
-    """
+    """The subject named in the file name, when vision fails. The words come from
+    the industry packs."""
     if not original_filename:
         return None
-
     lower = original_filename.lower()
-
-    piece_map = {
-        "bed": ["bed", "bedroom", "cot", "divan"],
-        "sofa": ["sofa", "couch", "settee"],
-        "table": ["table", "dining", "desk", "console", "center", "coffee"],
-        "chair": ["chair", "seat"],
-        "wardrobe": ["wardrobe", "closet", "almirah", "cupboard"],
-        "bench": ["bench", "stool", "ottoman"],
-        "shelf": ["shelf", "rack", "cabinet", "bookshelf"],
-        "recliner": ["recliner", "lounger"],
-        "dressing table": ["dressing", "vanity"],
-    }
-
-    for piece, keywords in piece_map.items():
-        if any(keyword in lower for keyword in keywords):
-            return piece
-
+    for pack in PACKS.values():
+        for piece, words in pack.subjects:
+            if any(word in lower for word in words):
+                return piece
     return None
 
 

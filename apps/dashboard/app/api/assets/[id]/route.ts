@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { and, count, eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { assets, posts } from "@/lib/db/schema";
+import { assets, auditLog, posts } from "@/lib/db/schema";
 import { deleteObject } from "@/lib/r2";
 import { currentBrandId } from "@/lib/brand";
 
@@ -47,5 +47,24 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
 
   await db.delete(assets).where(eq(assets.id, id));
 
+  return NextResponse.json({ ok: true });
+}
+
+// The owner records that the people in a photo agreed to its use.
+export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const body = await request.json().catch(() => null);
+  if (typeof body?.consent !== "boolean") {
+    return NextResponse.json({ error: "consent must be true or false" }, { status: 400 });
+  }
+  const changed = await db
+    .update(assets)
+    .set({ consent: body.consent })
+    .where(and(eq(assets.id, id), eq(assets.brandId, await currentBrandId())))
+    .returning({ id: assets.id });
+  if (changed.length === 0) {
+    return NextResponse.json({ error: "Asset not found" }, { status: 404 });
+  }
+  await db.insert(auditLog).values({ brandId: await currentBrandId(), actor: "dashboard", action: "asset_consent", subjectId: id, payload: { consent: body.consent } });
   return NextResponse.json({ ok: true });
 }

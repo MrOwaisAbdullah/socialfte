@@ -28,7 +28,8 @@ def pick_photo(assets: list, topic: str, recent_ids: list = ()):
     """An approved photo, preferring one of the subject and one not used lately.
     With few photos the oldest use is repeated rather than nothing. None means
     the brand has no usable photo."""
-    photos = [a for a in assets if a.kind == "photo" and a.processed and not a.reject_reason]
+    photos = [a for a in assets if a.kind == "photo" and a.processed and not a.reject_reason
+              and (a.consent or not a.has_people) and not a.has_text]  # our layouts add the words
     if not photos:
         return None
     recent = [str(i) for i in recent_ids][:ASSET_REPEAT]  # newest first
@@ -39,6 +40,7 @@ def pick_photo(assets: list, topic: str, recent_ids: list = ()):
         return (
             0 if used not in recent else len(recent) - recent.index(used),
             0 if asset.piece and asset.piece.lower() in words else 1,
+            -len(set(words.split()) & set((asset.description or "").lower().split())),
             asset.times_used or 0,
             -(asset.quality_score or 0),
         )

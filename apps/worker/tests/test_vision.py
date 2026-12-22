@@ -22,7 +22,7 @@ async def test_quality_gate_flags_low_score(mock_deps):
 
     analysis = AssetAnalysis(
         piece="dining set", tier="tier1", variant="standard",
-        quality_score=QUALITY_SCORE_REJECT_THRESHOLD - 1, lighting_ok=False, composition_ok=True,
+        quality_score=QUALITY_SCORE_REJECT_THRESHOLD - 1, lighting_ok=False, composition_ok=True, description="d", focus_x=0.5, focus_y=0.5, has_people=False, has_text=False,
     )
 
     with patch("brain.vision._analyze_asset", new_callable=AsyncMock) as mock_analyze:
@@ -42,7 +42,7 @@ async def test_quality_gate_passes_high_score(mock_deps):
 
     analysis = AssetAnalysis(
         piece="dining set", tier="tier1", variant="standard",
-        quality_score=85, lighting_ok=True, composition_ok=True,
+        quality_score=85, lighting_ok=True, composition_ok=True, description="d", focus_x=0.5, focus_y=0.5, has_people=False, has_text=False,
     )
 
     with patch("brain.vision._analyze_asset", new_callable=AsyncMock) as mock_analyze:
@@ -61,7 +61,7 @@ async def test_tag_asset_returns_tagging_fields(mock_deps):
 
     analysis = AssetAnalysis(
         piece="dining set", tier="tier2", variant="bridal",
-        quality_score=90, lighting_ok=True, composition_ok=True,
+        quality_score=90, lighting_ok=True, composition_ok=True, description="d", focus_x=0.5, focus_y=0.5, has_people=False, has_text=False,
     )
 
     with patch("brain.vision._analyze_asset", new_callable=AsyncMock) as mock_analyze:

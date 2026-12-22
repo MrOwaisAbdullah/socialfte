@@ -34,6 +34,7 @@ class Pack:
     pillars: tuple[Pillar, ...]
     block: tuple[str, ...]
     tone: tuple[str, ...]
+    subjects: tuple[tuple[str, tuple[str, ...]], ...] = ()  # (subject, words that name it)
 
 
 def parse(data: dict) -> Pack:
@@ -43,6 +44,7 @@ def parse(data: dict) -> Pack:
         pillars=tuple(Pillar(p["name"], float(p["share"]), tuple(p["content_types"])) for p in data["pillars"]),
         block=tuple((data.get("claims") or {}).get("block") or []),
         tone=tuple(data.get("tone") or []),
+        subjects=tuple((name, tuple(words)) for name, words in (data.get("subjects") or {}).items()),
     )
     if unknown := set(pack.block) - set(CLAIM_RULES):
         raise ValueError(f"Pack {pack.name}: unknown claim rules {sorted(unknown)}")

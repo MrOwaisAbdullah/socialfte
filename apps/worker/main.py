@@ -354,7 +354,7 @@ async def vision_tag(request: Request, payload: VisionTagRequest):
     Requires x-internal-secret header matching RENDER_INTERNAL_SECRET
     (same auth scheme as the dashboard's own internal endpoints).
     """
-    from brain.vision import _analyze_asset, QUALITY_SCORE_REJECT_THRESHOLD
+    from brain.vision import _analyze_asset, apply_analysis, QUALITY_SCORE_REJECT_THRESHOLD
 
     _require_secret(request, "x-internal-secret")
     async with SessionLocal() as session:
@@ -382,12 +382,7 @@ async def vision_tag(request: Request, payload: VisionTagRequest):
         asset = await session.get(Asset, payload.asset_id)
         if not asset:
             raise HTTPException(status_code=404, detail="asset not found")
-        asset.piece = analysis.piece
-        asset.tier = analysis.tier
-        asset.variant = analysis.variant
-        asset.quality_score = analysis.quality_score
-        asset.lighting_ok = analysis.lighting_ok
-        asset.composition_ok = analysis.composition_ok
+        apply_analysis(asset, analysis)
         asset.reject_reason = reject_reason
         await session.commit()
 

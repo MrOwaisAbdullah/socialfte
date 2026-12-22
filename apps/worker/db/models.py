@@ -9,7 +9,7 @@ from datetime import datetime, time
 
 from pgvector.sqlalchemy import Vector
 from sqlalchemy import ForeignKey, Text, Boolean, Integer, TIMESTAMP, JSON, NUMERIC, Time
-from sqlalchemy.dialects.postgresql import UUID, JSONB, ARRAY
+from sqlalchemy.dialects.postgresql import REAL, UUID, JSONB, ARRAY
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 from sqlalchemy.sql import func
 
@@ -54,6 +54,12 @@ class Asset(Base):
     lighting_ok: Mapped[bool | None] = mapped_column(Boolean)
     composition_ok: Mapped[bool | None] = mapped_column(Boolean)
     reject_reason: Mapped[str | None] = mapped_column(Text)
+    description: Mapped[str | None] = mapped_column(Text)
+    focus_x: Mapped[float | None] = mapped_column(REAL)
+    focus_y: Mapped[float | None] = mapped_column(REAL)
+    has_people: Mapped[bool | None] = mapped_column(Boolean)
+    has_text: Mapped[bool | None] = mapped_column(Boolean)
+    consent: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
     times_used: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     created_at: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), nullable=False, server_default=func.now())
 

@@ -56,7 +56,7 @@ async def test_retag_assets_updates_asset_fields(mock_deps):
     mock_session.get = AsyncMock(return_value=mock_row)
 
     mock_analysis = MagicMock(piece="chair", tier="tier1", variant="standard",
-                               quality_score=85, lighting_ok=True, composition_ok=True)
+                               quality_score=85, lighting_ok=True, composition_ok=True, description="d", focus_x=0.5, focus_y=0.5, has_people=False, has_text=False)
 
     with patch("jobs.retag_assets._analyze_asset", new_callable=AsyncMock, return_value=mock_analysis), \
          patch("jobs.retag_assets.settings") as mock_settings:
@@ -81,7 +81,7 @@ async def test_retag_assets_sets_reject_reason_below_threshold(mock_deps):
     mock_session.get = AsyncMock(return_value=mock_row)
 
     mock_analysis = MagicMock(piece="chair", tier="tier1", variant="standard",
-                               quality_score=QUALITY_SCORE_REJECT_THRESHOLD - 1, lighting_ok=False, composition_ok=True)
+                               quality_score=QUALITY_SCORE_REJECT_THRESHOLD - 1, lighting_ok=False, composition_ok=True, description="d", focus_x=0.5, focus_y=0.5, has_people=False, has_text=False)
 
     with patch("jobs.retag_assets._analyze_asset", new_callable=AsyncMock, return_value=mock_analysis), \
          patch("jobs.retag_assets.settings") as mock_settings:
@@ -104,7 +104,7 @@ async def test_retag_assets_continues_after_one_failure(mock_deps):
     mock_session.get = AsyncMock(return_value=mock_row)
 
     mock_analysis = MagicMock(piece="table", tier="tier1", variant="standard",
-                               quality_score=90, lighting_ok=True, composition_ok=True)
+                               quality_score=90, lighting_ok=True, composition_ok=True, description="d", focus_x=0.5, focus_y=0.5, has_people=False, has_text=False)
 
     async def analyze_side_effect(image_url, original_filename=None, **kwargs):
         if "a.png" in image_url:
