@@ -7,5 +7,5 @@ pillars:
   - {name: Results, share: 0.15, content_types: [before_after, testimonial]}
   - {name: Behind the chair, share: 0.15, content_types: [behind_the_scenes, faq]}
 claims:
-  block: [skin_lightening, body_shaming, medical_cure, best_in, false_urgency]
+  block: [skin_lightening, body_shaming, medical_cure, professional_endorsement, safety_promise, best_in, false_urgency]
 tone: [warm, plain, never about flaws]

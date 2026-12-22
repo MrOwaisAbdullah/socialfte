@@ -8,7 +8,7 @@ export type Measured = {
   smallestText: number | null;
   lowestContrast: number | null;
   lowContrast: string[];
-  hidden: { subject: number; face: number } | null;
+  hidden: { subject: number; face: number; shown: number; backed: boolean } | null;
   failures: string[];
 };
 

@@ -41,11 +41,12 @@ class AssetAnalysis(BaseModel):
     focus_y: float  # 0 (top) to 1 (bottom)
     has_people: bool  # a person who could be recognised
     has_text: bool  # lettering, a logo or a price that is part of the picture
+    is_render: bool = False  # a drawing, 3D render or plan, not a photograph
 
 
 def apply_analysis(asset, analysis: AssetAnalysis) -> None:
     """Copies what the model saw onto the photo's record."""
-    for name in ("piece", "tier", "variant", "quality_score", "lighting_ok", "composition_ok", "has_people", "has_text"):
+    for name in ("piece", "tier", "variant", "quality_score", "lighting_ok", "composition_ok", "has_people", "has_text", "is_render"):
         setattr(asset, name, getattr(analysis, name))
     asset.description = analysis.description.strip()[:500]
     asset.focus_x = min(1.0, max(0.0, analysis.focus_x))

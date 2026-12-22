@@ -7,5 +7,7 @@ pillars:
   - {name: Area insight, share: 0.20, content_types: [statistic, comparison]}
   - {name: Trust, share: 0.10, content_types: [testimonial, behind_the_scenes]}
 claims:
-  block: [guaranteed_return, group_preference, best_in, false_urgency]
+  block: [guaranteed_return, group_preference, approval_claim, best_in, false_urgency]
+# Shown on any picture that is a drawing, a render or made by AI.
+render_label: Artist's impression
 tone: [plain, specific, no pressure]

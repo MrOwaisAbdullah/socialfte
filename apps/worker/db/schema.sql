@@ -48,6 +48,7 @@ CREATE TABLE assets (
   protect           JSONB,            -- faces and subject boxes, shares of the picture
   has_people        BOOLEAN,
   has_text          BOOLEAN,
+  is_render         BOOLEAN,          -- a drawing, render or plan, not a photograph
   consent           BOOLEAN NOT NULL DEFAULT false,  -- needed before a photo with people is used
   times_used     INTEGER NOT NULL DEFAULT 0,
   created_at     TIMESTAMPTZ NOT NULL DEFAULT now()

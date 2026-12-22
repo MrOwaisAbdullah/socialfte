@@ -94,6 +94,16 @@ async def draft_brief(brand: Brand, brief_id: uuid.UUID, seed: int | None = None
     brand_tokens = {k: v for k, v in tokens.items() if k not in ("id", "profile") and v is not None}
 
     async def attempt(number: int, exclude: set, shorter: bool = False, photo=photo, bad_surface=None) -> dict:
+        # A photo added a moment ago, or a scene just made, has not been looked at yet.
+        if photo is not None and getattr(photo, "protect", False) is None:
+            try:
+                photo.protect = await protect.for_asset(photo)
+            except Exception as e:
+                logger.warning("Faces and subject not found in %s: %s", photo.r2_key, e)
+        found = getattr(photo, "protect", None) or {}
+        # When nothing stands out, words are never laid over the photo (art direction, 1).
+        if "size" in found and not found.get("subject") and not found.get("faces"):
+            exclude = exclude | {"photo_hero"}
         family, scores = designer.choose(brief.content_type, photo is not None, chosen,
                                          [r.layout_family for r in recent], seed + number, urdu, exclude, penalty)
         carousel = family == designer.CAROUSEL
@@ -114,14 +124,10 @@ async def draft_brief(brand: Brand, brief_id: uuid.UUID, seed: int | None = None
             if photo_url and page.get("imageUrl") and shown.focus_x is not None and shown.focus_y is not None:
                 page["focus"] = f"{round(shown.focus_x * 100)}% {round(shown.focus_y * 100)}%"
             if photo_url and page.get("imageUrl"):
-                # A photo added a moment ago, or a scene just made, has not been looked at yet.
-                if getattr(shown, "protect", False) is None:
-                    try:
-                        shown.protect = await protect.for_asset(shown)
-                    except Exception as e:
-                        logger.warning("Faces and subject not found in %s: %s", shown.r2_key, e)
                 if getattr(shown, "protect", None):
                     page["protect"] = shown.protect
+                if pack.render_label and (shown is scene or getattr(shown, "is_render", False) is True):
+                    page["disclosure"] = pack.render_label
             pages = [(family, page)]
         outputs = [await render(brand.id, layout, props, brand_tokens) for layout, props in pages]
         failures = [f for o in outputs for f in (o.get("measured") or {}).get("failures") or []]

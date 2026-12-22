@@ -7,6 +7,6 @@ pillars:
   - {name: Questions, share: 0.25, content_types: [faq]}
   - {name: People, share: 0.10, content_types: [behind_the_scenes]}
 claims:
-  block: [medical_cure, diagnosis, dosage, best_in, false_urgency, body_shaming, unnamed_client]
+  block: [medical_cure, diagnosis, dosage, professional_endorsement, safety_promise, best_in, false_urgency, body_shaming, unnamed_client]
 tone: [calm, plain, never alarming, general information, not advice about one person]
 review: {role_required: a doctor or pharmacist}

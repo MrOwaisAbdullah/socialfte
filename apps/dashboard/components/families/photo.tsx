@@ -10,8 +10,12 @@ export function PhotoHero(p: FamilyProps) {
   const l = look(p, 'dark');
   const c = l.colors;
   const bottom = p.aspect === 'reel' ? 300 : l.square ? 60 : 72;
+  const above = p.aspect === 'reel' ? 220 : l.square ? 60 : 72;
+  // The words move to the top when the subject stands low in the photo.
+  const top = p.placement === 'top';
+  const fade = l.square ? 120 : 220;
   return (
-    <Canvas p={p} l={l} {...size(p)} style={{ justifyContent: 'space-between' }}>
+    <Canvas p={p} l={l} {...size(p)} style={{ justifyContent: 'space-between', flexDirection: top ? 'column-reverse' : 'column' }}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src={p.imageUrl} alt="" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', objectPosition: p.focus }} />
       <div style={{ position: 'relative', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
@@ -23,11 +27,13 @@ export function PhotoHero(p: FamilyProps) {
         <Badge value={p.badge} label={p.badgeLabel} l={l} />
       </div>
       {/* data-scrim: where the fade starts. A subject is kept above it. */}
-      <div data-scrim={l.square ? 120 : 220} style={{
+      <div data-scrim={fade} data-side={top ? 'top' : 'bottom'} style={{
         position: 'relative', display: 'flex', flexDirection: 'column',
         // Reach the canvas edges, keeping the words inside the safe area.
-        margin: `0 -72px -${bottom}px`, padding: `${l.square ? 120 : 220}px 72px ${l.square ? 60 : bottom}px`, gap: l.square ? 18 : 28,
-        background: `linear-gradient(to bottom, transparent, ${c.surface}E6 ${l.square ? 120 : 220}px, ${c.surface}F7)`,
+        margin: top ? `-${above}px -72px 0` : `0 -72px -${bottom}px`,
+        padding: top ? `${above}px 72px ${fade}px` : `${fade}px 72px ${l.square ? 60 : bottom}px`,
+        gap: l.square ? 18 : 28,
+        background: `linear-gradient(to ${top ? 'top' : 'bottom'}, transparent, ${c.surface}E6 ${fade}px, ${c.surface}F7)`,
       }}>
         <Eyebrow text={p.eyebrow} l={l} />
         <Headline p={p} l={l} />

@@ -50,7 +50,7 @@ in its phase. B-numbers refer to audit.md. Write the failing test first for ever
 - [x] T019 [US8] Agent keys and limited agent routes, with tests that approve and publish are refused
   - Status: Done. Keys are made on the Brands page.
 - [ ] T021 [US1] Write the data migration, and test it on a copy with before and after counts
-  - Status: Written and tested on a small fixture in CI. Not yet run on a copy of the live data. Moving old posts into versions and briefs waits for those phases.
+  - Status: Written and tested on a small fixture in CI, including a first version for finished posts. Not yet run on a copy of the live data.
 - [x] T022 [P] [US3] Create `packages/templates/registry.json`, read by dashboard, worker and Remotion, with a contract test (B13, B14)
   - Status: Done. The worker reads the registry. The dashboard and Remotion are held to it by a contract test.
 - [x] T023 [P] [US2] Extend the brand profile and remove furniture facts from prompts (B62, B63)
@@ -98,9 +98,9 @@ in its phase. B-numbers refer to audit.md. Write the failing test first for ever
 - [x] T064 [US3] Protected map per image, built on upload and for existing photos
   - Status: Done: faces and subject found per photo, old and new, by two small models in the worker. Layouts keep them in view and a picture that hides them fails its checks.
 - [ ] T065 [US3] Art director choices from fixed lists, with `must_stay_visible` taken from the brief
-  - Status: Not built as described. Layouts keep fixed positions; the photo moves or the layout is swapped to keep the subject clear.
-- [ ] T066 [US3] Placement search with hard rules and scoring. Write the section 9 cases as tests first
-  - Status: Not built as a search, for the same reason. Hidden subjects, overflow and overlap are measured on every finished image.
+  - Status: Partly: code chooses the position and size step from measurements. There is no separate model that names what must stay visible.
+- [x] T066 [US3] Placement search with hard rules and scoring. Write the section 9 cases as tests first
+  - Status: Done for photo layouts: tries top and bottom placement and a size step, keeps the best picture that hides nothing. Tested with a subject in each corner, two subjects and a long word.
 - [x] T067 [P] [US3] Icon concept list, shared Lucide set for dashboard and Remotion, icon slots in layouts
   - Status: Done for stills: 37 concepts, Lucide icons on checklist and spec layouts. Reels (Remotion) do not use them yet.
 - [ ] T068 [US3] Owner reference board, and tuning of scores against owner choices
@@ -162,9 +162,9 @@ in its phase. B-numbers refer to audit.md. Write the failing test first for ever
 - [x] T074 [P] [US4] Packs: news, facts and education
   - Status: Done.
 - [ ] T075 [P] [US4] Packs: beauty, health, after local rules are checked
-  - Status: Packs written with cautious rules. Local advertising rules have not been checked.
+  - Status: Packs block endorsements and safety promises, from DRAP's guideline for medicines. The PMDC doctors' code and cosmetics rules have not been checked.
 - [ ] T076 [P] [US4] Packs: institutes, real estate, after local rules are checked
-  - Status: Packs written with cautious rules. Local advertising rules have not been checked. The 'artist's impression' label for renders is not built.
+  - Status: Approval claims need a fact. Renders and plans are labelled "Artist's impression". Scheme NOC and HEC rules are from news reports, not the regulations.
 - [ ] T077 [US4] Run each pack's acceptance list and record the field reader
   - Status: Safe and unsafe wording lists pass for every pack. Generated drafts and a field reader are still needed.
 

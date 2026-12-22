@@ -38,6 +38,7 @@ class Pack:
     tone: tuple[str, ...]
     subjects: tuple[tuple[str, tuple[str, ...]], ...] = ()  # (subject, words that name it)
     review_role: str | None = None  # who has to approve this line of business's posts
+    render_label: str | None = None  # shown on pictures that are not photographs
 
 
 def parse(data: dict) -> Pack:
@@ -49,6 +50,7 @@ def parse(data: dict) -> Pack:
         tone=tuple(data.get("tone") or []),
         subjects=tuple((name, tuple(words)) for name, words in (data.get("subjects") or {}).items()),
         review_role=(data.get("review") or {}).get("role_required"),
+        render_label=data.get("render_label"),
     )
     if unknown := set(pack.block) - set(CLAIM_RULES):
         raise ValueError(f"Pack {pack.name}: unknown claim rules {sorted(unknown)}")
@@ -83,6 +85,7 @@ def mix(packs: list[Pack]) -> Pack:
         tone=tuple(dict.fromkeys(word for p in packs for word in p.tone)),
         subjects=tuple(item for p in packs for item in p.subjects),
         review_role=" or ".join(dict.fromkeys(p.review_role for p in packs if p.review_role)) or None,
+        render_label=next((p.render_label for p in packs if p.render_label), None),
     )
 
 

@@ -5,6 +5,7 @@ import { uploadBuffer, getPublicUrl, getText } from '@/lib/r2';
 import { FIRST_BRAND, isUuid } from '@/lib/brand-id';
 import { withPage } from './browser';
 import { intendedText, measurePage, protectPhoto, type Measured } from './measure.mjs';
+import { search } from './place.mjs';
 
 export type Output = {
   role: Aspect;
@@ -33,51 +34,57 @@ export async function renderImage(request: RenderRequest, role: Aspect): Promise
     if (stored) return JSON.parse(stored) as Output;
   }
   const { width, height } = resolveAspect(role);
-  const previewUrl = new URL('/render-preview', origin);
-  previewUrl.searchParams.set('templateId', templateId);
-  previewUrl.searchParams.set('props', JSON.stringify(props));
-  previewUrl.searchParams.set('aspect', role);
-  previewUrl.searchParams.set('brand', JSON.stringify(brand));
+  const previewUrl = (candidate: Record<string, unknown>) => {
+    const url = new URL('/render-preview', origin);
+    url.searchParams.set('templateId', templateId);
+    url.searchParams.set('props', JSON.stringify(candidate));
+    url.searchParams.set('aspect', role);
+    url.searchParams.set('brand', JSON.stringify(brand));
+    return url;
+  };
 
   const shot = await withPage(async (page) => {
     page.setDefaultNavigationTimeout(60_000);
     await page.setViewport({ width, height, deviceScaleFactor: 1 });
-    const response = await page.goto(previewUrl.toString(), { waitUntil: 'networkidle0' });
-    // A non-2xx page still "loads": Chrome shows its own error screen, which
-    // once got published as a post. So the status is checked.
-    if (!response || !response.ok()) {
-      throw new Error(
-        `render-preview returned ${response ? response.status() : 'no response'} for templateId=${templateId}`
+    const load = async (candidate: Record<string, unknown>) => {
+      const response = await page.goto(previewUrl(candidate).toString(), { waitUntil: 'networkidle0' });
+      // A non-2xx page still "loads": Chrome shows its own error screen, which
+      // once got published as a post. So the status is checked.
+      if (!response || !response.ok()) {
+        throw new Error(
+          `render-preview returned ${response ? response.status() : 'no response'} for templateId=${templateId}`
+        );
+      }
+      // Every image must have loaded, or the picture shows a broken icon.
+      const failedImages = await page.evaluate(() =>
+        Promise.all(
+          Array.from(document.querySelectorAll('img')).map(
+            (img) =>
+              new Promise<string | null>((resolve) => {
+                if (img.complete) {
+                  resolve(img.naturalWidth === 0 ? img.src : null);
+                  return;
+                }
+                img.onload = () => resolve(null);
+                img.onerror = () => resolve(img.src);
+              }),
+          ),
+        ).then((results) => results.filter((src): src is string => src !== null))
       );
-    }
-    // Every image must have loaded, or the picture shows a broken icon.
-    const failedImages = await page.evaluate(() =>
-      Promise.all(
-        Array.from(document.querySelectorAll('img')).map(
-          (img) =>
-            new Promise<string | null>((resolve) => {
-              if (img.complete) {
-                resolve(img.naturalWidth === 0 ? img.src : null);
-                return;
-              }
-              img.onload = () => resolve(null);
-              img.onerror = () => resolve(img.src);
-            }),
-        ),
-      ).then((results) => results.filter((src): src is string => src !== null))
-    );
-    if (failedImages.length > 0) {
-      throw new Error(`Image(s) failed to load during render: ${failedImages.join(', ')}`);
-    }
-    await page.evaluate(() => document.fonts.ready);
-    await protectPhoto(page, props);
+      if (failedImages.length > 0) {
+        throw new Error(`Image(s) failed to load during render: ${failedImages.join(', ')}`);
+      }
+      await page.evaluate(() => document.fonts.ready);
+      await protectPhoto(page, candidate);
+      return measurePage(page, intendedText(candidate), (candidate.protect as object | undefined) ?? null);
+    };
+    // Tries the places the words can go and keeps the best picture that hides nothing.
+    const measured = await search(templateId, props, load);
     const screenshot = await page.screenshot({
       type: 'jpeg', // the only image format Instagram accepts
       quality: 95,
       clip: { x: 0, y: 0, width, height },
     });
-    // After the picture is taken: measuring hides the words for a moment.
-    const measured = await measurePage(page, intendedText(props), (props.protect as object | undefined) ?? null);
     return { screenshot, measured };
   });
 

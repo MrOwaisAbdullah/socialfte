@@ -15,7 +15,7 @@ const FPS = 30;
 
 type Box = [number, number, number, number];
 type Keep = { size?: [number, number]; faces?: Box[]; subject?: Box | null };
-type Scene = { role: string; text: string; seconds: number; imageUrl?: string; audioUrl?: string; cta?: string; spoken?: number; protect?: Keep };
+type Scene = { role: string; text: string; seconds: number; imageUrl?: string; audioUrl?: string; cta?: string; spoken?: number; protect?: Keep; disclosure?: string };
 type Brand = {
   colors: { primary: string; accent: string; light: string; dark: string };
   fonts?: { heading?: string; body?: string };
@@ -159,6 +159,11 @@ function SceneView({ scene, index, brand, urdu, fonts }: {
           </div>
         )}
       </AbsoluteFill>
+      {scene.disclosure && (
+        <div style={{ position: 'absolute', left: 30, top: 130, padding: '4px 14px', borderRadius: 6, background: 'rgba(0,0,0,0.6)', color: '#fff', fontSize: 30 }}>
+          {scene.disclosure}
+        </div>
+      )}
     </AbsoluteFill>
   );
 }

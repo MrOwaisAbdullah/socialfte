@@ -60,6 +60,7 @@ class Asset(Base):
     protect: Mapped[dict | None] = mapped_column(JSONB)
     has_people: Mapped[bool | None] = mapped_column(Boolean)
     has_text: Mapped[bool | None] = mapped_column(Boolean)
+    is_render: Mapped[bool | None] = mapped_column(Boolean)
     consent: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
     times_used: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     created_at: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), nullable=False, server_default=func.now())

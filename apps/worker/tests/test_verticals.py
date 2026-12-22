@@ -72,6 +72,19 @@ def test_unsafe_wording_is_blocked(pack):
     assert [t for t in UNSAFE[pack] if not _blocked(pack, t)] == []
 
 
+@pytest.mark.parametrize("pack, text", [
+    ("health", "Doctor recommended care"), ("beauty", "No side effects"), ("health", "Completely safe for all"),
+    ("real_estate", "LDA approved plots"), ("institutes", "HEC recognised degree"),
+])
+def test_endorsements_safety_promises_and_approvals_need_a_fact(pack, text):
+    assert _blocked(pack, text)
+
+
+def test_property_pictures_that_are_not_photographs_carry_a_label():
+    assert pack_for("real estate developer").render_label == "Artist's impression"
+    assert pack_for("furniture showroom").render_label is None
+
+
 def test_a_brand_in_two_lines_of_business_gets_both_and_the_strictest_rules():
     mixed = pack_for("Beauty salon and health clinic")
     assert mixed.name == "beauty+health"

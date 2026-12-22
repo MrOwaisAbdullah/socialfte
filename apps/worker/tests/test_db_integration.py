@@ -325,6 +325,10 @@ async def test_upgrade_keeps_every_record(empty):
     states = await conn.fetch("SELECT state, count(*) FROM posts GROUP BY state ORDER BY state")
     assert [tuple(r) for r in states] == [("approved", 1), ("published", 1), ("review", 1), ("tiktok_ready", 1)]
     assert await conn.fetchval("SELECT count(*) FROM audit_log WHERE action = 'returned_to_review'") == 1
+    # Finished posts gain a first version. Posts still waiting are left as they were.
+    versioned = await conn.fetch("SELECT p.state FROM draft_versions v JOIN posts p ON p.id = v.post_id ORDER BY p.state")
+    assert [r["state"] for r in versioned] == ["published", "tiktok_ready"]
+    assert await conn.fetchval("SELECT count(*) FROM audit_log WHERE action = 'version_added'") == 2
 
 
 @pytest.mark.asyncio

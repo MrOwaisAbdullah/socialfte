@@ -187,6 +187,11 @@ async def draft_reel(brand: Brand, brief_id: uuid.UUID, send_at: datetime | None
             logger.warning("Faces and subject not found in %s: %s", photo.r2_key, e)
     keep = getattr(photo, "protect", None) if photo else None
     scenes = await _scenes(brand, script, photo_url, voice_name, str(post_id), keep)
+    label = pack.render_label if photo and getattr(photo, "is_render", False) is True else None
+    if label:
+        for item in scenes:
+            if item.get("imageUrl"):
+                item["disclosure"] = label
     tokens = await _build_brand_tokens(brand)
     brand_tokens = {k: v for k, v in tokens.items() if k not in ("id", "profile") and v is not None}
     urdu = (brand.caption_language or "").lower() in ("ur", "urdu")
@@ -196,6 +201,8 @@ async def draft_reel(brand: Brand, brief_id: uuid.UUID, send_at: datetime | None
     cover_props = {"headline": script.scenes[0].on_screen[:36 if urdu else 42], "surface": "dark", "emphasis": []}
     if photo_url:
         cover_props["imageUrl"] = photo_url
+        if label:
+            cover_props["disclosure"] = label
         if keep:
             cover_props["protect"] = keep
     if urdu:

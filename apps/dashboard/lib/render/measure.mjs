@@ -114,20 +114,25 @@ export const FRAME_SCRIPT = `((url, protect) => {
     const cw = img.clientWidth, full = img.clientHeight;
     // Height that is not under a fade.
     const scrim = document.querySelector('[data-canvas] [data-scrim]');
-    const free = scrim
-      ? Math.max(1, Math.min(full, scrim.getBoundingClientRect().top + Number(scrim.dataset.scrim) / 2 - img.getBoundingClientRect().top))
-      : full;
+    let start = 0, end = full;
+    if (scrim) {
+      const edge = scrim.getBoundingClientRect(), frame = img.getBoundingClientRect(), half = Number(scrim.dataset.scrim) / 2;
+      if (scrim.dataset.side === 'top') start = Math.min(full - 1, Math.max(0, edge.bottom - half - frame.top));
+      else end = Math.max(1, Math.min(full, edge.top + half - frame.top));
+    }
+    const free = end - start;
     // Crops so the boxes sit inside the free height. False when no crop can.
     const place = (height) => {
       const scale = Math.max(cw / img.naturalWidth, height / img.naturalHeight);
       const rw = img.naturalWidth * scale, rh = img.naturalHeight * scale;
       const room = Math.min(free, height);
+      const lead = height === full ? start : 0;
       const offset = (size, drawn, wanted) => Math.min(Math.max(0, drawn - size), Math.max(0, wanted));
       const x = offset(cw, rw, ((left + right) / 2) * rw - cw / 2);
-      const y = offset(height, rh, ((top + bottom) / 2) * rh - room / 2);
+      const y = offset(height, rh, ((top + bottom) / 2) * rh - (lead + room / 2));
       const slack = 0.02;
       if (left * rw - x < -cw * slack || right * rw - x > cw * (1 + slack)) return false;
-      if (top * rh - y < -room * slack || bottom * rh - y > room * (1 + slack)) return false;
+      if (top * rh - y < lead - room * slack || bottom * rh - y > lead + room * (1 + slack)) return false;
       img.style.objectPosition = (rw - cw < 1 ? 50 : (x / (rw - cw)) * 100) + '% ' + (rh - height < 1 ? 50 : (y / (rh - height)) * 100) + '%';
       return true;
     };
@@ -140,7 +145,8 @@ export const FRAME_SCRIPT = `((url, protect) => {
     img.before(back);
     if (getComputedStyle(img).position === 'static') img.style.position = 'relative';
     img.style.height = free + 'px';
-    if (free < full) img.style.maskImage = 'linear-gradient(to bottom, #000 calc(100% - 80px), transparent)';
+    if (start) { img.style.top = start + 'px'; img.style.bottom = 'auto'; }
+    if (free < full) img.style.maskImage = 'linear-gradient(to ' + (start ? 'top' : 'bottom') + ', #000 calc(100% - 80px), transparent)';
     if (!place(free)) {
       img.style.objectFit = 'contain';
       img.style.objectPosition = '50% 50%';
@@ -163,7 +169,10 @@ export const HIDDEN_SCRIPT = `((protect) => {
   for (const el of document.querySelectorAll('[data-badge], [data-button], [data-logo]')) covers.push(el.getBoundingClientRect());
   for (const el of document.querySelectorAll('[data-scrim]')) {
     const r = el.getBoundingClientRect();
-    covers.push({ left: r.left, right: r.right, top: r.top + Number(el.dataset.scrim) / 2 + 2, bottom: r.bottom });
+    const half = Number(el.dataset.scrim) / 2 + 2;
+    covers.push(el.dataset.side === 'top'
+      ? { left: r.left, right: r.right, top: r.top, bottom: r.bottom - half }
+      : { left: r.left, right: r.right, top: r.top + half, bottom: r.bottom });
   }
   const hits = document.createElement('style');
   hits.textContent = '[data-canvas] * { pointer-events: none !important } img[data-protected] { pointer-events: auto !important }';
@@ -189,7 +198,19 @@ export const HIDDEN_SCRIPT = `((protect) => {
   };
   // A photo used twice (a picture and a small round one) is judged by its largest showing.
   const main = imgs.sort((a, b) => b.clientWidth * b.clientHeight - a.clientWidth * a.clientHeight)[0];
+  // How large the subject ends up, as a share of the canvas: larger is better.
+  const canvas = document.querySelector('[data-canvas]').getBoundingClientRect();
+  const box = protect.subject || (protect.faces || [])[0];
+  let shown = 0;
+  if (box) {
+    const fit = getComputedStyle(main).objectFit === 'contain' ? Math.min : Math.max;
+    const scale = fit(main.clientWidth / main.naturalWidth, main.clientHeight / main.naturalHeight);
+    shown = (box[2] * main.naturalWidth * scale * box[3] * main.naturalHeight * scale * (1 - lost(main, box))) / (canvas.width * canvas.height);
+  }
   const result = {
+    shown: Math.round(shown * 1000) / 1000,
+    // The photo could not fill its place and sits on a blurred copy.
+    backed: !!document.querySelector('[data-canvas] img[aria-hidden="true"]'),
     subject: protect.subject ? lost(main, protect.subject) : 0,
     face: Math.max(0, ...(protect.faces || []).map((box) => lost(main, box))),
   };
@@ -248,7 +269,7 @@ export async function measurePage(page, intended = [], protect = null) {
 
 /** The words that must appear on the image for these props. */
 export function intendedText(props) {
-  const single = ['headline', 'support', 'cta', 'price', 'validity', 'eyebrow', 'number', 'source', 'attribution', 'leftTitle', 'rightTitle'];
+  const single = ['headline', 'support', 'cta', 'price', 'validity', 'eyebrow', 'number', 'source', 'attribution', 'leftTitle', 'rightTitle', 'disclosure'];
   const lists = ['points', 'left', 'right'];
   return [
     ...single.map((key) => props[key]),

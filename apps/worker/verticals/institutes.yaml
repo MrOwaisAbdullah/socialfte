@@ -7,5 +7,5 @@ pillars:
   - {name: Study help, share: 0.25, content_types: [how_to, checklist]}
   - {name: Life here, share: 0.15, content_types: [behind_the_scenes, testimonial]}
 claims:
-  block: [guaranteed_job, best_in, false_urgency]
+  block: [guaranteed_job, approval_claim, best_in, false_urgency]
 tone: [plain, encouraging, exact about dates and fees]

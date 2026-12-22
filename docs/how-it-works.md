@@ -1377,6 +1377,7 @@ stays on the old drafting. Details and acceptance state: `specs/006-content-engi
 | Design and render | `engine/designer.py`, dashboard `/api/internal/render` | Chooses a layout and measures the picture for overflow, overlap, size and contrast |
 | Daily drafting | `engine/daily.py` | Drafts topics two days ahead, one reel on Mondays |
 | Protect photos | `engine/protect.py`, `lib/render/measure.mjs` | Finds faces and the subject, keeps them in view and uncovered |
+| Placement search | `lib/render/place.mjs` | Tries the words at the bottom or top and one size down, keeps the best picture that hides nothing |
 | Product on a backdrop | `engine/cutout.py` | With AI images on, some product and offer posts stand the real item on a made backdrop |
 | Review | dashboard `/review` | Edit, schedule, reject with a reason, undo, bring back a version, make another one |
 | Reels | `SceneReel` in `packages/remotion`, `render-video.yml` | Rendered on GitHub, retried once if it never reports |

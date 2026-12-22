@@ -14,4 +14,5 @@ what the brand sells.
 7. **description**: one plain sentence: subject, setting, colours, and where there is empty space.
 8. **focus_x, focus_y**: the centre of the main subject as fractions of width and height, from the top left.
 9. **has_people**: true if a person in it could be recognised. **has_text**: true if lettering, a logo or a price is part of the picture.
-10. Be honest — a dim, cluttered phone snapshot should score lower than a professional product shot.
+10. **is_render**: true if the picture is a drawing, a 3D render or a plan rather than a photograph.
+11. Be honest — a dim, cluttered phone snapshot should score lower than a professional product shot.

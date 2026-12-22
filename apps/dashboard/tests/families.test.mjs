@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 import { after, before, test } from 'node:test';
 import puppeteer from 'puppeteer';
 import { intendedText, measurePage, protectPhoto } from '../lib/render/measure.mjs';
+import { search } from '../lib/render/place.mjs';
 
 const BASE = process.env.BASE_URL ?? 'http://localhost:3000';
 const { families } = JSON.parse(readFileSync(new URL('../../../packages/templates/registry.json', import.meta.url)));
@@ -105,6 +106,69 @@ test('a subject is never cropped or covered in the layouts built for photos', as
         failures.push(...problems.map((p) => `${family} ${aspect} ${shape}: ${p}`));
       }
     }
+  }
+  assert.deepEqual(failures, []);
+});
+
+// Runs the placement search the renderer uses, and reports what it settled on.
+async function placed(family, aspect, props) {
+  const [width, height] = SIZES[aspect];
+  const page = await browser.newPage();
+  await page.setViewport({ width, height });
+  let chosen;
+  const measured = await search(family, props, async (candidate) => {
+    chosen = candidate;
+    const url = new URL('/render-preview', BASE);
+    url.search = new URLSearchParams({ templateId: family, aspect, props: JSON.stringify(candidate), brand: JSON.stringify(BRAND) });
+    await page.goto(url.toString(), { waitUntil: 'networkidle0' });
+    await page.evaluate(() => document.fonts.ready);
+    await protectPhoto(page, candidate);
+    return measurePage(page, intendedText(candidate), candidate.protect ?? null);
+  });
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${family}-${aspect}-placed.png` });
+  await page.close();
+  return { measured, chosen };
+}
+
+test('a subject in any corner, or two subjects, stays whole and uncovered', async () => {
+  const corners = { topLeft: [40, 40], topRight: [860, 40], bottomLeft: [40, 560], bottomRight: [860, 560] };
+  const cases = Object.fromEntries(Object.entries(corners).map(([name, [x, y]]) => [name, scene(x, y, 300, 300)]));
+  cases.two = { ...scene(150, 300, 250, 350), imageUrl: scene(150, 300, 250, 350).imageUrl, protect: { faces: [], subject: [150 / 1200, 300 / 900, 900 / 1200, 350 / 900] } };
+  const failures = [];
+  for (const [name, photo] of Object.entries(cases)) {
+    for (const family of ['photo_hero', 'framed_product']) {
+      for (const aspect of Object.keys(SIZES)) {
+        const { measured } = await placed(family, aspect, { ...content(families[family].limits, false), ...photo });
+        failures.push(...measured.failures.map((p) => `${family} ${aspect} ${name}: ${p}`));
+      }
+    }
+  }
+  assert.deepEqual(failures, []);
+});
+
+test('words move to the top when that shows the subject larger', async () => {
+  const tall = { imageUrl: 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="900" height="1200"><rect width="900" height="1200" fill="#b08968"/><rect x="100" y="650" width="700" height="500" fill="#7a1f1f"/></svg>'), protect: { faces: [], subject: [100 / 900, 650 / 1200, 700 / 900, 500 / 1200] } };
+  const { measured, chosen } = await placed('photo_hero', 'feed', { ...content(families.photo_hero.limits, false), ...tall });
+  assert.deepEqual(measured.failures, []);
+  assert.equal(chosen.placement, 'top');
+});
+
+test('a picture that is not a photograph says so without covering anything', async () => {
+  const failures = [];
+  for (const family of ['photo_hero', 'framed_product']) {
+    for (const aspect of Object.keys(SIZES)) {
+      const { measured } = await placed(family, aspect, { ...content(families[family].limits, false), ...scene(350, 250, 400, 350), disclosure: "Artist's impression" });
+      failures.push(...measured.failures.map((p) => `${family} ${aspect}: ${p}`));
+    }
+  }
+  assert.deepEqual(failures, []);
+});
+
+test('one very long word stays inside the picture', async () => {
+  const failures = [];
+  for (const family of ['photo_hero', 'framed_product', 'type_led']) {
+    const { measured } = await placed(family, 'feed', { ...content(families[family].limits, false), headline: 'Handcraftedfurniture' });
+    failures.push(...measured.failures.map((p) => `${family}: ${p}`));
   }
   assert.deepEqual(failures, []);
 });

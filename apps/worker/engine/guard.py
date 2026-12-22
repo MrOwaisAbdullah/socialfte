@@ -56,6 +56,11 @@ CLAIM_RULES = {
     "skin_lightening": r"\b(whitening|fairness|lighten(s|ing)? (your )?skin|gora)\b",
     "body_shaming": r"\b(ugly|fat|flabby) (skin|body|face|belly)\b",
     "unsourced_study": r"\b(studies show|research (shows|proves)|experts (say|agree)|scientists say)\b",
+    # DRAP advertising guideline for medicines: no professional endorsement, no safety promises.
+    "professional_endorsement": r"\b(doctor|dentist|dermatologist|pharmacist)s?[- ](recommended|approved)\b|\brecommended by (doctors|dentists|dermatologists|pharmacists)\b",
+    "safety_promise": r"\bno side[- ]effects?\b|\b(completely|totally|100%) safe\b|\bsafe and effective\b",
+    # An approval may only be named when a fact names it (scheme NOC, programme recognition).
+    "approval_claim": r"\b(hec|noc|lda|rda|cda|sbca)[- ](approved|recogni[sz]ed|registered)\b|\bapproved (society|scheme|project|program(me)?|course)\b",
     "unnamed_client": r"\bclients? (say|love|told us)\b",
     "sensational": r"\b(shocking|breaking news|you won'?t believe|goes viral|jaw[- ]dropping)\b",
     "rumour": r"\b(rumou?r(s|ed)?|reportedly|allegedly|sources say)\b",

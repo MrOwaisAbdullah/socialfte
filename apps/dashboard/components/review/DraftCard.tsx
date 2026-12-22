@@ -130,7 +130,7 @@ export default function DraftCard({ item, showBrand, onDone }: { item: Item; sho
       )}
       {['review', 'failed'].includes(item.state) && (
         <>
-          {item.state === 'review' && item.version && (
+          {item.state === 'review' && item.version && item.layout && (
             <button disabled={busy || asked} onClick={again} className={`${BUTTON} self-start bg-dark/10 text-dark`}>
               {asked ? 'A fresh one will appear in a few minutes' : 'Make another one'}
             </button>

@@ -22,6 +22,9 @@ export type FamilyProps = {
   icons?: string[]; // one concept per point, from lib/design/icons.ts
   imageUrl?: string;
   focus?: string; // where the photo's subject sits, as CSS object-position
+  // Chosen by the renderer when the usual place would hide something (lib/render/place.mjs).
+  placement?: 'top';
+  textStep?: number;
   price?: string;
   validity?: string;
   badge?: string;
@@ -34,6 +37,7 @@ export type FamilyProps = {
   left?: string[];
   right?: string[];
   slide?: string;
+  disclosure?: string; // says a picture is not a photograph
 };
 
 export const MARGIN = 72;
@@ -83,6 +87,14 @@ export function Canvas({ p, l, width, height, style, children }: {
       }}
     >
       {children}
+      {p.disclosure && (
+        <span style={{
+          position: 'absolute', insetInlineStart: MARGIN, bottom: story ? 248 : 12, padding: '2px 12px', borderRadius: 4,
+          background: l.colors.surface, color: l.colors.text, fontFamily: l.body, fontSize: 26, lineHeight: 1.4,
+        }}>
+          {p.disclosure}
+        </span>
+      )}
     </div>
   );
 }
@@ -136,6 +148,12 @@ export function headlineSize(text: string, l: Look): number {
   return l.urdu ? Math.max(72, Math.round(size * 0.7)) : size;
 }
 
+/** The largest size at which the longest word still fits its line: words are never broken. */
+function wordSize(text: string): number {
+  const longest = Math.max(1, ...text.split(/\s+/).map((word) => word.length));
+  return Math.floor((1080 - 2 * MARGIN) / (longest * 0.5));
+}
+
 export function Headline({ p, l, color, size, style }: {
   p: FamilyProps; l: Look; color?: string; size?: number; style?: CSSProperties;
 }) {
@@ -158,7 +176,7 @@ export function Headline({ p, l, color, size, style }: {
         margin: 0, flexShrink: 0, fontFamily: l.heading, fontWeight: l.bold ? 600 : 400,
         textTransform: l.bold ? 'uppercase' : 'none',
         // Capitals in the bold face take more room than the serif.
-        fontSize: Math.max(72, Math.round((size ?? headlineSize(p.headline, l)) * (l.bold ? 0.82 : l.square ? 0.9 : 1))), lineHeight: l.urdu ? 1.9 : l.bold || l.box ? 1.16 : 1.04,
+        fontSize: Math.max(72, Math.min(wordSize(p.headline), Math.round((size ?? headlineSize(p.headline, l)) * (l.bold ? 0.82 : l.square ? 0.9 : 1) * (p.textStep ?? 1)))), lineHeight: l.urdu ? 1.9 : l.bold || l.box ? 1.16 : 1.04,
         color: color ?? l.colors.text, textWrap: 'balance', ...style,
       }}
     >
