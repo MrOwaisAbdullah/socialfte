@@ -462,6 +462,6 @@ async def test_the_dashboards_brand_overview_counts_each_brand_alone(db):
         rows = {r["id"]: r for r in await raw.fetch(query)}
     first, second = rows[FIRST_BRAND], rows[other]
     assert (first["waiting"], first["scheduled"], first["problems"], first["published"]) == (1, 1, 1, 0)
-    assert first["nextAt"].endswith("Z") and '"made": 2' in first["lastDraft"] and not first["drafting"]
+    assert first["nextAt"].endswith("Z") and first["lastDraft"]["made"] == 2 and not first["drafting"]
     assert (second["waiting"], second["scheduled"], second["name"]) == (0, 0, "Second")
     assert second["drafting"] and second["lastDraft"] is None
