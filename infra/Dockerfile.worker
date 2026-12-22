@@ -42,6 +42,9 @@ COPY apps/worker/ .
 # Template list shared with the dashboard and Remotion (apps/worker/templates.py).
 COPY packages/templates ./packages/templates
 
+# Fail the build, not the first draft, if the image library cannot load.
+RUN python -c "from engine import protect; protect.subject_mask(__import__('numpy').zeros((64, 64, 3), 'uint8'))"
+
 # Prompt files the agents load at start-up (brain/base.py's load_prompt).
 COPY SOUL.md BRAND.md ./
 

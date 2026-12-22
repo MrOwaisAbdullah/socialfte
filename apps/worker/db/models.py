@@ -57,6 +57,7 @@ class Asset(Base):
     description: Mapped[str | None] = mapped_column(Text)
     focus_x: Mapped[float | None] = mapped_column(REAL)
     focus_y: Mapped[float | None] = mapped_column(REAL)
+    protect: Mapped[dict | None] = mapped_column(JSONB)
     has_people: Mapped[bool | None] = mapped_column(Boolean)
     has_text: Mapped[bool | None] = mapped_column(Boolean)
     consent: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")

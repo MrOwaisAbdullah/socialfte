@@ -18,7 +18,7 @@ export function sendTime(when: unknown, now = new Date()): { at: Date } | { erro
 export type Page = { layout: string; props: Record<string, unknown> };
 export type Edits = {
   caption?: string; headline?: string; support?: string; cta?: string;
-  surface?: string; layout?: string; imageUrl?: string;
+  surface?: string; layout?: string; imageUrl?: string; protect?: unknown;
 };
 
 /** The pages with the edits applied. A field changes only where the page already has it. */
@@ -36,6 +36,8 @@ export function applyEdits(pages: Page[], edits: Edits): Page[] {
     if (edits.imageUrl && 'imageUrl' in props) {
       props.imageUrl = edits.imageUrl;
       delete props.focus;
+      delete props.protect;
+      if (edits.protect) props.protect = edits.protect;
     }
     return { layout: edits.layout && pages.length === 1 ? edits.layout : page.layout, props };
   });

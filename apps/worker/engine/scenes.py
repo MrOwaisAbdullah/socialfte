@@ -38,6 +38,7 @@ class Scene:
     provider: str
     model: str
     id: None = None
+    protect: dict | None = None
 
 
 def prompt_for(brand, topic: str) -> str:

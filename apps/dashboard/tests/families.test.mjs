@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { after, before, test } from 'node:test';
 import puppeteer from 'puppeteer';
-import { intendedText, measurePage } from '../lib/render/measure.mjs';
+import { intendedText, measurePage, protectPhoto } from '../lib/render/measure.mjs';
 
 const BASE = process.env.BASE_URL ?? 'http://localhost:3000';
 const { families } = JSON.parse(readFileSync(new URL('../../../packages/templates/registry.json', import.meta.url)));
@@ -58,8 +58,9 @@ async function measure(family, aspect, props, name) {
   const response = await page.goto(url.toString(), { waitUntil: 'networkidle0' });
   assert.equal(response.status(), 200);
   await page.evaluate(() => document.fonts.ready);
+  await protectPhoto(page, props);
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${family}-${aspect}-${name}.png` });
-  const measured = await measurePage(page, intendedText(props));
+  const measured = await measurePage(page, intendedText(props), props.protect ?? null);
   await page.close();
   return measured.failures;
 }
@@ -88,6 +89,25 @@ for (const [family, spec] of Object.entries(families)) {
     assert.deepEqual(failures, []);
   });
 }
+
+// A subject against the right edge, and one almost as wide as the picture.
+const scene = (x, y, w, h) => ({
+  imageUrl: 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="900"><rect width="1200" height="900" fill="#b08968"/><rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#7a1f1f"/></svg>`),
+  protect: { faces: [], subject: [x / 1200, y / 900, w / 1200, h / 900] },
+});
+
+test('a subject is never cropped or covered in the layouts built for photos', async () => {
+  const failures = [];
+  for (const [shape, photo] of [['edge', scene(850, 250, 300, 500)], ['wide', scene(60, 250, 1080, 400)]]) {
+    for (const family of NEEDS_PHOTO) {
+      for (const aspect of Object.keys(SIZES)) {
+        const problems = await measure(family, aspect, { ...content(families[family].limits, false), ...photo }, `subject-${shape}`);
+        failures.push(...problems.map((p) => `${family} ${aspect} ${shape}: ${p}`));
+      }
+    }
+  }
+  assert.deepEqual(failures, []);
+});
 
 test('the measurements catch pale text, small text, overlap and missing words', async () => {
   const page = await browser.newPage();

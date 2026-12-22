@@ -95,10 +95,120 @@ export const HIDE_TEXT_CSS = '[data-canvas] * { color: transparent !important; t
 
 export const SMALLEST_TEXT = 26;
 
+// How much of the subject or a face may be out of sight before the picture is refused.
+export const SUBJECT_LOSS = 0.08;
+export const FACE_LOSS = 0.03;
+
+/**
+ * Run before the picture is taken: moves each crop so the faces and subject stay in view.
+ * When no crop can hold them, the whole photo is shown on a blurred copy of itself.
+ */
+export const FRAME_SCRIPT = `((url, protect) => {
+  const boxes = [...(protect.faces || []), ...(protect.subject ? [protect.subject] : [])];
+  if (!boxes.length) return;
+  const left = Math.min(...boxes.map((b) => b[0])), top = Math.min(...boxes.map((b) => b[1]));
+  const right = Math.max(...boxes.map((b) => b[0] + b[2])), bottom = Math.max(...boxes.map((b) => b[1] + b[3]));
+  for (const img of [...document.querySelectorAll('[data-canvas] img')]) {
+    if (img.getAttribute('src') !== url) continue;
+    img.setAttribute('data-protected', '');
+    const cw = img.clientWidth, full = img.clientHeight;
+    // Height that is not under a fade.
+    const scrim = document.querySelector('[data-canvas] [data-scrim]');
+    const free = scrim
+      ? Math.max(1, Math.min(full, scrim.getBoundingClientRect().top + Number(scrim.dataset.scrim) / 2 - img.getBoundingClientRect().top))
+      : full;
+    // Crops so the boxes sit inside the free height. False when no crop can.
+    const place = (height) => {
+      const scale = Math.max(cw / img.naturalWidth, height / img.naturalHeight);
+      const rw = img.naturalWidth * scale, rh = img.naturalHeight * scale;
+      const room = Math.min(free, height);
+      const offset = (size, drawn, wanted) => Math.min(Math.max(0, drawn - size), Math.max(0, wanted));
+      const x = offset(cw, rw, ((left + right) / 2) * rw - cw / 2);
+      const y = offset(height, rh, ((top + bottom) / 2) * rh - room / 2);
+      const slack = 0.02;
+      if (left * rw - x < -cw * slack || right * rw - x > cw * (1 + slack)) return false;
+      if (top * rh - y < -room * slack || bottom * rh - y > room * (1 + slack)) return false;
+      img.style.objectPosition = (rw - cw < 1 ? 50 : (x / (rw - cw)) * 100) + '% ' + (rh - height < 1 ? 50 : (y / (rh - height)) * 100) + '%';
+      return true;
+    };
+    if (place(full)) continue;
+    const back = img.cloneNode();
+    back.removeAttribute('data-protected');
+    back.setAttribute('aria-hidden', 'true');
+    Object.assign(back.style, { position: 'absolute', left: img.offsetLeft + 'px', top: img.offsetTop + 'px',
+      width: cw + 'px', height: full + 'px', filter: 'blur(36px) brightness(.85)', borderRadius: getComputedStyle(img).borderRadius });
+    img.before(back);
+    if (getComputedStyle(img).position === 'static') img.style.position = 'relative';
+    img.style.height = free + 'px';
+    if (free < full) img.style.maskImage = 'linear-gradient(to bottom, #000 calc(100% - 80px), transparent)';
+    if (!place(free)) {
+      img.style.objectFit = 'contain';
+      img.style.objectPosition = '50% 50%';
+    }
+  }
+})`;
+
+/** Share of each protected box that cannot be seen: cropped away, or under words or a badge. */
+export const HIDDEN_SCRIPT = `((protect) => {
+  const imgs = [...document.querySelectorAll('img[data-protected]')];
+  if (!imgs.length) return null;
+  const covers = [];
+  const walker = document.createTreeWalker(document.querySelector('[data-canvas]'), NodeFilter.SHOW_TEXT);
+  while (walker.nextNode()) {
+    if (!walker.currentNode.textContent.trim()) continue;
+    const range = document.createRange();
+    range.selectNodeContents(walker.currentNode);
+    covers.push(...range.getClientRects());
+  }
+  for (const el of document.querySelectorAll('[data-badge], [data-button], [data-logo]')) covers.push(el.getBoundingClientRect());
+  for (const el of document.querySelectorAll('[data-scrim]')) {
+    const r = el.getBoundingClientRect();
+    covers.push({ left: r.left, right: r.right, top: r.top + Number(el.dataset.scrim) / 2 + 2, bottom: r.bottom });
+  }
+  const hits = document.createElement('style');
+  hits.textContent = '[data-canvas] * { pointer-events: none !important } img[data-protected] { pointer-events: auto !important }';
+  document.head.append(hits);
+  const lost = (img, [x, y, w, h]) => {
+    const style = getComputedStyle(img);
+    const cw = img.clientWidth, ch = img.clientHeight;
+    const fit = style.objectFit === 'contain' ? Math.min : Math.max;
+    const scale = fit(cw / img.naturalWidth, ch / img.naturalHeight);
+    const rw = img.naturalWidth * scale, rh = img.naturalHeight * scale;
+    const [px, py] = style.objectPosition.split(' ').map((v) => parseFloat(v) / 100);
+    const frame = img.getBoundingClientRect();
+    let missing = 0;
+    const steps = 16;
+    for (let i = 0; i < steps; i++) for (let j = 0; j < steps; j++) {
+      const ex = (cw - rw) * px + (x + (w * (i + 0.5)) / steps) * rw;
+      const ey = (ch - rh) * py + (y + (h * (j + 0.5)) / steps) * rh;
+      const sx = frame.left + (ex * frame.width) / cw, sy = frame.top + (ey * frame.height) / ch;
+      if (ex < 0 || ey < 0 || ex > cw || ey > ch || document.elementFromPoint(sx, sy) !== img
+        || covers.some((r) => sx >= r.left && sx <= r.right && sy >= r.top && sy <= r.bottom)) missing++;
+    }
+    return missing / (steps * steps);
+  };
+  // A photo used twice (a picture and a small round one) is judged by its largest showing.
+  const main = imgs.sort((a, b) => b.clientWidth * b.clientHeight - a.clientWidth * a.clientHeight)[0];
+  const result = {
+    subject: protect.subject ? lost(main, protect.subject) : 0,
+    face: Math.max(0, ...(protect.faces || []).map((box) => lost(main, box))),
+  };
+  hits.remove();
+  return result;
+})`;
+
+/** Call after the page has loaded its pictures and fonts, before the screenshot. */
+export async function protectPhoto(page, props) {
+  if (props?.imageUrl && props.protect) {
+    await page.evaluate(`${FRAME_SCRIPT}(${JSON.stringify(props.imageUrl)}, ${JSON.stringify(props.protect)})`);
+  }
+}
+
 /** Runs both scripts on an open page. Returns null for pages without a canvas. */
-export async function measurePage(page, intended = []) {
+export async function measurePage(page, intended = [], protect = null) {
   const layout = await page.evaluate(`${LAYOUT_SCRIPT}(${JSON.stringify(intended)})`);
   if (!layout) return null;
+  const hidden = protect ? await page.evaluate(`${HIDDEN_SCRIPT}(${JSON.stringify(protect)})`) : null;
   const hide = await page.addStyleTag({ content: HIDE_TEXT_CSS });
   const png = await page.screenshot({ type: 'png', encoding: 'base64' });
   await hide.evaluate((node) => node.remove());
@@ -121,6 +231,7 @@ export async function measurePage(page, intended = []) {
     smallestText,
     lowestContrast,
     lowContrast,
+    hidden,
   };
   result.failures = [
     ...result.overflow,
@@ -128,6 +239,8 @@ export async function measurePage(page, intended = []) {
     ...result.missingText.map((s) => `"${s.slice(0, 30)}" is not on the image`),
     ...result.placeholders.map((s) => `unresolved placeholder ${s}`),
     ...lowContrast,
+    ...(hidden && hidden.face > FACE_LOSS ? [`a face is ${Math.round(hidden.face * 100)}% out of sight`] : []),
+    ...(hidden && hidden.subject > SUBJECT_LOSS ? [`the subject is ${Math.round(hidden.subject * 100)}% out of sight`] : []),
     ...(smallestText !== null && smallestText < SMALLEST_TEXT ? [`text as small as ${smallestText} px`] : []),
   ];
   return result;

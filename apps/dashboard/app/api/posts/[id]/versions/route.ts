@@ -53,6 +53,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       return NextResponse.json({ error: 'That photo cannot be used.' }, { status: 400 });
     }
     edits.imageUrl = photo.r2Key.startsWith('http') ? photo.r2Key : getPublicUrl(photo.r2Key);
+    edits.protect = photo.protect ?? undefined;
   }
   if (Object.keys(edits).length === 0) return NextResponse.json({ error: 'Nothing to change.' }, { status: 400 });
 

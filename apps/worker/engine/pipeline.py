@@ -13,7 +13,7 @@ from audit import write_audit
 from config import settings
 from db.models import Asset, Brand, Brief, DraftVersion, Fact, Post, Rendition, Source
 from db.session import SessionLocal
-from engine import designer, ground, learning, review, scenes, sources, writer
+from engine import designer, ground, learning, protect, review, scenes, sources, writer
 from engine.packs import pack_for
 from jobs.compose_batch import _build_brand_tokens
 from templates import FAMILIES
@@ -96,6 +96,15 @@ async def draft_brief(brand: Brand, brief_id: uuid.UUID, seed: int | None = None
                                   sources.credit(story) if story else "")
             if photo_url and page.get("imageUrl") and shown.focus_x is not None and shown.focus_y is not None:
                 page["focus"] = f"{round(shown.focus_x * 100)}% {round(shown.focus_y * 100)}%"
+            if photo_url and page.get("imageUrl"):
+                # A photo added a moment ago, or a scene just made, has not been looked at yet.
+                if getattr(shown, "protect", False) is None:
+                    try:
+                        shown.protect = await protect.for_asset(shown)
+                    except Exception as e:
+                        logger.warning("Faces and subject not found in %s: %s", shown.r2_key, e)
+                if getattr(shown, "protect", None):
+                    page["protect"] = shown.protect
             pages = [(family, page)]
         outputs = [await render(brand.id, layout, props, brand_tokens) for layout, props in pages]
         failures = [f for o in outputs for f in (o.get("measured") or {}).get("failures") or []]

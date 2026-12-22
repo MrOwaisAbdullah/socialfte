@@ -22,7 +22,8 @@ export function PhotoHero(p: FamilyProps) {
         ) : <span />}
         <Badge value={p.badge} label={p.badgeLabel} l={l} />
       </div>
-      <div style={{
+      {/* data-scrim: where the fade starts. A subject is kept above it. */}
+      <div data-scrim={l.square ? 120 : 220} style={{
         position: 'relative', display: 'flex', flexDirection: 'column',
         // Reach the canvas edges, keeping the words inside the safe area.
         margin: `0 -72px -${bottom}px`, padding: `${l.square ? 120 : 220}px 72px ${l.square ? 60 : bottom}px`, gap: l.square ? 18 : 28,

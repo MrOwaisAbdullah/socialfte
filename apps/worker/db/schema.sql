@@ -45,6 +45,7 @@ CREATE TABLE assets (
   description       TEXT,             -- what the photo shows
   focus_x           REAL,             -- subject position, 0 to 1
   focus_y           REAL,
+  protect           JSONB,            -- faces and subject boxes, shares of the picture
   has_people        BOOLEAN,
   has_text          BOOLEAN,
   consent           BOOLEAN NOT NULL DEFAULT false,  -- needed before a photo with people is used

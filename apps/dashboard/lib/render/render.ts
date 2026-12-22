@@ -4,7 +4,7 @@ import { resolveAspect, type Aspect } from '@/components/templates/aspect';
 import { uploadBuffer, getPublicUrl, getText } from '@/lib/r2';
 import { FIRST_BRAND, isUuid } from '@/lib/brand-id';
 import { withPage } from './browser';
-import { intendedText, measurePage, type Measured } from './measure.mjs';
+import { intendedText, measurePage, protectPhoto, type Measured } from './measure.mjs';
 
 export type Output = {
   role: Aspect;
@@ -70,13 +70,14 @@ export async function renderImage(request: RenderRequest, role: Aspect): Promise
       throw new Error(`Image(s) failed to load during render: ${failedImages.join(', ')}`);
     }
     await page.evaluate(() => document.fonts.ready);
+    await protectPhoto(page, props);
     const screenshot = await page.screenshot({
       type: 'jpeg', // the only image format Instagram accepts
       quality: 95,
       clip: { x: 0, y: 0, width, height },
     });
     // After the picture is taken: measuring hides the words for a moment.
-    const measured = await measurePage(page, intendedText(props));
+    const measured = await measurePage(page, intendedText(props), (props.protect as object | undefined) ?? null);
     return { screenshot, measured };
   });
 

@@ -45,6 +45,7 @@ export const assets = pgTable(
     description: text(),
     focusX: real('focus_x'),
     focusY: real('focus_y'),
+    protect: jsonb(),
     hasPeople: boolean('has_people'),
     hasText: boolean('has_text'),
     consent: boolean().notNull().default(false),

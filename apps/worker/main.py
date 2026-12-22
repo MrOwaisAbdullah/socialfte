@@ -117,6 +117,7 @@ async def lifespan(app: FastAPI):
     from engine.sources import read_and_expire
     from jobs.check_renders import check_renders
     from jobs.shadow_reel import shadow_reel
+    from jobs.protect_photos import protect_photos
 
     job_definitions = [
         ("refresh_tokens", refresh_tokens, settings.TOKEN_REFRESH_CRON, "Refresh platform tokens"),
@@ -128,6 +129,7 @@ async def lifespan(app: FastAPI):
         ("process_footage", process_footage, settings.PROCESS_FOOTAGE_CRON, "Process uploaded video clips (audio + cover-frames)"),
         ("retag_assets", retag_assets, settings.RETAG_ASSETS_CRON, "Retag assets vision-tagging missed"),
         ("create_concepts", create_concepts, settings.CREATE_CONCEPTS_CRON, "Generate creative concepts for review"),
+        ("protect_photos", protect_photos, "*/15 * * * *", "Find faces and subjects in new photos"),
         ("check_renders", check_renders, "*/10 * * * *", "Retry or give up on video renders that never reported back"),
         ("shadow_reel", shadow_reel, "0 7 * * 1", "New engine: make 1 test reel (runs only with Run now)"),
         ("fetch_sources", read_and_expire, "*/30 * * * *", "Read new source links and drop out-of-date news drafts"),

@@ -8,8 +8,10 @@ export type Measured = {
   smallestText: number | null;
   lowestContrast: number | null;
   lowContrast: string[];
+  hidden: { subject: number; face: number } | null;
   failures: string[];
 };
 
-export function measurePage(page: Page, intended?: string[]): Promise<Measured | null>;
+export function measurePage(page: Page, intended?: string[], protect?: object | null): Promise<Measured | null>;
+export function protectPhoto(page: Page, props: Record<string, unknown>): Promise<void>;
 export function intendedText(props: Record<string, unknown>): string[];

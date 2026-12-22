@@ -28,6 +28,8 @@ dependencies = [
     # the actual problem, not litellm's own functionality.
     "litellm>=1.0.0",
     "pyyaml>=6.0",
+    # Faces and subjects in photos (engine/protect.py). Headless: no screen libraries.
+    "opencv-python-headless>=4.10",
     "python-json-logger>=2.0.7",
     # faster-whisper>=0.10.0  # Week 4 audio transcription — uncomment when needed
 ]
