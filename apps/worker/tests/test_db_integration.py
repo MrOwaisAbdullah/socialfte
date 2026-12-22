@@ -195,13 +195,14 @@ async def test_each_brand_has_its_own_limit_and_pause(publishing):
 @pytest.mark.asyncio
 async def test_planning_saves_a_week_and_carries_on_from_it(db):
     from db.models import FIRST_BRAND, Brand, Brief, ContentPillar
-    from engine import planner
+    from engine import planner, sources
 
     Session = async_sessionmaker(db, expire_on_commit=False)
     ideas = AsyncMock(side_effect=lambda brand, slots, used: [
         planner.Idea(topic=f"Topic {n}", angle="One point", audience="Buyers") for n in range(len(slots))])
     with patch.object(planner, "SessionLocal", Session), patch.object(planner, "write_audit", AsyncMock()), \
-         patch.object(planner, "propose_topics", ideas):
+         patch.object(planner, "propose_topics", ideas), \
+         patch.object(sources, "SessionLocal", Session):  # planning reads new source links first
         async with Session() as s:
             brand = await s.get(Brand, FIRST_BRAND)
         assert await planner.plan_week(brand) == 7
