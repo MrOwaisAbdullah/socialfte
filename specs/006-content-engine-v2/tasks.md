@@ -67,6 +67,7 @@ in its phase. B-numbers refer to audit.md. Write the failing test first for ever
 ## Phase 2: Better stills
 
 - [ ] T030 [US3] Build the 60-brief test set and the blind scoring sheet
+  - Status: Built: 60 briefs in `apps/worker/testset/`, a loader and a blind scoring sheet in `apps/worker/scripts/`. Waiting for the owner to score.
 - [x] T031 [US2] Fact library: create, confirm, expire
   - Status: Done. Facts page: add (confirmed by the person adding), end, expiry and permission.
 - [x] T032 [P] [US2] General media description, focus point, clear areas, consent (`media/describe.py`)
@@ -89,6 +90,7 @@ in its phase. B-numbers refer to audit.md. Write the failing test first for ever
 - [x] T040 [P] [US3] Families 12 to 14 (person, screen, carousel)
   - Status: Done as layouts: quote, screen and three carousel slides. Publishing carousels is T044.
 - [ ] T048 [US3] Test FLUX.2 klein 4B and one paid OpenRouter image model on 20 real briefs. Check hosted terms. Owner scores blind
+  - Status: Waiting on a Cloudflare token and the owner's blind scores.
 - [ ] T062 [P] [US3] Test cut-out, text-detection and Desert Ant Eye on 50 real photos: accuracy, time, and memory in the 1 GB container
   - Status: Not done. Needs 50 real photos and a trial inside the 1 GB container.
 - [x] T063 [US3] Model router: free first, daily allowance, reserve, budget, resting failed providers, license record
@@ -102,6 +104,7 @@ in its phase. B-numbers refer to audit.md. Write the failing test first for ever
 - [x] T067 [P] [US3] Icon concept list, shared Lucide set for dashboard and Remotion, icon slots in layouts
   - Status: Done for stills: 37 concepts, Lucide icons on checklist and spec layouts. Reels (Remotion) do not use them yet.
 - [ ] T068 [US3] Owner reference board, and tuning of scores against owner choices
+  - Status: Waiting on the owner's reference board.
 - [ ] T049 [US3] AI image step: text-free scenes, real product cut-outs, checks, labels, cost record
   - Status: Partly done: text-free scenes for announcement, service and event posts with no photo, lettering check, label, cost record. Not built: placing a cut-out of the real product on a scene. Not yet run against Cloudflare.
 - [x] T041 [US3] Layout scoring and choice, with stored scores and seed (B15)
@@ -115,6 +118,7 @@ in its phase. B-numbers refer to audit.md. Write the failing test first for ever
 - [x] T045 [US4] Retail pack, moving existing furniture knowledge into it
   - Status: Done. The retail pack holds the furniture words used to read file names.
 - [ ] T046 [US3] Score the retail part of the test set. Fix layouts until SC-004 passes
+  - Status: Waiting on the owner's scores from T030.
 
 **Checkpoint**: owner compares ten v1 and ten v2 drafts, unlabelled.
 

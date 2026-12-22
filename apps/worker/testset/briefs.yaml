@@ -1,0 +1,73 @@
+# 60 test briefs (T030): ten lines of business, six kinds of post each.
+# Each entry is [content type, topic, angle]. None states a price or a number:
+# those may only come from a brand's own confirmed facts.
+furniture:
+  - [product, Solid wood bed, Why the frame matters more than the headboard]
+  - [how_to, Caring for a wooden table, Three habits that keep the finish]
+  - [checklist, Before ordering a wardrobe, What to measure first]
+  - [myth_fact, Heavier wood is always better, Weight and strength are not the same]
+  - [comparison, Sheesham or engineered board, Which suits a rented flat]
+  - [announcement, Made to measure work, Send the size of your wall]
+digital_services:
+  - [service, Website for a small shop, What the owner gets on day one]
+  - [how_to, Getting found on maps, Set up a business profile properly]
+  - [checklist, Before redesigning a website, What to keep and what to drop]
+  - [myth_fact, More posts mean more sales, Useful posts beat frequent ones]
+  - [comparison, Freelancer or agency, Who fits which job]
+  - [faq, How long a website takes, What decides the timeline]
+saas:
+  - [feature, Invoice reminders, Stop chasing payments by hand]
+  - [how_to, Moving from spreadsheets, A safe first week]
+  - [checklist, Choosing billing software, Questions to ask before paying]
+  - [comparison, Spreadsheet or app, When each one is enough]
+  - [announcement, New export option, Take your records anywhere]
+  - [myth_fact, Software setup takes months, Start with one task]
+beauty:
+  - [service, Bridal skin preparation, When to start before the day]
+  - [how_to, Washing hair in hard water, A simple routine]
+  - [checklist, Before a facial, What to tell your therapist]
+  - [myth_fact, Oily skin needs no moisturiser, Oil and water are different]
+  - [product, Sunscreen for daily use, Where people forget to apply it]
+  - [faq, How often to book, It depends on your skin]
+health:
+  - [service, Dental check-up, What happens during a visit]
+  - [how_to, Brushing for children, Make it a two minute habit]
+  - [checklist, Before a blood test, Ask about fasting]
+  - [myth_fact, Cold weather causes colds, Viruses cause colds]
+  - [announcement, New clinic timings, Evening visits are open]
+  - [faq, Booking an appointment, What to bring]
+institutes:
+  - [announcement, Admissions are open, Who can apply]
+  - [how_to, Preparing for an entry test, Plan the last month]
+  - [checklist, Documents for admission, Bring these on the day]
+  - [event, Open day, See the classrooms and meet teachers]
+  - [myth_fact, Coaching replaces self study, Both are needed]
+  - [service, Evening classes, For students who work]
+real_estate:
+  - [service, Property valuation, What affects the price of a house]
+  - [how_to, Checking a property's papers, Steps before paying a token]
+  - [checklist, Visiting a rental, What to look at in ten minutes]
+  - [comparison, Plot or apartment, Which fits your plan]
+  - [myth_fact, A corner plot is always better, It depends on the street]
+  - [announcement, New office, Visit us to discuss your plan]
+food:
+  - [product, Fresh bread daily, What goes into the dough]
+  - [how_to, Storing bread, Keep it soft longer]
+  - [event, Weekend tasting, Try before you order]
+  - [behind_the_scenes, Morning baking, The first hour in the kitchen]
+  - [faq, Custom cakes, How far ahead to order]
+  - [announcement, Home delivery, Now covering more areas]
+facts:
+  - [how_to, Reading a food label, Start with the serving size]
+  - [myth_fact, We use a tenth of our brain, Scans show activity across it]
+  - [comparison, Weather or climate, A day against decades]
+  - [checklist, Before sharing news, Check the source and date]
+  - [faq, Why the sky is blue, Light scatters in the air]
+  - [myth_fact, Lightning never strikes twice, Tall places are struck often]
+news:
+  - [announcement, Office closed for the holiday, When we reopen]
+  - [event, Community drive, Where to drop donations]
+  - [how_to, Following a developing story, Wait for a second source]
+  - [checklist, Spotting a fake headline, Four quick checks]
+  - [faq, Corrections, How we fix our mistakes]
+  - [myth_fact, Shared by many means true, Popularity is not proof]
