@@ -79,7 +79,7 @@ def test_grounding_takes_the_briefs_facts_and_the_subjects_price():
 def message(**changes):
     data = dict(
         headline="A bed that fits your wall", emphasis=["fits your wall"], support="Made to your measurements.",
-        body_points=[], cta="Send your room size",
+        body_points=[], cta="Send your room size", eyebrow="", left_title="", right_title="", left=[], right=[],
         caption=writer.Captions(instagram="Made to measure.", facebook="Made to measure.",
                                 tiktok="Made to measure.", youtube_shorts="Made to measure."),
         video_title="Made to measure", hashtags=["#furniture"], alt_text="A wooden bed.", claims=[])

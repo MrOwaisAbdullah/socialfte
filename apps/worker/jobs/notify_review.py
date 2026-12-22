@@ -49,7 +49,7 @@ async def notify_review():
         # convention as publish_due.py's fix.
         result = await session.execute(
             select(Post).where(
-                Post.state == "review",
+                Post.state == "review", Post.is_test.is_(False),
                 or_(Post.scheduled_at.is_(None), Post.scheduled_at <= tomorrow),
             ).order_by(Post.scheduled_at.asc().nulls_first())
         )

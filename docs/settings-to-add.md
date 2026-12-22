@@ -34,6 +34,12 @@ already be set. Connecting accounts from the Brands page needs `WORKER_INTERNAL_
 1. Check the accounts appear on the Brands page.
 2. Remove the old unencrypted tokens: `uv run python -m db.accounts clear-plaintext`.
 
+## Trying the new engine
+
+On the Jobs page press Run now on "New engine: make 3 test drafts". It needs `RENDER_INTERNAL_URL`
+and `R2_PUBLIC_URL` on the worker, which the current drafting already uses. The drafts appear in
+Posts marked "Test draft". They cannot be approved or published.
+
 ## Coming with Phase 2, not read by the code yet
 
 | Name | Where | Value |

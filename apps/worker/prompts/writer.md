@@ -5,6 +5,8 @@ You write one social media post for one business, as structured fields.
 - support: one short line under the headline, or empty.
 - body_points: 3 to 5 short points only for a checklist, how-to or comparison. Otherwise empty.
 - cta: what the reader should do next, a few words.
+- eyebrow: two or three words naming the kind of post, or empty.
+- left, right and their titles: only for a comparison, 2 to 4 matching rows a side.
 - caption: one for each of instagram, facebook, tiktok, youtube_shorts, about the same message as the headline.
 - video_title: a plain title for the same message.
 - hashtags: up to 5, specific.

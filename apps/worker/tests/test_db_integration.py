@@ -213,6 +213,35 @@ async def test_planning_saves_a_week_and_carries_on_from_it(db):
     assert len(set(days)) == 15 and sum(float(p.target_share) for p in pillars) == pytest.approx(1)
 
 
+@pytest.mark.asyncio
+async def test_a_test_draft_is_saved_whole_and_is_never_published(db, publishing):
+    from db.models import FIRST_BRAND, Brand, Brief, DraftVersion, Post, Rendition
+    from engine import pipeline
+    from tests.test_engine import message
+
+    Session = publishing["Session"]
+    async with Session() as s:
+        brand = await s.get(Brand, FIRST_BRAND)
+        brief = Brief(brand_id=FIRST_BRAND, content_type="how_to", payload={"topic": "Care", "angle": "Dry cloth"})
+        s.add(brief)
+        await s.commit()
+    with patch.object(pipeline, "SessionLocal", Session), patch.object(pipeline, "write_audit", AsyncMock()), \
+         patch.object(pipeline, "render", AsyncMock(return_value="https://r.example/a.jpg")), \
+         patch.object(pipeline.writer, "write", AsyncMock(
+             return_value=message(body_points=["One", "Two", "Three"]))):
+        post_id = await pipeline.draft_brief(brand, brief.id, seed=1)
+    async with Session() as s:
+        post = await s.get(Post, post_id)
+        version = (await s.execute(select(DraftVersion))).scalar_one()
+        assert (await s.execute(select(Rendition))).scalar_one().url == post.render_url
+        assert (await s.get(Brief, brief.id)).status == "drafted"
+        assert post.is_test and post.state == "review" and version.layout_family in ("checklist", "type_led")
+        post.state = "approved"  # even if something marks it approved
+        await s.commit()
+    await publishing["job"].publish_due()
+    publishing["dispatch"].assert_not_awaited()
+
+
 # ── Migrations ────────────────────────────────────────────────────────────────
 
 V1 = Path(__file__).resolve().parent / "fixtures" / "schema_v1.sql"  # the schema before brands

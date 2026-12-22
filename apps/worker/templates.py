@@ -12,6 +12,7 @@ _PATH = next(
 _REGISTRY = json.loads(_PATH.read_text(encoding="utf-8"))
 
 TEMPLATES: list[dict] = _REGISTRY["templates"]
+FAMILIES: dict[str, dict] = _REGISTRY["families"]  # the new engine's layouts
 STILL_TEMPLATES = {t["slug"] for t in TEMPLATES if t["still"]}
 VIDEO_COMPOSITION_MAP = {t["slug"]: t["video"] for t in TEMPLATES if t["video"]}
 COMPOSITIONS = set(VIDEO_COMPOSITION_MAP.values()) | set(_REGISTRY["otherCompositions"])

@@ -95,7 +95,8 @@ in its phase. B-numbers refer to audit.md. Write the failing test first for ever
 - [ ] T067 [P] [US3] Icon concept list, shared Lucide set for dashboard and Remotion, icon slots in layouts
 - [ ] T068 [US3] Owner reference board, and tuning of scores against owner choices
 - [ ] T049 [US3] AI image step: text-free scenes, real product cut-outs, checks, labels, cost record
-- [ ] T041 [US3] Layout scoring and choice, with stored scores and seed (B15)
+- [x] T041 [US3] Layout scoring and choice, with stored scores and seed (B15)
+  - Status: Done. Drafting step and a run-by-hand test-draft job added. Not yet run against a real model or database outside CI. News and big-number layouts wait for sources, carousels for T044.
 - [ ] T042 [US3] Shared browser renderer, multiple outputs, idempotent requests (B51)
 - [ ] T043 [US3] Measured checks, vision review, repair loop
 - [ ] T044 [US3] Carousel publishing for Instagram and Facebook

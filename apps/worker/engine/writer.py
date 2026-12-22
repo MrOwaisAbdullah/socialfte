@@ -39,6 +39,11 @@ class Message(BaseModel):
     support: str
     body_points: list[str]
     cta: str
+    eyebrow: str
+    left_title: str
+    right_title: str
+    left: list[str]
+    right: list[str]
     caption: Captions
     video_title: str
     hashtags: list[str]
@@ -54,18 +59,30 @@ writer_agent = Agent(name="Writer", instructions=load_prompt("writer.md"), model
 
 
 def problems(message: Message, facts: list, pack: Pack, *, limits: dict = DEFAULT_LIMITS,
-             language: str | None = None, banned: list = (), contact: list = ()) -> list[str]:
+             language: str | None = None, banned: list = (), contact: list = (), required: list = ()) -> list[str]:
     """Everything wrong with a message, worded so the writer can fix it."""
     found = []
-    visual = {"headline": message.headline, "support": message.support, "cta": message.cta}
+    visual = {"headline": message.headline, "support": message.support, "cta": message.cta,
+              "eyebrow": message.eyebrow, "leftTitle": message.left_title, "rightTitle": message.right_title}
+    visual = {field: text for field, text in visual.items() if field in limits}  # the rest is not shown
     for field, text in visual.items():
         if len(text) > limits[field]:
             found.append(f"{field} is {len(text)} characters, at most {limits[field]}")
     if not message.headline.strip():
         found.append("headline is empty")
+    found += [f"{name} is needed by this layout" for name in required if name != "points" and not visual.get(name, "").strip()]
+    if "row" in limits:
+        for side, rows in (("left", message.left), ("right", message.right)):
+            if not 2 <= len(rows) <= 4:
+                found.append(f"{side} needs 2 to 4 rows")
+            found += [f"{side} row is over {limits['row']} characters" for r in rows if len(r) > limits["row"]]
+        if not (message.left_title.strip() and message.right_title.strip()):
+            found.append("both columns need a title")
+    if "points" in required and len(message.body_points) < 3:
+        found.append("this layout needs 3 to 5 body_points")
     if len(message.body_points) > MAX_POINTS:
         found.append(f"at most {MAX_POINTS} body_points")
-    for n, point in enumerate(message.body_points, 1):
+    for n, point in enumerate(message.body_points if "point" in limits else [], 1):
         if len(point) > limits["point"]:
             found.append(f"body point {n} is {len(point)} characters, at most {limits['point']}")
     for part in message.emphasis:
@@ -88,6 +105,7 @@ def problems(message: Message, facts: list, pack: Pack, *, limits: dict = DEFAUL
 
     texts = {**visual, **{f"{p} caption": t for p, t in captions.items()},
              **{f"point {n}": p for n, p in enumerate(message.body_points, 1)},
+             **{f"row {n}": r for n, r in enumerate([*message.left, *message.right], 1)},
              "video title": message.video_title, "alt text": message.alt_text,
              "hashtags": " ".join(message.hashtags)}
     found += [f"{v.field}: {v.rule.replace('_', ' ')} ({v.detail})" for v in check(
@@ -96,7 +114,7 @@ def problems(message: Message, facts: list, pack: Pack, *, limits: dict = DEFAUL
 
 
 async def write(brand, brief: dict, facts: list, pack: Pack, *, photo=None,
-                limits: dict = DEFAULT_LIMITS) -> Message:
+                limits: dict = DEFAULT_LIMITS, required: list = ()) -> Message:
     """`brief` is the stored payload plus content_type. Raises DraftRejected
     rather than ever returning a message that breaks a rule."""
     voice = brand.voice or {}
@@ -109,8 +127,10 @@ async def write(brand, brief: dict, facts: list, pack: Pack, *, photo=None,
         f"Audience: {brief.get('audience')}\n"
         f"Photo: {(photo.piece or 'a product photo') if photo else 'none, the words carry the design'}\n\n"
         f"Facts you may use, and nothing else:\n{listed}\n\n"
-        f"Longest text allowed: headline {limits['headline']}, support {limits['support']}, "
-        f"cta {limits['cta']}, each body point {limits['point']} characters."
+        "The image has only these fields. Longest text for each, in characters: "
+        + ", ".join(f"{ {'point': 'each body point', 'row': 'each row', 'leftTitle': 'left_title', 'rightTitle': 'right_title'}.get(k, k)} {v}"
+                    for k, v in limits.items() if k not in ("badge", "badgeLabel", "price", "validity", "attribution", "number", "source", "slide"))
+        + ". Leave every other image field empty."
     )
     wrong: list[str] = []
     for _ in range(settings.LLM_MAX_RETRIES + 1):
@@ -119,7 +139,7 @@ async def write(brand, brief: dict, facts: list, pack: Pack, *, photo=None,
         await usage.record(brand.id, "write", MODEL_MAP["caption"], result)
         message = result.final_output
         wrong = problems(message, facts, pack, limits=limits, language=brand.caption_language,
-                         banned=voice.get("banned") or [], contact=[brand.phone, brand.website])
+                         banned=voice.get("banned") or [], contact=[brand.phone, brand.website], required=required)
         if not wrong:
             return message
         logger.info("Draft rejected: %s", "; ".join(wrong))

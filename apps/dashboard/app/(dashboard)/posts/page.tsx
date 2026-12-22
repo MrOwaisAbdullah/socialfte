@@ -16,6 +16,7 @@ interface Post {
   createdAt: string | null;
   templateId: string | null;
   assetId: string | null;
+  isTest?: boolean;
   templateSlug: string | null;
   templateDisplayName: string | null;
 }
@@ -99,6 +100,7 @@ function PostDetailModal({ post, onClose, onDelete }: { post: Post; onClose: () 
             <div className="flex items-center gap-2">
               <span className="font-body text-sm font-medium capitalize">{post.platform.replace("_", " ")}</span>
               <span className={`rounded px-2 py-0.5 text-xs font-medium ${stateColor(post.state)}`}>{STATE_LABELS[post.state] ?? post.state}</span>
+              {post.isTest && <span className="rounded bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800">Test draft</span>}
               {post.templateDisplayName && (
                 <span className="rounded bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
                   {post.templateDisplayName}
@@ -468,6 +470,7 @@ export default function PostsPage() {
                   <span className={`rounded px-2 py-0.5 text-xs font-medium ${stateColor(post.state)}`}>
                     {STATE_LABELS[post.state] ?? post.state}
                   </span>
+                  {post.isTest && <span className="rounded bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800">Test draft</span>}
                 </div>
                 {post.caption && (
                   <p className="mt-1 font-body text-sm text-dark line-clamp-2">{post.caption}</p>
@@ -486,7 +489,7 @@ export default function PostsPage() {
                     rejection, a render hiccup, a manual reject) had no way
                     back to approved from here at all before; the operator
                     should always be able to push a post through by hand. */}
-                {canMove(post.state, "approved") && (
+                {!post.isTest && canMove(post.state, "approved") && (
                   <button
                     onClick={() => updatePostState(post.id, "approved")}
                     className="rounded bg-green-600 px-2 py-1 font-body text-xs text-white hover:bg-green-700"
@@ -494,7 +497,7 @@ export default function PostsPage() {
                     {post.state === "publish_unknown" ? "Not live, send again" : "Approve"}
                   </button>
                 )}
-                {canMove(post.state, "published") && (
+                {!post.isTest && canMove(post.state, "published") && (
                   <button
                     onClick={() => updatePostState(post.id, "published")}
                     className="rounded bg-primary px-2 py-1 font-body text-xs text-light hover:bg-primary/90"
@@ -502,7 +505,7 @@ export default function PostsPage() {
                     It is live
                   </button>
                 )}
-                {canMove(post.state, "rejected") && (
+                {!post.isTest && canMove(post.state, "rejected") && (
                   <button
                     onClick={() => updatePostState(post.id, "rejected")}
                     className="rounded bg-red-600 px-2 py-1 font-body text-xs text-white hover:bg-red-700"

@@ -52,7 +52,7 @@ export async function GET(request: NextRequest) {
   if (schedulable) {
     const platformFilter = request.nextUrl.searchParams.get('platform');
     const crossPublishTo = request.nextUrl.searchParams.get('crossPublishTo');
-    const conditions = [mine, notInArray(posts.state, ['published', 'failed', 'rejected', 'publishing', 'publish_unknown'])];
+    const conditions = [mine, eq(posts.isTest, false), notInArray(posts.state, ['published', 'failed', 'rejected', 'publishing', 'publish_unknown'])];
     if (crossPublishTo) {
       const compatibleFormats = PLATFORM_FORMATS[crossPublishTo] ?? [];
       if (compatibleFormats.length === 0) {
@@ -106,6 +106,7 @@ export async function GET(request: NextRequest) {
         createdAt: posts.createdAt,
         templateId: posts.templateId,
         assetId: posts.assetId,
+        isTest: posts.isTest,
         templateSlug: templates.slug,
         templateDisplayName: templates.displayName,
       })
@@ -133,6 +134,7 @@ export async function GET(request: NextRequest) {
         createdAt: posts.createdAt,
         templateId: posts.templateId,
         assetId: posts.assetId,
+        isTest: posts.isTest,
         templateSlug: templates.slug,
         templateDisplayName: templates.displayName,
       })
@@ -169,6 +171,7 @@ export async function GET(request: NextRequest) {
     .where(
       and(
         mine,
+        eq(posts.isTest, false),
         or(
           and(gte(posts.publishedAt, weekStart), lt(posts.publishedAt, weekEnd)),
           and(gte(posts.scheduledAt, weekStart), lt(posts.scheduledAt, weekEnd)),

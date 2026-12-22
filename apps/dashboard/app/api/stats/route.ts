@@ -22,7 +22,7 @@ export async function GET(request: NextRequest) {
 
   const [postCounts, assetCount, recentActivity, activityCount] = await Promise.all([
     db.execute<{ state: string; count: string }>(sql`
-      SELECT state, COUNT(*)::text AS count FROM posts WHERE brand_id = ${brandId} GROUP BY state
+      SELECT state, COUNT(*)::text AS count FROM posts WHERE brand_id = ${brandId} AND NOT is_test GROUP BY state
     `),
     db.execute<{ count: string }>(sql`SELECT COUNT(*)::text AS count FROM assets WHERE brand_id = ${brandId}`),
     db.execute<{ actor: string; action: string; subject_id: string | null; created_at: string; payload: unknown }>(sql`
