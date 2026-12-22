@@ -47,7 +47,7 @@ export function PageHead({ title, intro, action }: { title: string; intro?: Reac
 
 export function Panel({ title, intro, action, children, ...rest }: Omit<ComponentProps<'section'>, 'title'> & { title?: string; intro?: ReactNode; action?: ReactNode }) {
   return (
-    <section {...rest} aria-label={title} className="scroll-mt-20 rounded-lg border border-line bg-light p-4 sm:p-6">
+    <section {...rest} aria-label={title} className="scroll-mt-20 rounded-xl border border-line bg-light p-4 sm:p-6">
       {title && (
         <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
           <div className="max-w-2xl">
@@ -86,10 +86,10 @@ export function Check({ label, hint, ...rest }: ComponentProps<'input'> & { labe
 
 export function Tabs<T extends string>({ label, items, value, onChange }: { label: string; items: { id: T; label: string; count?: number; quiet?: boolean }[]; value: T; onChange: (id: T) => void }) {
   return (
-    <div role="group" aria-label={label} className="flex max-w-full gap-1 overflow-x-auto border-b border-line">
+    <div role="group" aria-label={label} className="no-bar flex max-w-full gap-1 overflow-x-auto overflow-y-hidden border-b border-line">
       {items.map((item) => (
         <button key={item.id} type="button" aria-pressed={item.id === value} onClick={() => onChange(item.id)}
-          className={`-mb-px flex min-h-11 shrink-0 items-center gap-2 border-b-[3px] px-3 text-sm ${item.id === value ? 'border-dark font-semibold text-dark' : 'border-transparent text-muted hover:text-dark'}`}>
+          className={`flex min-h-11 shrink-0 items-center gap-2 border-b-[3px] px-3 text-sm ${item.id === value ? 'border-dark font-semibold text-dark' : 'border-transparent text-muted hover:text-dark'}`}>
           {item.label}
           {item.count ? <Count n={item.count} quiet={item.quiet} /> : null}
         </button>

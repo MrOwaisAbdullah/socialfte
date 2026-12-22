@@ -37,7 +37,7 @@ export default function ActivityPage() {
       {days.map((d) => (
         <section key={d}>
           <h2 className="mb-2 text-base font-semibold">{new Date(d).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}</h2>
-          <ul className="divide-y divide-line rounded-lg border border-line bg-light">
+          <ul className="divide-y divide-line rounded-xl border border-line bg-light">
             {entries.filter((e) => new Date(e.createdAt).toDateString() === d).map((e, i) => {
               const details = Object.entries(e.payload ?? {}).filter(([, v]) => v !== null && v !== '');
               return (

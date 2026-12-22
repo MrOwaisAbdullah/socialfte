@@ -3,6 +3,7 @@ import { db } from '@/lib/db/client';
 import { concepts, assets } from '@/lib/db/schema';
 import { and, eq, desc } from 'drizzle-orm';
 import { currentBrandId } from '@/lib/brand';
+import { getPublicUrl } from '@/lib/r2';
 
 // GET /api/concepts - List concepts with optional state filter
 export async function GET(request: NextRequest) {
@@ -31,6 +32,7 @@ export async function GET(request: NextRequest) {
       createdAt: concepts.createdAt,
       assetFilename: assets.originalFilename,
       assetKind: assets.kind,
+      assetKey: assets.r2Key,
     })
     .from(concepts)
     .leftJoin(assets, eq(concepts.assetId, assets.id))
@@ -40,8 +42,9 @@ export async function GET(request: NextRequest) {
     .execute();
 
   return NextResponse.json(
-    results.map(r => ({
+    results.map(({ assetKey, ...r }) => ({
       ...r,
+      assetUrl: !assetKey ? null : assetKey.startsWith('http') ? assetKey : getPublicUrl(assetKey),
       createdAt: r.createdAt?.toISOString() ?? null,
       headlines: r.headlines ?? [],
       captions: r.captions ?? [],

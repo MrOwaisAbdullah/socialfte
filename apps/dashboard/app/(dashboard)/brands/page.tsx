@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useState } from 'react';
 import { Plus } from 'lucide-react';
 import Health from '@/components/review/Health';
@@ -40,14 +41,14 @@ export default function BrandsPage() {
       {shown.length === 0 && <Empty title="No brand matches">Try another word, or add a brand.</Empty>}
       <ul className="grid gap-4 md:grid-cols-2">
         {shown.map((b) => (
-          <li key={b.id} className="flex flex-col overflow-hidden rounded-lg border border-line bg-light">
+          <li key={b.id} className="flex flex-col overflow-hidden rounded-xl border border-line bg-light">
             <div className="h-2" style={{ background: colorOf(b.primaryColor) }} />
             <div className="flex flex-1 flex-col gap-4 p-4 sm:p-5">
               <div className="flex items-start gap-3">
                 <BrandMark name={b.name} color={b.primaryColor} logo={b.logoUrl} size={48} />
                 <div className="min-w-0 flex-1">
                   <h2 className="truncate text-lg font-semibold leading-tight">{b.name}</h2>
-                  <p className="truncate text-sm text-muted">{b.vertical || 'Kind of business not set'}</p>
+                  <p className="truncate text-sm text-muted">{b.vertical || 'Not described yet'}</p>
                 </div>
                 {status(b)}
               </div>
@@ -70,6 +71,10 @@ export default function BrandsPage() {
             </div>
           </li>
         ))}
+        {!archived && !search && (
+          <li><Link href="/brands/new" className="flex h-full min-h-32 flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed border-dark/25 p-5 text-center text-sm hover:border-dark/50 hover:bg-light">
+            <Plus aria-hidden size={22} /><span className="font-semibold">Add a brand</span><span className="text-muted">Three short steps</span></Link></li>
+        )}
       </ul>
       {(old > 0 || archived) && <div><Button kind="quiet" className="!px-0" onClick={() => setArchived(!archived)}>{archived ? 'Back to active brands' : `Show ${old} archived`}</Button></div>}
     </div>

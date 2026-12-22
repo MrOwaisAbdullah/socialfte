@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 import { sql } from 'drizzle-orm';
 import { db } from '@/lib/db/client';
+import { explainFailure } from '@/lib/automations';
+import { platformName } from '@/lib/platforms';
 
 // What needs the owner's attention, across all open brands.
 export async function GET() {
@@ -18,9 +20,12 @@ export async function GET() {
              FROM brands WHERE status <> 'archived'`),
   ]);
   const problems = [
-    ...jobs.map((j) => `The job “${j.job_id}” failed last time: ${(j.error ?? '').slice(0, 200)}`),
-    ...posts.map((p) => p.state === 'failed' ? `${p.count} ${Number(p.count) === 1 ? 'post' : 'posts'} failed to publish.` : `${p.count} ${Number(p.count) === 1 ? 'post' : 'posts'} may or may not be live. Check the platform.`),
-    ...accounts.map((a) => `${a.brand}: the ${a.platform} sign-in runs out on ${a.day}.`),
+    ...new Set(jobs.map((j) => explainFailure(j.job_id, j.error ?? ''))),
+    ...posts.map((p) => {
+      const many = `${p.count} ${Number(p.count) === 1 ? 'post' : 'posts'}`;
+      return p.state === 'failed' ? `${many} did not go out. Open the brand's posts, under Problems, for the reason.` : `${many} may or may not be live. Check the platform.`;
+    }),
+    ...accounts.map((a) => `${a.brand}: the ${platformName(a.platform)} sign-in runs out on ${a.day}.`),
   ];
   return NextResponse.json({
     problems,

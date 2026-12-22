@@ -78,7 +78,7 @@ export default function NewBrandPage() {
       </ol>
 
       <form noValidate onSubmit={(e) => { e.preventDefault(); next(); }} className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
-        <div className="flex flex-col gap-6 rounded-lg border border-line bg-light p-4 sm:p-6">
+        <div className="flex flex-col gap-6 rounded-xl border border-line bg-light p-4 sm:p-6">
           {step === 0 && (
             <>
               <Field label="Brand name"><input autoFocus value={form.name} maxLength={80} onChange={(e) => set({ name: e.target.value })} className={INPUT} /></Field>

@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { useShell } from '@/components/shell/Shell';
-import Thumb from '@/components/Thumb';
+import Thumb, { isVideo, Player } from '@/components/Thumb';
 import { Button, ButtonLink, Dialog, Empty, INPUT, Loading, PageHead, Problem, StateTag, Tabs, Tag } from '@/components/ui';
 import { api } from '@/lib/api';
 import { formatName, PLATFORMS, platformName } from '@/lib/platforms';
@@ -114,7 +114,7 @@ export default function PostsPage() {
       </div>
 
       {picked && (
-        <div className="sticky top-16 z-20 flex flex-wrap items-center gap-2 rounded-lg border border-dark/25 bg-light p-3 text-sm lg:top-2">
+        <div className="sticky top-16 z-20 flex flex-wrap items-center gap-2 rounded-xl border border-dark/25 bg-light p-3 text-sm lg:top-2">
           <span className="mr-auto font-semibold">{picked.size} selected</span>
           <Button kind="plain" onClick={() => setPicked(new Set(picked.size === visible.length ? [] : visible.map((p) => p.id)))}>{picked.size === visible.length ? 'Clear' : 'Select all'}</Button>
           <Button kind="plain" disabled={!picked.size} busy={busy === 'rejected'} onClick={rejectPicked}>Reject</Button>
@@ -133,7 +133,7 @@ export default function PostsPage() {
         {visible.map((post) => (
           <li key={post.id} className="min-w-0">
             <button type="button" onClick={() => (picked ? toggle(post.id) : setOpened(post))} aria-pressed={picked ? picked.has(post.id) : undefined}
-              className={`flex h-full w-full flex-col rounded-lg border bg-light p-2 text-left hover:border-dark/50 ${picked?.has(post.id) ? 'border-dark ring-2 ring-dark' : 'border-line'}`}>
+              className={`flex h-full w-full flex-col rounded-xl border bg-light p-2 text-left hover:border-dark/50 ${picked?.has(post.id) ? 'border-dark ring-2 ring-dark' : 'border-line'}`}>
               <Thumb url={post.renderUrl} className="aspect-[4/5] w-full" />
               <span className="mt-2 flex flex-wrap gap-1"><StateTag state={post.state} />{post.isTest && <Tag tone="info">Test</Tag>}</span>
               <span className="mt-1.5 line-clamp-2 text-sm text-dark">{post.caption || 'No caption'}</span>
@@ -148,9 +148,9 @@ export default function PostsPage() {
         <Dialog wide title={`${formatName(opened.format)} for ${platformName(opened.platform)}`} onClose={() => setOpened(null)}>
           <div className="grid gap-5 md:grid-cols-2">
             <div className="flex flex-col gap-2">
-              {opened.renderUrl?.endsWith('.mp4')
-                ? <video src={opened.renderUrl} controls muted playsInline className="w-full rounded" />
-                : <Thumb url={opened.renderUrl} alt="The post" className="w-full [&>img]:h-auto [&>svg]:my-24" />}
+              {opened.renderUrl && isVideo(opened.renderUrl)
+                ? <Player url={opened.renderUrl} />
+                : <Thumb url={opened.renderUrl} alt="The post" className="aspect-[4/5] w-full" />}
               {(opened.slides?.length ?? 0) > 1 && <div className="flex gap-2 overflow-x-auto pb-1">{opened.slides!.map((url, i) => <a key={url} href={url} target="_blank" rel="noopener noreferrer"><Thumb url={url} alt={`Slide ${i + 1}`} className="h-28 w-[5.6rem]" /></a>)}</div>}
             </div>
             <div className="flex min-w-0 flex-col gap-4 text-sm leading-relaxed">

@@ -5,6 +5,7 @@
 // Needs a running dashboard: BASE_URL, SESSION_SECRET. SHOTS=folder keeps pictures.
 import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { after, before, test } from 'node:test';
 import puppeteer from 'puppeteer';
 
@@ -13,7 +14,9 @@ const skip = !process.env.SESSION_SECRET;
 const ONE = '00000000-0000-0000-0000-000000000001';
 const TWO = '00000000-0000-0000-0000-000000000002';
 const NEW = '00000000-0000-0000-0000-000000000003';
-const svg = (color, label) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="400" height="500"><rect width="400" height="500" fill="${color}"/><text x="30" y="260" font-size="40" fill="white">${label}</text></svg>`)}`;
+const svg = (color, label, height = 500) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="400" height="${height}"><rect width="400" height="${height}" fill="${color}"/><text x="30" y="260" font-size="40" fill="white">${label}</text></svg>`)}`;
+const SQUARE = svg('#5b3a1e', 'Square', 400);
+const VIDEO = `${BASE}/made-up/fade.mp4`; // four seconds that start black
 const days = (n) => new Date(Date.now() + n * 86_400_000).toISOString();
 
 const overview = (more) => ({
@@ -22,7 +25,7 @@ const overview = (more) => ({
   targetPlatforms: ['instagram', 'facebook'], ...more,
 });
 const BRANDS = [
-  overview({ id: ONE, name: 'Walnut Street Furniture', vertical: 'Shop', about: 'Beds', primaryColor: '#1B4332', waiting: 3, scheduled: 2, published: 14, photos: 22, facts: 6, problems: 1, nextAt: days(1),
+  overview({ id: ONE, name: 'Walnut Street Furniture', vertical: 'Shop', about: 'Beds', primaryColor: '#1B4332', waiting: 137, scheduled: 2, published: 14, photos: 22, facts: 6, problems: 1, nextAt: days(1),
     pictures: [svg('#1B4332', 'Oak bed'), svg('#C9A227', 'Sofa')], accounts: [{ platform: 'instagram', name: 'walnut', expiresAt: days(3) }] }),
   overview({ id: TWO, name: 'Bright Smile Dental', vertical: 'Health clinic', primaryColor: '#F2A541', photos: 2 }),
 ];
@@ -32,7 +35,8 @@ const post = (n, more = {}) => ({
   scheduledAt: days(n), createdAt: days(-1), error: null, isTest: false, aiImage: false, topic: 'What a solid wood bed costs', reason: 'Prices get the most questions.', video: null, sources: [], reviewRole: null, note: null, layout: 'photo_hero',
   claims: [{ text: 'King size bed, Rs 85,000', fact: 'King size bed, Rs 85,000', kind: 'price' }], fields: { headline: 'Solid wood', cta: 'Message us', surface: 'light' }, version: 1, contentHash: `h${n}`, time: '18:00', ...more,
 });
-const REVIEW = [post(1), post(2, { platform: 'facebook', claims: [{ text: 'Lasts 50 years', fact: null, kind: null }] }), post(3, { scheduledAt: null })];
+// A long queue, as a real one is: videos, square pictures, an account that is not connected.
+const REVIEW = [post(1), post(2, { platform: 'facebook', claims: [{ text: 'Lasts 50 years', fact: null, kind: null }] }), post(3, { scheduledAt: null, images: [SQUARE], renderUrl: SQUARE, caption: 'Rs 45,000 only.\n\n#Beds #Karachi' }), post(4, { platform: 'tiktok', format: 'reel', images: [VIDEO], renderUrl: VIDEO, claims: [] }), post(5, { images: [SQUARE] }), post(6), post(7), post(8), post(9)];
 const week = (start) => ({
   weekStart: start, timezone: 'Asia/Karachi', platforms: ['instagram', 'facebook'],
   days: Array.from({ length: 7 }, (_, i) => ({
@@ -57,15 +61,15 @@ function answer(state, method, path, query, headers, body) {
   if (path === '/api/brands/overview') return { current: state.current, brands: state.brands };
   if (path === '/api/brands') return { current: state.current, brands: state.brands.map(full) };
   if (path.endsWith('/accounts')) return [{ id: 'a', platform: 'instagram', externalAccountId: '178', displayName: 'walnut', expiresAt: days(3) }];
-  if (path === '/api/review') return { counts: { review: 3, approved: 2 }, items: state.current !== ONE ? [] : query.get('state') === 'review' ? REVIEW : [post(4, { state: 'approved' }), post(5, { state: 'approved' })] };
+  if (path === '/api/review') return { counts: { review: 137, approved: 2 }, items: state.current !== ONE ? [] : query.get('state') === 'review' ? REVIEW : [post(4, { state: 'approved' }), post(5, { state: 'approved' })] };
   if (path === '/api/posts' && query.get('weekStart')) return week(query.get('weekStart'));
   if (path === '/api/posts') return [...REVIEW, post(4, { state: 'approved' }), post(5, { state: 'published' }), post(6, { state: 'failed', error: 'Token expired', renderUrl: null }), post(7, { state: 'rejected' })];
   if (path === '/api/assets') return Array.from({ length: 6 }, (_, i) => ({ id: `p${i}`, url: svg('#566472', `Photo ${i}`), piece: 'bed', kind: 'photo', hasPeople: i === 1, consent: false, rejectReason: i === 2 ? 'poor lighting' : null, timesUsed: i, createdAt: days(-i), description: 'A bed by a window' }));
   if (path === '/api/facts') return [{ id: 'f', kind: 'price', subject: 'King bed', statement: 'King size bed, Rs 85,000', validUntil: null }, { id: 'g', kind: 'offer', subject: null, statement: '10% off sofas', validUntil: days(9) }];
   if (path === '/api/sources') return [{ id: 's', url: 'https://example.com/a-long-address/that-goes-on', story: 'Budget', publisher: 'example.com', title: null, publishedAt: days(-1), trust: 'other', status: 'ok' }];
-  if (path === '/api/concepts') return [{ id: 'c', conceptType: 'price-focused', headlines: ['Beds that last', 'Second'], captions: ['One caption', 'Two'], creativeDirection: 'Plain', state: 'draft', createdAt: days(-1), assetFilename: 'bed.jpg' }];
+  if (path === '/api/concepts') return [{ id: 'c', conceptType: 'price-focused', headlines: ['Beds that last', 'Second'], captions: ['One caption', 'Two'], creativeDirection: 'Plain', state: 'draft', createdAt: days(-1), assetFilename: 'bed.jpg', assetUrl: SQUARE }];
   if (path === '/api/jobs') return [{ id: 'publish_due', name: 'x', next_run: days(0), schedule_text: 'Every 15 minutes', last_run: run('failed', 'Token expired') }, { id: 'compose_batch', name: 'x', next_run: days(0), schedule_text: 'Every 15 minutes', last_run: run('success') }, { id: 'shadow_drafts', name: 'x', next_run: null, schedule_text: 'x', last_run: null }];
-  if (path === '/api/health') return { problems: ['1 post(s) failed to publish.'], spentUsd: 1.2, allPaused: false };
+  if (path === '/api/health') return { problems: ['Discord messages are off. To get them, set DISCORD_BOT_TOKEN on the worker.', '59 posts did not go out.'], spentUsd: 1.2, allPaused: false };
   if (path === '/api/stats') return { recentActivity: [{ actor: 'dashboard', action: 'post_approve', subjectId: 'x', createdAt: days(0), payload: { from: 'review', to: 'approved' } }], activityHasMore: true };
   if (path === '/api/results') return { rejected: [{ code: 'bad_wording', count: 2 }], posts: [{ ...post(5), picture: svg('#1B4332', 'P'), publishedAt: days(-3), kind: 'photo_hero', reach: 1240, likes: 80, comments: 4, shares: 2, saves: 11 }], summary: { enough: true, have: 24, overall: 0.06, groups: [{ kind: 'photo_hero', posts: 9, rate: 0.09, verdict: 'does better than usual' }, { kind: 'type_led', posts: 6, rate: 0.03, verdict: 'does worse than usual' }] } };
   return [];
@@ -80,7 +84,7 @@ after(() => browser?.close());
 async function open(path, { width = 1366, brand = ONE } = {}) {
   const context = await browser.createBrowserContext();
   const page = await context.newPage();
-  await page.setViewport({ width, height: width < 600 ? 780 : 860 });
+  await page.setViewport({ width, height: width < 600 ? 780 : 690 });
   const token = createHmac('sha256', process.env.SESSION_SECRET).update('socialfte-session').digest('hex');
   await context.setCookie({ name: 'socialfte_session', value: token, domain: new URL(BASE).hostname, path: '/' });
   const state = { current: brand, brands: BRANDS, sent: [], errors: [] };
@@ -89,6 +93,13 @@ async function open(path, { width = 1366, brand = ONE } = {}) {
   await page.setRequestInterception(true);
   page.on('request', (request) => {
     const url = new URL(request.url());
+    if (url.href.startsWith(VIDEO)) {
+      // In parts, as storage does. Without that a browser cannot jump to a later frame.
+      const file = readFileSync(new URL('./fade.mp4', import.meta.url));
+      const [, from, to] = /bytes=(\d+)-(\d*)/.exec(request.headers().range ?? 'bytes=0-');
+      const end = to ? Number(to) : file.length - 1;
+      return request.respond({ status: 206, contentType: 'video/mp4', headers: { 'accept-ranges': 'bytes', 'content-range': `bytes ${from}-${end}/${file.length}` }, body: file.subarray(Number(from), end + 1) });
+    }
     if (!url.pathname.startsWith('/api/')) return request.continue();
     let body = null;
     try { body = JSON.parse(request.postData() ?? 'null'); } catch { /* a file */ }
@@ -118,6 +129,9 @@ for (const width of [1366, 375]) {
             .filter((e) => !(e.innerText?.trim() || e.getAttribute('aria-label') || e.labels?.length)).map((e) => e.outerHTML.slice(0, 120)),
           small: [...document.querySelectorAll('main button, main select, main input:not([type=checkbox]):not([type=radio]):not([type=file])')].filter(visible)
             .filter((e) => e.getBoundingClientRect().height < 31).map((e) => e.outerHTML.slice(0, 120)),
+          // A sideways row that also scrolls down shows a second bar beside it.
+          bars: [...document.querySelectorAll('main *, aside nav')].filter(visible)
+            .filter((e) => e.tagName !== 'TEXTAREA' && ['auto', 'scroll'].includes(getComputedStyle(e).overflowY) && e.scrollHeight > e.clientHeight).map((e) => e.outerHTML.slice(0, 120)),
           text: document.body.innerText,
         };
       });
@@ -126,6 +140,7 @@ for (const width of [1366, 375]) {
       assert.ok(found.wide <= 0, `${found.wide}px wider than the screen`);
       assert.deepEqual(found.nameless, []);
       assert.deepEqual(found.small, []);
+      assert.deepEqual(found.bars, [], 'no scroll bars inside the page or the menu');
       assert.doesNotMatch(found.text, /—|undefined|null|NaN|Invalid Date/);
       assert.deepEqual(state.errors, []);
       await done();
@@ -143,6 +158,28 @@ test('approving uses the planned time, names the brand, and can be undone', { sk
   await press(page, 'Undo');
   await sees(page, 'Taken back');
   assert.equal(state.sent[1].body.action, 'undo');
+  await done();
+});
+
+test('review goes through the queue one post at a time', { skip }, async () => {
+  const { page, done } = await open('/review');
+  assert.equal((await page.$$('article')).length, 1);
+  await sees(page, '1 of 137');
+  const approve = await page.waitForSelector('article ::-p-xpath(.//button[contains(., "Approve for")])');
+  assert.ok((await approve.boundingBox()).y < 640, 'the decision is in view without scrolling');
+  await (await page.$('[aria-label="Next post"]')).click();
+  await sees(page, 'Lasts 50 years');
+  await (await page.$('[aria-label^="Post 4, "]')).click();
+  await sees(page, 'TikTok is not connected');
+  await page.waitForFunction(() => document.querySelector('article video')?.readyState >= 2 && document.querySelector('article video').currentTime > 1, { timeout: 5000 });
+  await shot(page, 'review-video');
+  await done();
+});
+
+test('a link to one draft opens that draft', { skip }, async () => {
+  const { page, done } = await open(`/review#${REVIEW[2].id}`);
+  await sees(page, 'Rs 45,000 only.');
+  await sees(page, '3 of 137');
   await done();
 });
 

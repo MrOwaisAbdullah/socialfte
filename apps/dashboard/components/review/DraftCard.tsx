@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useState } from 'react';
 import { useShell } from '@/components/shell/Shell';
 import { Button, Field, INPUT, StateTag, Tag } from '@/components/ui';
@@ -9,6 +10,7 @@ import { REJECT_REASONS } from '@/lib/reasons';
 import { when } from '@/lib/when';
 import { fromZone } from '@/lib/zone';
 import EditPanel from './EditPanel';
+import { Player } from '@/components/Thumb';
 import Preview from './Preview';
 
 export type Item = {
@@ -23,8 +25,19 @@ export type Item = {
 
 type Open = 'time' | 'reject' | 'edit' | null;
 
+/** The caption as it will read, with the tags at the end set back from the words. */
+function Caption({ text }: { text: string }) {
+  const [, words, tags] = /^([\s\S]*?)((?:\s*#[^\s#]+)*)\s*$/.exec(text) ?? [null, text, ''];
+  return (
+    <div className="max-w-prose text-[15px]">
+      <p className="whitespace-pre-wrap">{words || 'No caption'}</p>
+      {tags && <p className="mt-3 text-sm text-muted">{tags.trim()}</p>}
+    </div>
+  );
+}
+
 export default function DraftCard({ item, showBrand, onDone }: { item: Item; showBrand: boolean; onDone: () => Promise<void> }) {
-  const { toast } = useShell();
+  const { toast, brands } = useShell();
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const [time, setTime] = useState('');
@@ -71,13 +84,15 @@ export default function DraftCard({ item, showBrand, onDone }: { item: Item; sho
   // The plan already gave most drafts a day. One that has passed is no use.
   const planned = item.scheduledAt && new Date(item.scheduledAt).getTime() > Date.now() + 60_000 ? new Date(item.scheduledAt) : null;
   const decide = (item.state === 'review' || item.state === 'failed') && !item.isTest;
+  // The first brand can also have its keys on the worker, which this page cannot see.
+  const connected = brands.find((b) => b.id === item.brandId)?.accounts.some((a) => a.platform === item.platform);
   const unbacked = item.claims.filter((c) => !c.fact).length;
 
   return (
-    <article id={item.id} aria-label={item.topic || 'Draft'} className="grid scroll-mt-20 gap-5 rounded-lg border border-line bg-light p-4 sm:p-5 md:grid-cols-[minmax(0,20rem)_minmax(0,1fr)] md:gap-7">
+    <article id={item.id} aria-label={item.topic || 'Draft'} className="grid scroll-mt-20 gap-5 rounded-xl border border-line bg-light p-4 sm:p-6 md:grid-cols-[minmax(0,20rem)_minmax(0,1fr)] md:gap-8">
       <div className="flex flex-col gap-3">
         {item.format === 'reel' && item.video
-          ? <video src={item.video} controls playsInline preload="none" poster={item.images[0]} className="w-full rounded" />
+          ? <Player url={item.video} />
           : <Preview images={item.images} platform={item.platform} />}
         {item.format === 'reel' && !item.video && <p className="text-sm text-muted">The video is still being made. This is its cover.</p>}
       </div>
@@ -95,7 +110,7 @@ export default function DraftCard({ item, showBrand, onDone }: { item: Item; sho
           {item.reason && <p className="text-muted">{item.reason}</p>}
         </header>
 
-        <p className="max-w-prose whitespace-pre-wrap">{item.caption || 'No caption'}</p>
+        <Caption text={item.caption} />
 
         {item.claims.length > 0 && (
           <details open={unbacked > 0} className="rounded-md border border-line">
@@ -123,7 +138,8 @@ export default function DraftCard({ item, showBrand, onDone }: { item: Item; sho
         {item.state === 'approved' && item.scheduledAt && <p className="font-semibold">Goes out {when(item.scheduledAt, item.timezone)}</p>}
 
         {decide && (
-          <div className="mt-auto flex flex-col gap-3 border-t border-line pt-4">
+          <div className="flex flex-col gap-3 border-t border-line pt-4">
+            {!connected && <p className="rounded-md bg-warn-soft px-3 py-2 text-warn">{platformName(item.platform)} is not connected in Brand settings, so this post may fail to go out. <Link href="/brand#accounts" className="font-semibold underline">Connect it</Link></p>}
             {item.reviewRole && (
               <Field label={`Approved by (this topic needs ${item.reviewRole})`}>
                 <input value={reviewer} onChange={(e) => setReviewer(e.target.value)} placeholder="Name and role" className={INPUT} />

@@ -60,7 +60,7 @@ export default function SourcesPage() {
       {!list && !error && <Loading what="sources" />}
       {list?.length === 0 && <Empty title="No sources yet" action={<Button kind="plain" onClick={open}>Add a web page</Button>}>Most brands do not need any. Without them, no news or statistics posts are planned.</Empty>}
       {list && list.length > 0 && (
-        <ul className="divide-y divide-line rounded-lg border border-line bg-light">
+        <ul className="divide-y divide-line rounded-xl border border-line bg-light">
           {list.map((s) => {
             const [tone, text] = state(s);
             return (

@@ -79,17 +79,18 @@ export default function HomePage() {
       </div>
 
       {(brand.problems > 0 || expiring.length > 0) && (
-        <Panel title="Needs attention">
-          <ul className="flex flex-col gap-3 text-sm">
-            {brand.problems > 0 && <li className="flex flex-wrap items-center justify-between gap-3"><span>{brand.problems} {brand.problems === 1 ? 'post' : 'posts'} failed to go out, or may be live without us knowing.</span><ButtonLink kind="danger" href="/posts?show=problems">See what failed</ButtonLink></li>}
-            {expiring.map((a) => (
-              <li key={a.platform} className="flex flex-wrap items-center justify-between gap-3">
-                <span>The {platformName(a.platform)} sign-in {new Date(a.expiresAt!) < new Date() ? 'ran out' : 'runs out'} on {day(a.expiresAt)}. Posts stop until it is renewed.</span>
-                <ButtonLink kind="danger" href="/brand#accounts">Renew it</ButtonLink>
-              </li>
-            ))}
-          </ul>
-        </Panel>
+        <ul aria-label="Needs attention" className="flex flex-col divide-y divide-bad/20 rounded-xl bg-bad-soft px-4 text-sm text-bad">
+          {brand.problems > 0 && (
+            <li className="flex flex-wrap items-center justify-between gap-x-4 py-1.5"><span className="py-1.5">{brand.problems} {brand.problems === 1 ? 'post' : 'posts'} did not go out, or may be live without us knowing.</span>
+              <Link href="/posts?show=problems" className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4">See what failed</Link></li>
+          )}
+          {expiring.map((a) => (
+            <li key={a.platform} className="flex flex-wrap items-center justify-between gap-x-4 py-1.5">
+              <span className="py-1.5">The {platformName(a.platform)} sign-in {new Date(a.expiresAt!) < new Date() ? 'ran out' : 'runs out'} on {day(a.expiresAt)}. Posts stop until it is renewed.</span>
+              <Link href="/brand#accounts" className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4">Renew it</Link>
+            </li>
+          ))}
+        </ul>
       )}
 
       {waiting.length > 0 && (
@@ -97,7 +98,7 @@ export default function HomePage() {
           <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             {waiting.slice(0, 4).map((item) => (
               <li key={item.id}>
-                <Link href={`/review#${item.id}`} className="block rounded-lg border border-line bg-light p-2 hover:border-dark/50">
+                <Link href={`/review#${item.id}`} className="block rounded-xl border border-line bg-light p-2 hover:border-dark/50">
                   <Thumb url={item.images[0]} className="aspect-[4/5] w-full" />
                   <span className="mt-2 block truncate text-sm font-medium">{item.topic || item.caption || 'No caption'}</span>
                   <span className="block truncate text-xs text-muted">{formatName(item.format)} for {platformName(item.platform)}</span>

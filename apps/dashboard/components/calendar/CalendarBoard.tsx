@@ -6,7 +6,7 @@ import { FormEvent, useCallback, useEffect, useState } from 'react';
 import { ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 import { useShell } from '@/components/shell/Shell';
 import Thumb from '@/components/Thumb';
-import { Button, ButtonLink, Dialog, Field, INPUT, Loading, PageHead, Problem, StateTag } from '@/components/ui';
+import { Button, ButtonLink, Dialog, Empty, Field, INPUT, Loading, PageHead, Problem, StateTag } from '@/components/ui';
 import { api } from '@/lib/api';
 import { formatName, platformName } from '@/lib/platforms';
 import { fromZone, partsIn } from '@/lib/zone';
@@ -79,8 +79,13 @@ export default function CalendarBoard() {
       </div>
       {error && <Problem>{error}</Problem>}
       {!week && !error && <Loading what="the week" />}
+      {week && days.every((d) => d.posts.length === 0) && (
+        <Empty title="Nothing is planned this week" action={brand.waiting > 0 && <ButtonLink href="/review">Review posts</ButtonLink>}>
+          {brand.waiting > 0 ? `${brand.waiting} ${brand.waiting === 1 ? 'post is' : 'posts are'} waiting for review. Choose a time when you approve one, and it shows up here.` : 'Press the plus on a day to put a post there.'}
+        </Empty>
+      )}
       {week && (
-        <ol className="grid gap-px overflow-hidden rounded-lg border border-line bg-line xl:grid-cols-7">
+        <ol className="grid gap-px overflow-hidden rounded-xl border border-line bg-line xl:grid-cols-7">
           {days.map(({ date, posts, full }) => (
             <li key={date} aria-label={label(date, { weekday: 'long', day: 'numeric', month: 'long' })}
               onDragOver={(e) => { e.preventDefault(); setOver(date); }} onDragLeave={() => setOver('')}
@@ -90,8 +95,8 @@ export default function CalendarBoard() {
                 const post = days.flatMap((d) => d.posts).find((p) => p.id === e.dataTransfer.getData('text/plain'));
                 if (post && !posts.includes(post)) move(post, date, post.time ?? '12:00');
               }}
-              className={`flex min-w-0 flex-col gap-2 p-2.5 xl:min-h-80 ${over === date ? 'bg-info-soft' : 'bg-light'}`}>
-              <div className="flex items-center justify-between">
+              className={`flex min-w-0 flex-col gap-2 p-2.5 xl:min-h-64 ${over === date ? 'bg-info-soft' : date < today ? 'bg-canvas' : 'bg-light'}`}>
+              <div className="flex min-h-8 items-center justify-between">
                 <span className={`text-sm ${date === today ? 'font-semibold text-accent' : 'text-dark'}`}>{label(date, { weekday: 'short', day: 'numeric' })}{date === today && ', today'}</span>
                 {date >= today && <button type="button" onClick={() => setAdding(date)} aria-label={`Add a post on ${label(date, { weekday: 'long' })}`} className="flex h-11 w-11 items-center justify-center rounded-md text-muted hover:bg-canvas hover:text-dark xl:h-8 xl:w-8"><Plus aria-hidden size={18} /></button>}
               </div>
@@ -107,7 +112,7 @@ export default function CalendarBoard() {
                   </span>
                 </button>
               ))}
-              {posts.length === 0 && <p className="text-xs text-muted">Nothing planned</p>}
+              {posts.length === 0 && <p className="text-xs text-muted xl:sr-only">Nothing planned</p>}
             </li>
           ))}
         </ol>

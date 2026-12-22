@@ -57,7 +57,7 @@ export default function ResultsPage() {
               {data.rejected.length > 0 && <p className="text-muted">Why drafts were rejected in the last 90 days: {data.rejected.map((r) => `${REJECT_REASONS[r.code] ?? r.code} ${r.count}`).join(', ')}.</p>}
             </div>
           </Panel>
-          <ul className="flex flex-col divide-y divide-line rounded-lg border border-line bg-light">
+          <ul className="flex flex-col divide-y divide-line rounded-xl border border-line bg-light">
             {data.posts.map((post) => (
               <li key={post.id} className="flex flex-wrap items-center gap-4 p-4 sm:flex-nowrap">
                 <Thumb url={post.picture} className="h-16 w-16" />

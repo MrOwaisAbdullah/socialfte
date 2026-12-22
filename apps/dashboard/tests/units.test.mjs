@@ -4,7 +4,8 @@ import { canMove, POST_TRANSITIONS, STATE_LABELS } from '../lib/post-states.ts';
 import { checkUpload, detectFile } from '../lib/upload.ts';
 import { parseBrandUpdate, slugFor } from '../lib/brand-fields.ts';
 import { setupSteps } from '../lib/setup-steps.ts';
-import { inkOn } from '../lib/when.ts';
+import { explainFailure } from '../lib/automations.ts';
+import { deep, inkOn } from '../lib/when.ts';
 import { parseFact } from '../lib/fact-fields.ts';
 import { SURFACES, contrast, roles } from '../lib/design/tokens.ts';
 import { AGENT_SCOPES, allows, hashKey, newKey } from '../lib/agent-keys.ts';
@@ -164,5 +165,10 @@ test('setup names the first thing that is missing', () => {
 });
 
 test("the brand's name is readable on any brand colour", () => {
-  for (const color of ['#1B4332', '#F2A541', '#FFFFFF', '#000000', '#777777', '#E4572E', '#22B8A6']) assert.ok(contrast(inkOn(color), color) >= 4.5, color);
+  for (const color of ['#1B4332', '#F2A541', '#FFFFFF', '#000000', '#777777', '#E4572E', '#22B8A6']) assert.ok(contrast(inkOn(color), color) >= 4.5 && contrast('#FFFFFF', deep(color)) >= 4.5, color);
+});
+
+test('a failed automation is explained, not dumped', () => {
+  assert.equal(explainFailure('notify_review', 'DISCORD_BOT_TOKEN not configured'), 'Discord messages are off. To get them, set DISCORD_BOT_TOKEN on the worker.');
+  assert.match(explainFailure('publish_due', 'Token expired'), /^"Publish approved posts" failed last time: Token expired$/);
 });

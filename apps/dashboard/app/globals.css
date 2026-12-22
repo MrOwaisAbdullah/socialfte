@@ -24,3 +24,15 @@ html {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* A row that slides sideways needs no bar of its own. */
+.no-bar {
+  scrollbar-width: none;
+}
+.no-bar::-webkit-scrollbar {
+  display: none;
+}
+.thin-bar {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(255 255 255 / 0.3) transparent;
+}

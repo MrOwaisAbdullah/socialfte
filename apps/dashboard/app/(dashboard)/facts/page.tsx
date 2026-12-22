@@ -68,7 +68,7 @@ export default function FactsPage() {
       {FACT_KINDS.filter((kind) => current.some((f) => f.kind === kind)).map((kind) => (
         <section key={kind} aria-label={KINDS[kind].plural}>
           <h2 className="mb-2 text-base font-semibold">{KINDS[kind].plural}</h2>
-          <ul className="divide-y divide-line rounded-lg border border-line bg-light">
+          <ul className="divide-y divide-line rounded-xl border border-line bg-light">
             {current.filter((f) => f.kind === kind).map((f) => (
               <li key={f.id} className="flex flex-wrap items-center justify-between gap-3 p-4 text-sm">
                 <span className="min-w-0 flex-1 basis-60">{f.subject && <span className="block font-semibold">{f.subject}</span>}{f.statement}{f.validUntil && <span className="block text-muted">Until {day(f.validUntil, 'UTC')}</span>}</span>

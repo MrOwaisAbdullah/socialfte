@@ -87,7 +87,7 @@ export default function PhotosPage() {
 
       <div onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)}
         onDrop={(e) => { e.preventDefault(); setOver(false); if (e.dataTransfer.files.length) upload([...e.dataTransfer.files]); }}
-        className={`flex flex-wrap items-center gap-x-5 gap-y-3 rounded-lg border-2 border-dashed p-5 ${over ? 'border-accent bg-info-soft' : 'border-dark/25 bg-light'}`}>
+        className={`flex flex-wrap items-center gap-x-5 gap-y-3 rounded-xl border-2 border-dashed p-5 ${over ? 'border-accent bg-info-soft' : 'border-dark/25 bg-light'}`}>
         <Button onClick={() => input.current?.click()}><Upload aria-hidden size={16} />Add photos or videos</Button>
         <p className="text-sm text-muted">Or drop them here. JPG, PNG, WebP or AVIF up to 25 MB, videos up to 300 MB.</p>
         <input ref={input} type="file" accept="image/jpeg,image/png,image/webp,image/avif,video/mp4,video/quicktime,video/webm" multiple hidden onChange={(e) => { if (e.target.files?.length) upload([...e.target.files]); e.target.value = ''; }} />
@@ -98,7 +98,7 @@ export default function PhotosPage() {
       </div>
 
       {picked && (
-        <div className="sticky top-16 z-20 flex flex-wrap items-center gap-2 rounded-lg border border-dark/25 bg-light p-3 text-sm lg:top-2">
+        <div className="sticky top-16 z-20 flex flex-wrap items-center gap-2 rounded-xl border border-dark/25 bg-light p-3 text-sm lg:top-2">
           <span className="mr-auto font-semibold">{picked.size} selected</span>
           <Button kind="danger" busy={busy} disabled={!picked.size} onClick={() => remove([...picked])}>Delete</Button>
         </div>
@@ -110,7 +110,7 @@ export default function PhotosPage() {
         {assets?.map((asset) => (
           <li key={asset.id} className="min-w-0">
             <button type="button" onClick={() => (picked ? toggle(asset.id) : setOpened(asset))} aria-pressed={picked ? picked.has(asset.id) : undefined}
-              className={`flex h-full w-full flex-col rounded-lg border bg-light p-2 text-left hover:border-dark/50 ${picked?.has(asset.id) ? 'border-dark ring-2 ring-dark' : 'border-line'}`}>
+              className={`flex h-full w-full flex-col rounded-xl border bg-light p-2 text-left hover:border-dark/50 ${picked?.has(asset.id) ? 'border-dark ring-2 ring-dark' : 'border-line'}`}>
               <Thumb url={asset.url} className="aspect-square w-full" />
               <span className="mt-2 truncate text-sm font-medium first-letter:uppercase">{asset.piece || (asset.kind === 'clip' ? 'Video' : 'Not looked at yet')}</span>
               <span className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-muted">

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { and, asc, count, desc, eq, inArray, ne } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, ne, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/client';
 import { brands, briefs, draftVersions, facts, posts, renditions } from '@/lib/db/schema';
 import { currentBrandId } from '@/lib/brand';
@@ -13,6 +13,9 @@ const QUEUE = ['review', 'approved', 'failed', 'publish_unknown'];
 export async function GET(request: NextRequest) {
   const all = request.nextUrl.searchParams.get('all') === '1';
   const state = QUEUE.includes(request.nextUrl.searchParams.get('state') ?? '') ? request.nextUrl.searchParams.get('state')! : 'review';
+  // A link to one draft must find it, however far down the list it is.
+  const first = request.nextUrl.searchParams.get('first') ?? '';
+  const asked = /^[0-9a-f-]{36}$/i.test(first) ? [sql`${posts.id}::text = ${first.toLowerCase()} DESC`] : [];
   const open = await db.select().from(brands).where(ne(brands.status, 'archived'));
   const ids = all ? open.map((b) => b.id) : [await currentBrandId()];
 
@@ -20,7 +23,7 @@ export async function GET(request: NextRequest) {
     .where(and(inArray(posts.brandId, ids), inArray(posts.state, QUEUE))).groupBy(posts.state);
   const rows = await db.select().from(posts)
     .where(and(inArray(posts.brandId, ids), eq(posts.state, state)))
-    .orderBy(state === 'approved' ? asc(posts.scheduledAt) : desc(posts.createdAt)).limit(30);
+    .orderBy(...asked, state === 'approved' ? asc(posts.scheduledAt) : desc(posts.createdAt)).limit(50);
 
   const versions = rows.length
     ? await db.select().from(draftVersions).where(inArray(draftVersions.postId, rows.map((p) => p.id))).orderBy(desc(draftVersions.version))

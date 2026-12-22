@@ -4,11 +4,12 @@
 // Brands on the new engine plan their own topics and do not see this page.
 import { useCallback, useEffect, useState } from 'react';
 import { useShell } from '@/components/shell/Shell';
+import Thumb from '@/components/Thumb';
 import { Button, Empty, Loading, PageHead, Problem, Tabs } from '@/components/ui';
 import { api } from '@/lib/api';
 import { day } from '@/lib/when';
 
-type Idea = { id: string; conceptType: string; headlines: string[]; captions: string[]; creativeDirection: string; state: string; createdAt: string; assetFilename: string };
+type Idea = { id: string; conceptType: string; headlines: string[]; captions: string[]; creativeDirection: string; state: string; createdAt: string; assetFilename: string | null; assetUrl: string | null };
 type State = 'draft' | 'approved' | 'used' | 'rejected';
 const EMPTY: Record<State, string> = { draft: 'Ask for new ideas, then approve the ones worth posting.', approved: 'Ideas you approve wait here for the next drafts.', used: 'Ideas that became posts show up here.', rejected: 'Nothing was rejected.' };
 
@@ -59,7 +60,9 @@ export default function IdeasPage() {
       {ideas?.length === 0 && <Empty title="No ideas here">{EMPTY[state]}</Empty>}
       <ul className="flex flex-col gap-4">
         {ideas?.map((idea) => (
-          <li key={idea.id} className="flex flex-col gap-3 rounded-lg border border-line bg-light p-4 text-sm leading-relaxed sm:p-5">
+          <li key={idea.id} className="grid gap-5 rounded-xl border border-line bg-light p-4 text-sm leading-relaxed sm:grid-cols-[14rem_minmax(0,1fr)] sm:p-5">
+            <Thumb url={idea.assetUrl} alt="The photo this idea is for" className="aspect-square w-full" />
+            <div className="flex flex-col gap-3">
             <div>
               <h2 className="text-lg font-semibold">{idea.headlines[0] ?? 'Untitled'}</h2>
               <p className="text-muted first-letter:uppercase">{idea.conceptType.replace(/-/g, ' ')}{idea.assetFilename && `, from ${idea.assetFilename}`}, {day(idea.createdAt)}</p>
@@ -73,6 +76,7 @@ export default function IdeasPage() {
             <div className="flex flex-wrap gap-2">
               {(state === 'draft' || state === 'rejected') && <Button kind="good" onClick={() => decide(idea, 'approved')}>Approve</Button>}
               {(state === 'draft' || state === 'approved') && <Button kind="danger" onClick={() => decide(idea, 'rejected')}>Reject</Button>}
+            </div>
             </div>
           </li>
         ))}

@@ -3,18 +3,19 @@
 // How the image will sit on the platform: the feed, the parts the app's own
 // controls cover, and the square the profile grid crops to.
 import { useState } from 'react';
+import { isVideo, Player } from '@/components/Thumb';
 
 export default function Preview({ images, platform }: { images: string[]; platform: string }) {
   const [at, setAt] = useState(0);
   const [guide, setGuide] = useState<'none' | 'safe' | 'grid'>('none');
   if (images.length === 0) return <p className="rounded bg-canvas p-6 text-center font-body text-sm text-muted">No image yet.</p>;
   const url = images[Math.min(at, images.length - 1)];
-  const video = url.endsWith('.mp4');
+  const video = isVideo(url);
   return (
     <div className="flex flex-col gap-2">
       <div className="relative mx-auto w-full max-w-md overflow-hidden rounded bg-canvas">
         {video
-          ? <video src={url} controls muted playsInline className="w-full" />
+          ? <Player url={url} />
           // eslint-disable-next-line @next/next/no-img-element
           : <img src={url} alt={images.length > 1 ? `Slide ${at + 1} of ${images.length}` : 'The post image'} className="w-full" />}
         {guide === 'safe' && (

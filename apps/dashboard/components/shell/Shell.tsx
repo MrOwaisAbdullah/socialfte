@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import { api, setPageBrand } from '@/lib/api';
 import type { BrandOverview } from '@/lib/overview';
-import { colorOf, inkOn } from '@/lib/when';
+import { colorOf, deep, inkOn } from '@/lib/when';
 import { Button, Count, Dialog, Loading } from '@/components/ui';
 import BrandMark from './BrandMark';
 
@@ -130,36 +130,37 @@ export default function Shell({ initial, children }: { initial: Data | null; chi
   const groups = places(known);
   const others = value.brands.filter((b) => b.id !== known.id && b.status !== 'archived').reduce((sum, b) => sum + b.waiting, 0);
 
-  const link = ({ href, label, Icon, count }: Item) => (
+  // The menu is on the brand's deep colour at the side, and on white in the phone's window.
+  const link = ({ href, label, Icon, count }: Item, side: boolean) => (
     <li key={href}>
       <Link href={href} aria-current={here(href) ? 'page' : undefined}
-        className={`flex min-h-11 items-center gap-3 rounded-md px-3 text-sm lg:min-h-10 ${here(href) ? 'bg-canvas font-semibold text-dark' : 'text-dark/80 hover:bg-canvas hover:text-dark'}`}>
+        className={`flex items-center gap-3 rounded-md px-3 text-sm ${side ? 'min-h-[34px]' : 'min-h-11'} ${here(href) ? `font-semibold text-dark ${side ? 'bg-white' : 'bg-canvas'}` : side ? 'text-white hover:bg-white/10' : 'text-dark/80 hover:bg-canvas hover:text-dark'}`}>
         <Icon aria-hidden size={18} className="shrink-0" />
         <span className="min-w-0 flex-1">{label}</span>
         {count ? <Count n={count} /> : null}
       </Link>
     </li>
   );
-  const nav = (
+  const nav = (side: boolean) => (
     <>
       {groups.map((group, i) => (
         <div key={i}>
-          {group.title && <h2 className="px-3 pb-1 pt-4 text-xs font-medium text-muted">{group.title}</h2>}
-          <ul>{group.items.map(link)}</ul>
+          {group.title && <h2 className={`px-3 pb-1 text-xs ${side ? 'pt-3 text-white/75' : 'pt-4 text-muted'}`}>{group.title}</h2>}
+          <ul>{group.items.map((item) => link(item, side))}</ul>
         </div>
       ))}
-      <div className="mt-4 border-t border-line pt-2">
-        <h2 className="px-3 pb-1 pt-2 text-xs font-medium text-muted">For all brands</h2>
+      <div className={`border-t ${side ? 'mt-3 border-white/15' : 'mt-4 border-line pt-2'}`}>
+        <h2 className={`px-3 pb-1 pt-3 text-xs ${side ? 'text-white/75' : 'text-muted'}`}>For all brands</h2>
         <ul>
-          {link({ href: '/brands', label: 'All brands', Icon: Store, count: others || undefined })}
-          {SYSTEM.map(link)}
+          {link({ href: '/brands', label: 'All brands', Icon: Store, count: others || undefined }, side)}
+          {SYSTEM.map((item) => link(item, side))}
         </ul>
       </div>
     </>
   );
   const brandButton = (compact: boolean) => (
     <button type="button" onClick={() => setPicking(true)} style={{ background: back, color: ink }}
-      className={`flex w-full items-center gap-3 text-left ${compact ? 'min-h-14 px-4 py-2' : 'px-4 py-5'}`}>
+      className={`flex w-full items-center gap-3 text-left ${compact ? 'min-h-14 px-4 py-2' : 'px-4 py-3.5'}`}>
       <BrandMark name={known.name} color={known.primaryColor} logo={known.logoUrl} size={compact ? 36 : 44} />
       <span className="min-w-0 flex-1">
         <span className={`block text-base font-semibold leading-tight ${compact ? 'truncate' : 'line-clamp-2'}`}>{known.name}</span>
@@ -173,10 +174,10 @@ export default function Shell({ initial, children }: { initial: Data | null; chi
     <Context.Provider value={value}>
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-primary focus:px-4 focus:py-2 focus:text-white">Skip to main content</a>
       <div className="lg:grid lg:min-h-dvh lg:grid-cols-[15.5rem_minmax(0,1fr)]">
-        <aside className="hidden border-r border-line bg-light lg:block">
+        <aside className="hidden lg:block" style={{ background: deep(back) }}>
           <div className="sticky top-0 flex max-h-dvh flex-col">
             {brandButton(false)}
-            <nav aria-label="Main" className="overflow-y-auto p-2 pb-6">{nav}</nav>
+            <nav aria-label="Main" className="thin-bar overflow-y-auto p-2">{nav(true)}</nav>
           </div>
         </aside>
         <header className="sticky top-0 z-30 lg:hidden">{brandButton(true)}</header>
@@ -207,7 +208,7 @@ export default function Shell({ initial, children }: { initial: Data | null; chi
         </ul>
       </nav>}
 
-      {menu && <Dialog title="Go to" onClose={() => setMenu(false)}><nav aria-label="Everything" onClick={() => setMenu(false)}>{nav}</nav></Dialog>}
+      {menu && <Dialog title="Go to" onClose={() => setMenu(false)}><nav aria-label="Everything" onClick={() => setMenu(false)}>{nav(false)}</nav></Dialog>}
       {picking && (
         <Dialog title="Switch brand" onClose={() => setPicking(false)}>
           <ul className="flex flex-col gap-1">

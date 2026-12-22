@@ -5,32 +5,13 @@ import ScheduleEditor from '@/components/ScheduleEditor';
 import { useShell } from '@/components/shell/Shell';
 import { Button, Loading, PageHead, Tag } from '@/components/ui';
 import { api } from '@/lib/api';
+import { KNOWN, TRIALS } from '@/lib/automations';
 import { when } from '@/lib/when';
 
 type Job = {
   id: string; name: string; next_run: string | null; schedule_text: string;
   last_run: { status: 'running' | 'success' | 'failed'; trigger: string; started_at: string; error: string | null } | null;
 };
-// What each one does, for a person who did not write it. The order is that of a post's life.
-const KNOWN: Record<string, [string, string]> = {
-  compose_batch: ['Make drafts', 'Drafts new posts for each brand at 4:00 on its own clock. It checks often whose turn it is.'],
-  create_concepts: ['Think of photo ideas', 'For brands on the first drafting engine.'],
-  notify_review: ['Tell you about new drafts', 'Sends the posts waiting for review to Discord.'],
-  publish_due: ['Publish approved posts', 'Sends every approved post whose time has come.'],
-  collect_metrics: ['Collect results', 'Reads likes, reach and comments from each platform.'],
-  weekly_digest: ['Weekly summary', 'Sums up how the week went.'],
-  protect_photos: ['Study new photos', 'Finds faces and products, so text never covers them.'],
-  retag_assets: ['Describe photos', 'Looks again at photos that were not described.'],
-  process_footage: ['Prepare videos', 'Cleans the sound of uploaded videos and picks a cover.'],
-  fetch_sources: ['Read news sources', 'Reads new links and drops news that is out of date.'],
-  check_renders: ['Finish stuck videos', 'Tries again when a video never came back.'],
-  refresh_tokens: ['Renew sign-ins', 'Keeps the connected accounts signed in.'],
-};
-const TRIALS: Record<string, [string, string]> = {
-  shadow_drafts: ['Make 3 test posts', 'Shows what the new drafting engine does. Test posts appear in Review and can never be published.'],
-  shadow_reel: ['Make 1 test reel', 'The same for a video. It can take ten minutes or more.'],
-};
-
 export default function AutomationsPage() {
   const { toast, reload } = useShell();
   const [jobs, setJobs] = useState<Job[] | null>(null);
@@ -88,7 +69,7 @@ export default function AutomationsPage() {
   );
   const order = Object.keys(KNOWN);
   const place = (job: Job) => (order.indexOf(job.id) + 1 || 99);
-  const list = 'divide-y divide-line rounded-lg border border-line bg-light';
+  const list = 'divide-y divide-line rounded-xl border border-line bg-light';
   return (
     <div className="flex flex-col gap-6">
       <PageHead title="Automations" intro="The work that happens by itself, for every brand. You rarely need this page. To make drafts for one brand, use Home." />

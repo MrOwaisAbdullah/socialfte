@@ -33,7 +33,7 @@ export default function Health() {
   }
 
   return (
-    <section aria-label="Across all brands" className="flex flex-col gap-3 border-y border-line py-3 text-sm">
+    <section aria-label="Across all brands" className="flex flex-col gap-2 rounded-xl border border-line bg-light p-4 text-sm">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p>
           <span className="font-semibold">{state.allPaused ? 'Publishing is paused everywhere.' : state.problems.length ? `${state.problems.length} ${state.problems.length === 1 ? 'thing needs' : 'things need'} attention.` : 'Everything is running.'}</span>
@@ -41,7 +41,7 @@ export default function Health() {
         </p>
         <Button kind={state.allPaused ? 'good' : 'danger'} onClick={pause}>{state.allPaused ? 'Resume all publishing' : 'Pause all publishing'}</Button>
       </div>
-      {state.problems.length > 0 && <ul className="list-disc break-words pl-5 leading-relaxed text-bad">{state.problems.map((p) => <li key={p}>{p}</li>)}</ul>}
+      {state.problems.length > 0 && <ul className="list-disc break-words pl-5 leading-relaxed text-dark marker:text-bad">{state.problems.map((p) => <li key={p}>{p}</li>)}</ul>}
     </section>
   );
 }
