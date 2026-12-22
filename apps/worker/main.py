@@ -7,6 +7,7 @@ Internal-only: no public port, docker network only.
 import hmac
 import logging
 from contextlib import asynccontextmanager
+from datetime import datetime
 from uuid import UUID
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
@@ -14,6 +15,8 @@ from fastapi import FastAPI, HTTPException, Request
 from pydantic import BaseModel
 
 from audit import write_audit
+from db.accounts import import_legacy, save_account
+from db.brands import get_brand
 from config import settings
 from db.migrate import migrate
 from db.session import engine, SessionLocal
@@ -117,6 +120,12 @@ async def lifespan(app: FastAPI):
     await migrate(settings.DATABASE_URL_UNPOOLED or settings.DATABASE_URL)
 
     await _seed_templates()
+    try:
+        imported = await import_legacy()
+        if imported:
+            await write_audit("accounts", "tokens_encrypted", "default", {"count": imported})
+    except Exception as e:  # publishing still reads the old table
+        logger.error("Could not encrypt the stored tokens: %s", e)
 
     # Register cron jobs
     from jobs.refresh_tokens import refresh_tokens
@@ -275,6 +284,35 @@ async def update_schedule(job_id: str, request: Request, payload: ScheduleReques
         "schedule_text": humanize_cron(cron),
         "next_run": str(job.next_run_time) if job and job.next_run_time else None,
     }
+
+
+class AccountRequest(BaseModel):
+    platform: str  # facebook | instagram | youtube_shorts | tiktok
+    access_token: str
+    external_id: str = ""  # Facebook page id or Instagram user id
+    display_name: str | None = None
+    expires_at: datetime | None = None
+
+
+@app.post("/brands/{brand_id}/accounts")
+async def connect_account(brand_id: UUID, request: Request, payload: AccountRequest):
+    """Store a brand's account token, encrypted. It is never returned by any route."""
+    _require_secret(request, "x-internal-secret")
+    if payload.platform not in ("facebook", "instagram", "youtube_shorts", "tiktok"):
+        raise HTTPException(status_code=400, detail="unknown platform")
+    if not payload.access_token.strip():
+        raise HTTPException(status_code=400, detail="the token is empty")
+    if not await get_brand(brand_id):
+        raise HTTPException(status_code=404, detail="brand not found")
+    try:
+        await save_account(
+            brand_id, payload.platform, payload.access_token.strip(), expires_at=payload.expires_at,
+            external_id=payload.external_id.strip(), display_name=payload.display_name,
+        )
+    except (RuntimeError, ValueError) as e:  # no usable CREDENTIAL_KEY
+        raise HTTPException(status_code=409, detail=str(e))
+    await write_audit("accounts", "account_connected", str(brand_id), {"platform": payload.platform})
+    return {"ok": True}
 
 
 class RenderCompleteRequest(BaseModel):

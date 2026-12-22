@@ -7,6 +7,12 @@ from unittest.mock import AsyncMock, patch, MagicMock
 import httpx
 
 
+from db.accounts import Account
+from db.models import FIRST_BRAND
+
+ACCOUNT = Account(FIRST_BRAND, "facebook", "page_123", "test_token")
+
+
 @pytest.fixture(autouse=True)
 def mock_deps():
     """Mock all dependencies for meta publisher tests."""
@@ -62,6 +68,7 @@ async def test_post_ig_image_two_step_flow(mock_deps):
             ig_user_id="ig_user_123",
             image_url="https://media.yousufliving.com/image.jpg",
             caption="Test caption for Instagram",
+            account=ACCOUNT,
         )
         
         # Verify the result
@@ -113,6 +120,7 @@ async def test_post_ig_image_writes_audit_on_success(mock_deps):
             ig_user_id="ig_user_123",
             image_url="https://media.yousufliving.com/image.jpg",
             caption="Test caption",
+            account=ACCOUNT,
         )
         
         # Verify audit log was written
@@ -151,7 +159,8 @@ async def test_post_ig_image_writes_audit_on_failure(mock_deps):
                 ig_user_id="ig_user_123",
                 image_url="https://media.yousufliving.com/image.jpg",
                 caption="Test caption",
-            )
+            account=ACCOUNT,
+        )
         
         # Verify audit log was written
         mock_deps["write_audit"].assert_called_once()
@@ -188,6 +197,7 @@ async def test_post_image_facebook_single_call_flow(mock_deps):
             page_id="page_123",
             image_url="https://media.yousufliving.com/image.jpg",
             caption="Test Facebook post",
+            account=ACCOUNT,
         )
 
         assert result == "fb_post_101"
@@ -215,6 +225,7 @@ async def test_post_image_includes_alt_text_when_given(mock_deps):
             image_url="https://media.yousufliving.com/image.jpg",
             caption="Test",
             alt_text="Bed by Yousuf Living",
+            account=ACCOUNT,
         )
         first_call = mock_post.call_args_list[0]
         assert first_call[1]["data"]["alt_text_custom"] == "Bed by Yousuf Living"
@@ -236,6 +247,7 @@ async def test_post_image_omits_alt_text_when_not_given(mock_deps):
             page_id="page_123",
             image_url="https://media.yousufliving.com/image.jpg",
             caption="Test",
+            account=ACCOUNT,
         )
         first_call = mock_post.call_args_list[0]
         assert "alt_text_custom" not in first_call[1]["data"]
@@ -266,6 +278,7 @@ async def test_post_ig_image_includes_alt_text_when_given(mock_deps):
             image_url="https://media.yousufliving.com/image.jpg",
             caption="Test",
             alt_text="Bed by Yousuf Living",
+            account=ACCOUNT,
         )
         first_call = mock_post.call_args_list[0]
         assert first_call[1]["data"]["alt_text"] == "Bed by Yousuf Living"

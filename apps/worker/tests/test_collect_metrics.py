@@ -8,6 +8,9 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+from db.accounts import Account
+from db.models import FIRST_BRAND
+
 
 def _make_scalar_result(rows):
     """Create an execute result mock that returns rows via .scalars().all()"""
@@ -20,11 +23,12 @@ def _make_scalar_result(rows):
 
 
 def _make_post(id_str, platform="facebook", state="published", external_id="ext-1"):
-    post = MagicMock(spec=["id", "platform", "state", "external_id", "published_at"])
+    post = MagicMock(spec=["id", "platform", "state", "external_id", "published_at", "brand_id"])
     post.id = id_str
     post.platform = platform
     post.state = state
     post.external_id = external_id
+    post.brand_id = FIRST_BRAND
     post.published_at = datetime.now(timezone.utc) - timedelta(hours=25)
     return post
 
@@ -44,26 +48,16 @@ async def test_collect_metrics_writes_rows(mock_deps):
     from jobs.collect_metrics import collect_metrics
 
     mock_post = _make_post("post-1", platform="facebook")
-    mock_cred = MagicMock(spec=["platform", "access_token", "refresh_token", "meta"])
-    mock_cred.platform = "facebook"
-    mock_cred.access_token = "tok"
-    mock_cred.refresh_token = None
-    mock_cred.meta = {}
     mock_session = mock_deps["session"]
 
-    call_order = []
-
     async def execute_side_effect(stmt, **kwargs):
-        call_order.append(str(type(stmt).__name__))
-        # First call: posts query, return mock_post
-        # Second call: credentials query, return mock_cred
-        if len(call_order) == 1:
-            return _make_scalar_result([mock_post])
-        return _make_scalar_result([mock_cred])
+        return _make_scalar_result([mock_post])
 
     mock_session.execute = execute_side_effect
+    account = Account(FIRST_BRAND, "facebook", "page", "tok")
 
-    with patch("jobs.collect_metrics._fetch_page_insights", new_callable=AsyncMock) as mock_fetch:
+    with patch("jobs.collect_metrics.get_account", AsyncMock(return_value=account)), \
+         patch("jobs.collect_metrics._fetch_page_insights", new_callable=AsyncMock) as mock_fetch:
         mock_fetch.return_value = {"reach": 100, "likes": 10, "saves": 5, "comments": 2, "shares": 3}
         await collect_metrics()
         assert mock_fetch.call_count == 1  # 25 hours old: only the 24h measurement is due
@@ -102,20 +96,16 @@ async def test_youtube_shorts_dispatches_to_fetch_youtube_metrics(mock_deps):
     mock_post = _make_post("post-3", platform="youtube_shorts")
     mock_session = mock_deps["session"]
 
-    call_order = []
-
     async def execute_side_effect(stmt, **kwargs):
-        call_order.append(1)
-        if len(call_order) == 1:
-            return _make_scalar_result([mock_post])
-        return _make_scalar_result([])  # no credentials rows needed for youtube_shorts
+        return _make_scalar_result([mock_post])
 
     mock_session.execute = execute_side_effect
 
-    with patch("jobs.collect_metrics._fetch_youtube_metrics", new_callable=AsyncMock) as mock_fetch:
+    with patch("jobs.collect_metrics.get_account", AsyncMock(return_value=None)), \
+         patch("jobs.collect_metrics._fetch_youtube_metrics", new_callable=AsyncMock) as mock_fetch:
         mock_fetch.return_value = None
         await collect_metrics()
-        mock_fetch.assert_called_once_with(mock_post)
+        mock_fetch.assert_called_once_with(mock_post, None)
 
 
 @pytest.mark.asyncio

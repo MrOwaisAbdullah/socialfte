@@ -10,6 +10,7 @@ since ~May 2026. All insight fetches use the POST batch syntax (?ids=...) instea
 Per research.md Decision 5: YouTube credentials missing yt-analytics.readonly scope
 are skipped with the reason recorded, not a hard failure.
 """
+import json
 import logging
 from datetime import datetime, timedelta, timezone
 
@@ -18,7 +19,8 @@ from sqlalchemy import select
 
 from audit import write_audit
 from config import settings
-from db.models import Credential, Metric, Post
+from db.accounts import Account, get_account
+from db.models import FIRST_BRAND, Metric, Post
 from db.session import SessionLocal
 
 logger = logging.getLogger("worker.collect_metrics")
@@ -118,7 +120,7 @@ async def _fetch_instagram_insights(post: Post, ig_user_id: str, access_token: s
         return result or None
 
 
-async def _fetch_youtube_metrics(post: Post) -> dict | None:
+async def _fetch_youtube_metrics(post: Post, account: Account | None = None) -> dict | None:
     """Fetch YouTube video analytics via the YouTube Reporting API.
 
     Uses reports.query with dimensions=video, filters=video==<id>.
@@ -139,20 +141,25 @@ async def _fetch_youtube_metrics(post: Post) -> dict | None:
     """
     if not post.external_id:
         return None
-    if not settings.YOUTUBE_TOKEN_PATH:
-        return None
-
     from pathlib import Path
 
     from google.auth.transport.requests import Request
     from google.oauth2.credentials import Credentials
 
-    token_path = Path(settings.YOUTUBE_TOKEN_PATH)
-    if not token_path.exists():
-        logger.info("No YouTube token file at %s — skipping metrics for post %s", token_path, post.id)
-        return None
+    if account is not None and account.brand_id != FIRST_BRAND:
+        # Another brand's stored sign-in. The token file is the first brand's.
+        if not account.access_token:
+            return None
+        creds = Credentials.from_authorized_user_info(json.loads(account.access_token))
+    else:
+        if not settings.YOUTUBE_TOKEN_PATH:
+            return None
+        token_path = Path(settings.YOUTUBE_TOKEN_PATH)
+        if not token_path.exists():
+            logger.info("No YouTube token file at %s, skipping metrics for post %s", token_path, post.id)
+            return None
+        creds = Credentials.from_authorized_user_file(str(token_path))
 
-    creds = Credentials.from_authorized_user_file(str(token_path))
     if creds.expired and creds.refresh_token:
         creds.refresh(Request())
 
@@ -189,11 +196,12 @@ async def _fetch_youtube_metrics(post: Post) -> dict | None:
         raise
 
 
-async def _write_metric(post_id, window, metrics: dict | None, error: str | None = None):
+async def _write_metric(post: Post, window, metrics: dict | None, error: str | None = None):
     async with SessionLocal() as session:
         session.add(
             Metric(
-                post_id=post_id,
+                brand_id=post.brand_id,
+                post_id=post.id,
                 window=window,
                 reach=metrics.get("reach") if metrics else None,
                 likes=metrics.get("likes") if metrics else None,
@@ -234,12 +242,6 @@ async def collect_metrics():
         logger.info("No published posts with external IDs to collect metrics for")
         return
 
-    creds = {}
-    async with SessionLocal() as session:
-        rows = (await session.execute(select(Credential))).scalars().all()
-        for c in rows:
-            creds[c.platform] = c
-
     async with SessionLocal() as session:
         done = {
             (post_id, window)
@@ -253,10 +255,10 @@ async def collect_metrics():
         if window is None:
             continue
         try:
-            await _collect_for_post(post, creds, window)
+            await _collect_for_post(post, window)
         except Exception as e:
             logger.error("Failed to collect metrics for post %s: %s", post.id, e)
-            await _write_metric(post.id, window, None, error=str(e)[:500])
+            await _write_metric(post, window, None, error=str(e)[:500])
 
 
 # window -> (earliest age, latest age). Platform totals are lifetime figures, so
@@ -278,23 +280,21 @@ def _due_window(post: Post, done: set) -> str | None:
     return None
 
 
-async def _collect_for_post(post: Post, creds: dict, window: str):
+async def _collect_for_post(post: Post, window: str):
     platform = post.platform
     metrics = None
 
-    if platform in ("facebook", "instagram"):
-        cred = creds.get(platform) or creds.get("facebook")
-        if cred:
-            if platform == "facebook":
-                metrics = await _fetch_page_insights(post, cred.access_token)
-            else:
-                metrics = await _fetch_instagram_insights(post, settings.META_IG_USER_ID, cred.access_token)
+    # Each post is measured with its own brand's account.
+    account = await get_account(post.brand_id, platform)
+    if platform == "facebook" and account and account.access_token:
+        metrics = await _fetch_page_insights(post, account.access_token)
+    elif platform == "instagram" and account and account.access_token:
+        metrics = await _fetch_instagram_insights(post, account.external_id, account.access_token)
     elif platform == "youtube_shorts":
-        # Credentials live in YOUTUBE_TOKEN_PATH, not the credentials table.
-        metrics = await _fetch_youtube_metrics(post)
+        metrics = await _fetch_youtube_metrics(post, account)
 
     if metrics is not None:
-        await _write_metric(post.id, window, metrics)
+        await _write_metric(post, window, metrics)
 
     await _write_audit(
         "metrics_collected" if metrics is not None else "metrics_unavailable",

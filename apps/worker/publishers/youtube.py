@@ -26,6 +26,8 @@ from typing import Optional
 
 from audit import write_audit
 from config import settings
+from db.accounts import Account
+from db.models import FIRST_BRAND
 
 logger = logging.getLogger("worker.youtube")
 
@@ -127,10 +129,20 @@ def preview(plan: dict, body: dict) -> None:
     print("───────────────────────────────────────────────")
 
 
-def get_creds():
+def get_creds(account: Account | None = None):
     from google.auth.transport.requests import Request
     from google.oauth2.credentials import Credentials
     from google_auth_oauthlib.flow import InstalledAppFlow
+
+    if account is not None and account.brand_id != FIRST_BRAND:
+        # The stored token is Google's authorized-user JSON. No browser sign-in
+        # and no token file here: both belong to the first brand.
+        if not account.access_token:
+            raise RuntimeError("No YouTube account is connected for this brand")
+        creds = Credentials.from_authorized_user_info(json.loads(account.access_token), SCOPES)
+        if not creds.valid:
+            creds.refresh(Request())
+        return creds
 
     creds = Credentials.from_authorized_user_file(str(TOKEN), SCOPES) if TOKEN.exists() else None
     if creds and creds.valid:
@@ -158,9 +170,9 @@ def get_creds():
     return creds
 
 
-def service():
+def service(account: Account | None = None):
     from googleapiclient.discovery import build
-    return build("youtube", "v3", credentials=get_creds())
+    return build("youtube", "v3", credentials=get_creds(account))
 
 
 async def _write_audit(actor: str, action: str, subject_id: str, payload: dict):
@@ -168,7 +180,7 @@ async def _write_audit(actor: str, action: str, subject_id: str, payload: dict):
     await write_audit(actor, action, subject_id, payload)
 
 
-def do_upload(plan: dict) -> str:
+def do_upload(plan: dict, account: Account | None = None) -> str:
     """Upload a video to YouTube and return the video_id.
     
     Args:
@@ -183,7 +195,7 @@ def do_upload(plan: dict) -> str:
     from googleapiclient.errors import HttpError
     from googleapiclient.http import MediaFileUpload
 
-    yt = service()
+    yt = service(account)
     body = build_body(plan)
     media = MediaFileUpload(str(rp(plan["video"])), chunksize=8 * 1024 * 1024, resumable=True)
     req = yt.videos().insert(part="snippet,status", body=body, media_body=media)
@@ -222,7 +234,7 @@ def do_upload(plan: dict) -> str:
     return vid
 
 
-async def upload_video(plan: dict) -> str:
+async def upload_video(plan: dict, *, account: Account) -> str:
     """Upload a video to YouTube and return the video_id.
     
     This is the async wrapper for the worker's use.
@@ -238,7 +250,7 @@ async def upload_video(plan: dict) -> str:
     """
     video_id = None
     try:
-        video_id = do_upload(plan)
+        video_id = do_upload(plan, account)
         
         # Write audit log
         await _write_audit(
@@ -284,7 +296,7 @@ def main() -> None:
         print(f"✓ authorized — token saved to {TOKEN.relative_to(REPO)}")
         return
     if args.cmd == "whoami":
-        ch = service().channels().list(part="snippet", mine=True).execute()
+        ch = service(account).channels().list(part="snippet", mine=True).execute()
         it = ch.get("items", [])
         print(it[0]["snippet"]["title"] if it else "(no channel on this account)")
         return

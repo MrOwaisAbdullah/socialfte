@@ -26,8 +26,11 @@ export function verifySessionToken(token: string | undefined): boolean {
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
+// DASHBOARD_PASSWORD is what the operator types. SESSION_SECRET only signs the
+// cookie. Until a password is set, the secret is still accepted as one, so an
+// upgrade does not lock anyone out.
 export function verifyPassword(candidate: string): boolean {
   const a = Buffer.from(candidate);
-  const b = Buffer.from(secret());
+  const b = Buffer.from(process.env.DASHBOARD_PASSWORD || secret());
   return a.length === b.length && timingSafeEqual(a, b);
 }

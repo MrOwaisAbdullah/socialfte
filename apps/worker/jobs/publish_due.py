@@ -8,24 +8,25 @@ runs cannot both send it. Then: 'published', 'tiktok_ready' (handed over),
 """
 import json
 import logging
+import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Optional
-from zoneinfo import ZoneInfo
 
 import httpx
 from sqlalchemy import and_, or_, select, func, update
 
 from audit import write_audit
 from config import settings
-from db.credentials import get_token
-from db.models import Asset, Post, Publication
+from db.accounts import Account, expires_within, get_account
+from db.brands import get_brand, label, may_publish, timezone_of
+from db.models import Asset, Brand, Post, Publication
 from db.session import SessionLocal
 from notify.discord import send
 
 logger = logging.getLogger("worker.publish_due")
 
 
-async def _build_alt_text(asset_id: Optional[str]) -> str | None:
+async def _build_alt_text(asset_id: Optional[str], brand_name: str | None) -> str | None:
     """Accessible image description for Facebook/Instagram (Graph API's
     alt_text_custom/alt_text fields — indexed for accessibility and image
     discoverability). Built only from real asset data: `piece` is a
@@ -42,8 +43,7 @@ async def _build_alt_text(asset_id: Optional[str]) -> str | None:
     if not asset or not asset.piece or not asset.piece.strip():
         return None
     piece = asset.piece.strip().capitalize()
-    wordmark = settings.BRAND_NAME
-    return f"{piece} by {wordmark}" if wordmark else piece
+    return f"{piece} by {brand_name}" if brand_name else piece
 
 # Platform-specific cap env vars
 CAP_VARS = {
@@ -59,35 +59,29 @@ async def _write_audit(actor: str, action: str, subject_id: str, payload: dict):
     await write_audit(actor, action, subject_id, payload)
 
 
-async def _check_platform_cap(platform: str, format_type: str) -> bool:
-    """Check if the platform has exceeded its daily cap.
-    
-    Args:
-        platform: Platform name (facebook, instagram, youtube_shorts, tiktok)
-        format_type: Format type (image, reel, story, short)
-    
-    Returns:
-        True if under cap (can publish), False if cap reached
-    """
-    # Special case: Instagram stories have their own cap
-    if platform == "instagram" and format_type == "story":
-        cap = settings.CAP_INSTAGRAM_STORIES_PER_DAY
-    else:
-        cap_var = CAP_VARS.get(platform)
-        if not cap_var:
-            # Unknown platform, allow by default
-            return True
-        cap = getattr(settings, cap_var, 2)
-    
+async def _check_platform_cap(brand: Brand, platform: str, format_type: str) -> bool:
+    """True if `brand` may send another post of this kind to `platform` today.
+    A limit set on the brand wins over the installation's default."""
+    stories = platform == "instagram" and format_type == "story"
+    key = "instagram_stories" if stories else platform
+    cap = (brand.caps or {}).get(key)
+    if cap is None:
+        if stories:
+            cap = settings.CAP_INSTAGRAM_STORIES_PER_DAY
+        else:
+            cap_var = CAP_VARS.get(platform)
+            if not cap_var:
+                return True  # unknown platform
+            cap = getattr(settings, cap_var, 2)
+
     # "Today" is the brand's day, not the UTC day.
-    today_start = datetime.now(ZoneInfo(settings.SCHEDULER_TIMEZONE)).replace(
-        hour=0, minute=0, second=0, microsecond=0
-    )
+    today_start = datetime.now(timezone_of(brand)).replace(hour=0, minute=0, second=0, microsecond=0)
     same_kind = Post.format == "story" if format_type == "story" else Post.format != "story"
 
     async with SessionLocal() as session:
         result = await session.execute(
             select(func.count(Post.id)).where(
+                Post.brand_id == brand.id,
                 Post.platform == platform,
                 same_kind,
                 or_(
@@ -108,7 +102,7 @@ async def _check_platform_cap(platform: str, format_type: str) -> bool:
 STUCK_AFTER = timedelta(hours=1)
 
 
-async def _claim(post: Post):
+async def _claim(post: Post, account: Account):
     """Take the post for sending. Returns the publication id, or None if another
     run got there first or the approval was withdrawn. One conditional UPDATE,
     so two overlapping runs cannot both win."""
@@ -122,7 +116,10 @@ async def _claim(post: Post):
         if claimed.scalar_one_or_none() is None:
             await session.rollback()
             return None
-        publication = Publication(post_id=post.id, platform=post.platform, status="sending")
+        publication = Publication(
+            brand_id=post.brand_id, post_id=post.id, platform=post.platform,
+            social_account_id=account.id, status="sending",
+        )
         session.add(publication)
         await session.commit()
         return publication.id
@@ -159,22 +156,17 @@ def _definitely_not_sent(exc: Exception) -> bool:
     return isinstance(exc, (ValueError, FileNotFoundError))
 
 
-async def _hold_reason(platform: str) -> str | None:
-    """Why this platform must not publish now, or None."""
-    if platform in ("facebook", "instagram"):
-        if settings.META_PAGE_TOKEN:
-            # Meta publishing uses this token, not the stored one, and its expiry
-            # is not recorded anywhere we can read.
-            logger.warning("META_PAGE_TOKEN is set, so its expiry cannot be checked")
-            return None
-        cred = await get_token("facebook")
-    elif platform == "tiktok" and settings.TIKTOK_MODE != "direct_post":
-        return None  # handed over by hand, no credential involved
-    else:
-        cred = await get_token(platform)
-    expires_at = cred.get("expires_at") if cred else None
-    if expires_at and expires_at <= datetime.now(timezone.utc) + timedelta(days=7):
-        return f"Held: the {platform} login expires on {expires_at:%d %b %Y}. Renew it to publish."
+def _hold_reason(account: Account) -> str | None:
+    """Why this account must not be used now, or None."""
+    platform = account.platform
+    if platform == "tiktok" and settings.TIKTOK_MODE != "direct_post":
+        return None  # handed over by hand, no login involved
+    if account.from_env:
+        # The token comes from the environment and its expiry is recorded nowhere.
+        logger.warning("The %s token is set in the environment, so its expiry cannot be checked", platform)
+        return None
+    if expires_within(account, 7):
+        return f"Held: the {platform} login expires on {account.expires_at:%d %b %Y}. Renew it to publish."
     return None
 
 
@@ -209,7 +201,7 @@ async def _flag_stuck() -> None:
         await _notify(f"**Check this post.** `{post_id}` may or may not be live. It will not be sent again by itself.")
 
 
-async def _dispatch_publisher(post: Post) -> str:
+async def _dispatch_publisher(post: Post, account: Account, brand: Brand) -> str:
     """Dispatch to the appropriate publisher based on platform + format.
     
     Args:
@@ -226,13 +218,13 @@ async def _dispatch_publisher(post: Post) -> str:
     
     if platform == "facebook":
         from publishers.meta import post_image, post_reel
-        page_id = settings.META_PAGE_ID
+        page_id = account.external_id
         if not page_id:
-            raise ValueError("META_PAGE_ID not configured")
+            raise ValueError(f"No Facebook page is set for {label(brand)}")
         
         if format_type == "image":
-            alt_text = await _build_alt_text(post.asset_id)
-            return await post_image(page_id, post.render_url, post.caption, alt_text)
+            alt_text = await _build_alt_text(post.asset_id, brand.name)
+            return await post_image(page_id, post.render_url, post.caption, alt_text, account=account)
         elif format_type in ("reel", "video"):
             # compose_batch.py's PLATFORM_FORMATS calls Facebook's video
             # format "video", not "reel" — but post_reel() is the only
@@ -242,27 +234,27 @@ async def _dispatch_publisher(post: Post) -> str:
             # Facebook video post hit the `else` below and failed with
             # "Unsupported Facebook format: video" before ever reaching
             # the API — confirmed live, 7 posts failed exactly this way.
-            return await post_reel(page_id, post.render_url, post.caption)
+            return await post_reel(page_id, post.render_url, post.caption, account=account)
         else:
             raise ValueError(f"Unsupported Facebook format: {format_type}")
 
     elif platform == "instagram":
         from publishers.meta import post_ig_image, post_ig_reel, post_story
-        ig_user_id = settings.META_IG_USER_ID
+        ig_user_id = account.external_id
         if not ig_user_id:
-            raise ValueError("META_IG_USER_ID not configured")
+            raise ValueError(f"No Instagram account is set for {label(brand)}")
 
         if format_type == "image":
-            alt_text = await _build_alt_text(post.asset_id)
-            return await post_ig_image(ig_user_id, post.render_url, post.caption, alt_text)
+            alt_text = await _build_alt_text(post.asset_id, brand.name)
+            return await post_ig_image(ig_user_id, post.render_url, post.caption, alt_text, account=account)
         elif format_type in ("reel", "video"):
             # Same "video" vs "reel" vocabulary mismatch as the Facebook
             # branch above — compose_batch.py's PLATFORM_FORMATS calls
             # Instagram's video format "video" too, and post_ig_reel() is
             # the only Instagram video publisher that exists.
-            return await post_ig_reel(ig_user_id, post.render_url, post.caption)
+            return await post_ig_reel(ig_user_id, post.render_url, post.caption, account=account)
         elif format_type == "story":
-            return await post_story(ig_user_id, post.render_url)
+            return await post_story(ig_user_id, post.render_url, account=account)
         else:
             raise ValueError(f"Unsupported Instagram format: {format_type}")
     
@@ -275,7 +267,7 @@ async def _dispatch_publisher(post: Post) -> str:
             "tags": [],
             "privacy": settings.YOUTUBE_PRIVACY_ON_UPLOAD,
         }
-        return await upload_video(plan)
+        return await upload_video(plan, account=account)
     
     elif platform == "tiktok":
         from publishers.tiktok import publish_video
@@ -283,10 +275,105 @@ async def _dispatch_publisher(post: Post) -> str:
             post_id=str(post.id),
             video_url=post.render_url,
             caption=post.caption or "",
+            account=account,
         )
     
     else:
         raise ValueError(f"Unknown platform: {platform}")
+
+
+def _take_turns(posts: list[Post]) -> list[Post]:
+    """One post per brand in turn, so a long queue does not hold back a short one."""
+    queues: dict[uuid.UUID, list[Post]] = {}
+    for post in posts:
+        queues.setdefault(post.brand_id, []).append(post)
+    ordered = []
+    while queues:
+        for brand_id in list(queues):
+            ordered.append(queues[brand_id].pop(0))
+            if not queues[brand_id]:
+                del queues[brand_id]
+    return ordered
+
+
+async def _publish_one(post: Post, brands: dict[uuid.UUID, Brand]) -> str:
+    """Send one post. Returns 'published', 'failed' or 'skipped'."""
+    logger.info(
+        "Processing post %s: platform=%s, format=%s, scheduled_at=%s",
+        post.id, post.platform, post.format, post.scheduled_at,
+    )
+    
+    brand = brands.get(post.brand_id)
+    if brand is None or not may_publish(brand):
+        logger.info("Post %s skipped: publishing is paused for its brand", post.id)
+        return "skipped"
+
+    if not await _check_platform_cap(brand, post.platform, post.format):
+        logger.info("Post %s skipped: %s daily cap reached", post.id, post.platform)
+        return "skipped"
+
+    account = await get_account(brand.id, post.platform) or Account(brand.id, post.platform)
+    reason = _hold_reason(account)
+    if reason:
+        if post.error != reason:  # say it once, not every 15 minutes
+            async with SessionLocal() as session:
+                await session.execute(
+                    update(Post).where(Post.id == post.id, Post.state == "approved").values(error=reason)
+                )
+                await session.commit()
+            await _write_audit("publish_due", "publish_held", str(post.id), {"reason": reason})
+            await _notify(f"**{label(brand)}**: {reason}")
+        return "skipped"
+
+    publication_id = await _claim(post, account)
+    if publication_id is None:
+        logger.info("Post %s is already being handled, skipping", post.id)
+        return "skipped"
+
+    try:
+        external_id = await _dispatch_publisher(post, account, brand)
+    except Exception as e:
+        not_sent = _definitely_not_sent(e)
+        error = str(e) or type(e).__name__
+        await _finish(
+            post.id, publication_id,
+            state="failed" if not_sent else "publish_unknown",
+            status="failed" if not_sent else "unknown",
+            error=error,
+        )
+        await _write_audit(
+            "publish_due",
+            "publish_failed" if not_sent else "publish_unknown",
+            str(post.id),
+            {"platform": post.platform, "format": post.format, "error": error},
+        )
+        if not_sent:
+            await _notify(f"**Publish Failed** ({label(brand)})\n\nPost `{post.id}` on **{post.platform}** failed:\n`{error[:500]}`")
+        else:
+            await _notify(
+                f"**Check this post** ({label(brand)}). `{post.id}` on **{post.platform}** gave no clear answer, so it may be live. "
+                f"It will not be sent again by itself.\n`{error[:500]}`"
+            )
+        logger.error("Publishing post %s to %s: %s (%s)", post.id, post.platform, error,
+                     "not sent" if not_sent else "outcome unknown")
+        return "failed"
+
+    # TikTok draft mode returns no id: the file was handed over, not posted.
+    handed_over = post.platform == "tiktok" and external_id is None
+    await _finish(
+        post.id, publication_id,
+        state="tiktok_ready" if handed_over else "published",
+        status="delivered_as_draft" if handed_over else "published",
+        external_id=external_id,
+    )
+    await _write_audit(
+        "publish_due",
+        "delivered_as_draft" if handed_over else "publish_success",
+        str(post.id),
+        {"platform": post.platform, "format": post.format, "external_id": external_id},
+    )
+    logger.info("Sent post %s to %s: %s", post.id, post.platform, external_id or "draft")
+    return "published"
 
 
 async def publish_due():
@@ -330,86 +417,15 @@ async def publish_due():
     
     logger.info("Found %d posts due for publishing", len(posts))
     
-    published_count = 0
-    failed_count = 0
-    skipped_count = 0
-    
-    for post in posts:
-        logger.info(
-            "Processing post %s: platform=%s, format=%s, scheduled_at=%s",
-            post.id, post.platform, post.format, post.scheduled_at,
-        )
-        
-        # Check platform cap
-        if not await _check_platform_cap(post.platform, post.format):
-            logger.info("Post %s skipped: %s daily cap reached", post.id, post.platform)
-            skipped_count += 1
-            continue
-        
-        reason = await _hold_reason(post.platform)
-        if reason:
-            skipped_count += 1
-            if post.error != reason:  # say it once, not every 15 minutes
-                async with SessionLocal() as session:
-                    await session.execute(
-                        update(Post).where(Post.id == post.id, Post.state == "approved").values(error=reason)
-                    )
-                    await session.commit()
-                await _write_audit("publish_due", "publish_held", str(post.id), {"reason": reason})
-                await _notify(reason)
-            continue
-
-        publication_id = await _claim(post)
-        if publication_id is None:
-            logger.info("Post %s is already being handled, skipping", post.id)
-            skipped_count += 1
-            continue
-
+    brands = {b: await get_brand(b) for b in {p.brand_id for p in posts}}
+    counts = {"published": 0, "failed": 0, "skipped": 0}
+    for post in _take_turns(posts):
         try:
-            external_id = await _dispatch_publisher(post)
-        except Exception as e:
-            not_sent = _definitely_not_sent(e)
-            error = str(e) or type(e).__name__
-            await _finish(
-                post.id, publication_id,
-                state="failed" if not_sent else "publish_unknown",
-                status="failed" if not_sent else "unknown",
-                error=error,
-            )
-            await _write_audit(
-                "publish_due",
-                "publish_failed" if not_sent else "publish_unknown",
-                str(post.id),
-                {"platform": post.platform, "format": post.format, "error": error},
-            )
-            if not_sent:
-                await _notify(f"**Publish Failed**\n\nPost `{post.id}` on **{post.platform}** failed:\n`{error[:500]}`")
-            else:
-                await _notify(
-                    f"**Check this post.** `{post.id}` on **{post.platform}** gave no clear answer, so it may be live. "
-                    f"It will not be sent again by itself.\n`{error[:500]}`"
-                )
-            failed_count += 1
-            logger.error("Publishing post %s to %s: %s (%s)", post.id, post.platform, error,
-                         "not sent" if not_sent else "outcome unknown")
-            continue
-
-        # TikTok draft mode returns no id: the file was handed over, not posted.
-        handed_over = post.platform == "tiktok" and external_id is None
-        await _finish(
-            post.id, publication_id,
-            state="tiktok_ready" if handed_over else "published",
-            status="delivered_as_draft" if handed_over else "published",
-            external_id=external_id,
-        )
-        await _write_audit(
-            "publish_due",
-            "delivered_as_draft" if handed_over else "publish_success",
-            str(post.id),
-            {"platform": post.platform, "format": post.format, "external_id": external_id},
-        )
-        published_count += 1
-        logger.info("Sent post %s to %s: %s", post.id, post.platform, external_id or "draft")
+            counts[await _publish_one(post, brands)] += 1
+        except Exception as e:  # one brand's problem must not stop the others
+            logger.error("Post %s could not be processed: %s", post.id, e)
+            counts["failed"] += 1
+    published_count, failed_count, skipped_count = counts["published"], counts["failed"], counts["skipped"]
 
     logger.info(
         "Publish due job complete: %d published, %d failed, %d skipped out of %d posts",

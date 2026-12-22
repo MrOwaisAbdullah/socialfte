@@ -7,6 +7,12 @@ from unittest.mock import AsyncMock, patch, MagicMock
 from datetime import datetime, timezone
 
 
+from db.accounts import Account
+from db.models import FIRST_BRAND
+
+ACCOUNT = Account(FIRST_BRAND, "tiktok", "page_123", "test_token")
+
+
 @pytest.fixture(autouse=True)
 def mock_deps():
     """Mock all dependencies for TikTok publisher tests."""
@@ -47,7 +53,8 @@ async def test_tiktok_draft_only_sets_state(mock_deps):
                 post_id="test_post_123",
                 video_url="https://media.yousufliving.com/video.mp4",
                 caption="Test TikTok caption",
-            )
+            account=ACCOUNT,
+        )
             
             # Verify the state was updated
             assert mock_post.state == "tiktok_ready"
@@ -66,6 +73,7 @@ async def test_tiktok_draft_only_sends_notification(mock_deps):
             post_id="test_post_123",
             video_url="https://media.yousufliving.com/video.mp4",
             caption="Test TikTok caption",
+            account=ACCOUNT,
         )
         
         # Verify Discord notification was sent
@@ -89,6 +97,7 @@ async def test_tiktok_draft_only_writes_audit(mock_deps):
             post_id="test_post_123",
             video_url="https://media.yousufliving.com/video.mp4",
             caption="Test TikTok caption",
+            account=ACCOUNT,
         )
         
         # Verify audit log was written
@@ -110,12 +119,13 @@ async def test_tiktok_direct_post_requires_token(mock_deps):
         mock_settings.TIKTOK_MODE = "direct_post"
         mock_settings.TIKTOK_ACCESS_TOKEN = ""
         
-        with pytest.raises(ValueError, match="TIKTOK_ACCESS_TOKEN not configured"):
+        with pytest.raises(ValueError, match="No TikTok token"):
             await publish_video(
                 post_id="test_post_123",
                 video_url="https://media.yousufliving.com/video.mp4",
                 caption="Test TikTok caption",
-            )
+            account=Account(FIRST_BRAND, "tiktok"),
+        )
 
 
 @pytest.mark.asyncio
@@ -130,6 +140,7 @@ async def test_tiktok_returns_none_for_draft_only(mock_deps):
             post_id="test_post_123",
             video_url="https://media.yousufliving.com/video.mp4",
             caption="Test TikTok caption",
+            account=Account(FIRST_BRAND, "tiktok"),
         )
         
         assert result is None

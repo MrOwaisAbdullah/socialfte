@@ -156,6 +156,7 @@ class Settings(BaseSettings):
     # ─────────────────────────────────────────────
     # PUBLISHING RULES
     # ─────────────────────────────────────────────
+    CREDENTIAL_KEY: str = Field(default="")  # encrypts stored account tokens: python -m db.accounts new-key
     PUBLISH_PAUSED: bool = Field(default=False)  # stop all publishing without stopping the worker
     CAP_TIKTOK_PER_DAY: int = Field(default=3)
     CAP_INSTAGRAM_PER_DAY: int = Field(default=2)

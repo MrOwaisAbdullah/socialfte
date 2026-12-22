@@ -37,9 +37,12 @@ in its phase. B-numbers refer to audit.md. Write the failing test first for ever
 
 ## Phase 1: New base
 
-- [ ] T020 [US1] Add a migration runner and the new tables from data-model.md
-- [ ] T028 [US8] Add `brands`, `social_accounts`, `brand_schedules` and `agent_keys`, with paired brand links (B32)
-- [ ] T029 [US8] Encrypt credentials, move the existing ones, and separate login from the signing key (B33, B34)
+- [x] T020 [US1] Add a migration runner and the new tables from data-model.md
+  - Status: Done. Tables for later phases are created and unused so far.
+- [x] T028 [US8] Add `brands`, `social_accounts`, `brand_schedules` and `agent_keys`, with paired brand links (B32)
+  - Status: Done. Schedules are used by T018, agent keys by T019.
+- [x] T029 [US8] Encrypt credentials, move the existing ones, and separate login from the signing key (B33, B34)
+  - Status: Done in code. Needs CREDENTIAL_KEY and DASHBOARD_PASSWORD set on the server; old plaintext rows are removed by hand after checking.
 - [ ] T017 [US8] Pass the brand through every job, publisher, query and storage path. Add cross-brand tests for SC-014
 - [ ] T018 [US8] Brand dispatcher: turns, per-brand errors, budgets and pause
 - [ ] T019 [US8] Agent keys and limited agent routes, with tests that approve and publish are refused

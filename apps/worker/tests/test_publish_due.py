@@ -6,6 +6,12 @@ import pytest
 from datetime import datetime, timedelta, timezone
 from unittest.mock import AsyncMock, patch, MagicMock
 
+from db.accounts import Account
+from db.models import FIRST_BRAND, Brand
+
+BRAND = Brand(id=FIRST_BRAND, slug="default", name="Test Brand", status="active", timezone="Asia/Karachi")
+ACCOUNT = Account(FIRST_BRAND, "facebook", "page_123", "token")
+
 
 @pytest.fixture(autouse=True)
 def mock_deps():
@@ -16,7 +22,9 @@ def mock_deps():
          patch("jobs.publish_due._claim", new_callable=AsyncMock, return_value="pub-1"), \
          patch("jobs.publish_due._finish", new_callable=AsyncMock) as mock_finish, \
          patch("jobs.publish_due._flag_stuck", new_callable=AsyncMock), \
-         patch("jobs.publish_due._hold_reason", new_callable=AsyncMock, return_value=None), \
+         patch("jobs.publish_due._hold_reason", return_value=None), \
+         patch("jobs.publish_due.get_brand", new_callable=AsyncMock, return_value=BRAND), \
+         patch("jobs.publish_due.get_account", new_callable=AsyncMock, return_value=ACCOUNT), \
          patch("jobs.publish_due.send") as mock_send, \
          patch("jobs.publish_due.write_audit", new_callable=AsyncMock) as mock_write_audit:
 
@@ -43,6 +51,7 @@ async def test_publish_due_publishes_past_scheduled(mock_deps):
     # Create a mock post that's past its scheduled time
     mock_post = MagicMock()
     mock_post.id = "test_post_123"
+    mock_post.brand_id = FIRST_BRAND
     mock_post.platform = "facebook"
     mock_post.format = "image"
     mock_post.scheduled_at = datetime.now(timezone.utc) - timedelta(hours=1)
@@ -65,7 +74,7 @@ async def test_publish_due_publishes_past_scheduled(mock_deps):
     await publish_due()
     
     # Verify the publisher was called
-    mock_deps["dispatch"].assert_called_once_with(mock_post)
+    mock_deps["dispatch"].assert_called_once_with(mock_post, ACCOUNT, BRAND)
     
     # Verify the post state was updated
     mock_deps["finish"].assert_awaited_once_with(
@@ -87,8 +96,7 @@ async def test_build_alt_text_uses_only_piece_not_tier_variant(mock_deps):
     mock_asset.variant = "Save 40%"
     mock_deps["session"].get = AsyncMock(return_value=mock_asset)
 
-    with patch("jobs.publish_due.settings.BRAND_NAME", "Yousuf Living"):
-        result = await _build_alt_text("asset-1")
+    result = await _build_alt_text("asset-1", "Yousuf Living")
 
     assert result == "Bed by Yousuf Living"
     assert "Premium" not in result
@@ -105,7 +113,7 @@ async def test_build_alt_text_none_without_piece(mock_deps):
     mock_asset.piece = None
     mock_deps["session"].get = AsyncMock(return_value=mock_asset)
 
-    result = await _build_alt_text("asset-1")
+    result = await _build_alt_text("asset-1", "Test Brand")
     assert result is None
 
 
@@ -113,7 +121,7 @@ async def test_build_alt_text_none_without_piece(mock_deps):
 async def test_build_alt_text_none_without_asset_id(mock_deps):
     from jobs.publish_due import _build_alt_text
 
-    result = await _build_alt_text(None)
+    result = await _build_alt_text(None, "Test Brand")
     assert result is None
 
 
@@ -147,6 +155,7 @@ async def test_publish_due_skips_cap_exceeded(mock_deps):
     # Create a mock post
     mock_post = MagicMock()
     mock_post.id = "test_post_123"
+    mock_post.brand_id = FIRST_BRAND
     mock_post.platform = "facebook"
     mock_post.format = "image"
     mock_post.scheduled_at = datetime.now(timezone.utc) - timedelta(hours=1)
@@ -175,6 +184,7 @@ async def test_publish_due_handles_failure(mock_deps):
     # Create a mock post
     mock_post = MagicMock()
     mock_post.id = "test_post_123"
+    mock_post.brand_id = FIRST_BRAND
     mock_post.platform = "facebook"
     mock_post.format = "image"
     mock_post.scheduled_at = datetime.now(timezone.utc) - timedelta(hours=1)
@@ -232,6 +242,7 @@ async def test_publish_due_writes_audit_on_success(mock_deps):
     # Create a mock post
     mock_post = MagicMock()
     mock_post.id = "test_post_123"
+    mock_post.brand_id = FIRST_BRAND
     mock_post.platform = "facebook"
     mock_post.format = "image"
     mock_post.scheduled_at = datetime.now(timezone.utc) - timedelta(hours=1)

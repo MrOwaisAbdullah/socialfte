@@ -1,131 +1,65 @@
-"""Tests for credential management — Week 3, Step 2.
-
-Verifies is_expiring_soon correctly flags tokens expiring within the threshold.
-"""
-import pytest
+"""Accounts: encryption, and which brand may use which token."""
+import base64
+import uuid
 from datetime import datetime, timedelta, timezone
-from unittest.mock import AsyncMock, patch, MagicMock
+from unittest.mock import AsyncMock, patch
 
-# Mock the database module before importing credentials
-@pytest.fixture(autouse=True)
-def mock_db_session():
-    """Mock database session for all tests."""
-    with patch("db.credentials.SessionLocal") as mock_session:
-        mock_session_instance = AsyncMock()
-        mock_session.return_value.__aenter__ = AsyncMock(return_value=mock_session_instance)
-        mock_session.return_value.__aexit__ = AsyncMock(return_value=False)
-        yield mock_session_instance
+import pytest
 
+from db import accounts
+from db.accounts import Account
+from db.models import FIRST_BRAND
 
-@pytest.mark.asyncio
-async def test_is_expiring_soon_with_token_expiring_in_5_days(mock_db_session):
-    """Token expiring in 5 days should be flagged (threshold is 7 days)."""
-    from db.credentials import is_expiring_soon
-    
-    # Create a mock credential expiring in 5 days
-    mock_cred = MagicMock()
-    mock_cred.expires_at = datetime.now(timezone.utc) + timedelta(days=5)
-    
-    # Setup the mock query result
-    mock_result = MagicMock()
-    mock_result.scalar_one_or_none.return_value = mock_cred
-    mock_db_session.execute.return_value = mock_result
-    
-    # Should be flagged as expiring soon
-    result = await is_expiring_soon("facebook", days=7)
-    assert result is True
+OTHER = uuid.uuid4()
+KEY = base64.b64encode(b"k" * 32).decode()
 
 
-@pytest.mark.asyncio
-async def test_is_expiring_soon_with_token_expiring_in_10_days(mock_db_session):
-    """Token expiring in 10 days should NOT be flagged (threshold is 7 days)."""
-    from db.credentials import is_expiring_soon
-    
-    # Create a mock credential expiring in 10 days
-    mock_cred = MagicMock()
-    mock_cred.expires_at = datetime.now(timezone.utc) + timedelta(days=10)
-    
-    # Setup the mock query result
-    mock_result = MagicMock()
-    mock_result.scalar_one_or_none.return_value = mock_cred
-    mock_db_session.execute.return_value = mock_result
-    
-    # Should NOT be flagged
-    result = await is_expiring_soon("facebook", days=7)
-    assert result is False
+@pytest.fixture
+def env():
+    with patch.object(accounts.settings, "META_PAGE_ID", "env-page"), \
+         patch.object(accounts.settings, "META_PAGE_TOKEN", "env-token"), \
+         patch.object(accounts.settings, "META_IG_USER_ID", "env-ig"), \
+         patch.object(accounts.settings, "TIKTOK_ACCESS_TOKEN", "env-tiktok"):
+        yield
+
+
+def test_tokens_are_encrypted_and_tied_to_the_key():
+    with patch.object(accounts.settings, "CREDENTIAL_KEY", KEY):
+        secret, key_id = accounts.encrypt({"access_token": "very-secret"})
+        assert "very-secret" not in base64.b64decode(secret).decode("latin1")
+        assert accounts.decrypt(secret, key_id) == {"access_token": "very-secret"}
+    with patch.object(accounts.settings, "CREDENTIAL_KEY", base64.b64encode(b"z" * 32).decode()):
+        with pytest.raises(RuntimeError, match="different CREDENTIAL_KEY"):
+            accounts.decrypt(secret, key_id)
+
+
+def test_tokens_never_appear_in_logs():
+    assert "very-secret" not in repr(Account(OTHER, "facebook", access_token="very-secret", refresh_token="very-secret"))
 
 
 @pytest.mark.asyncio
-async def test_is_expiring_soon_with_already_expired_token(mock_db_session):
-    """Already expired token should be flagged."""
-    from db.credentials import is_expiring_soon
-    
-    # Create a mock credential that expired yesterday
-    mock_cred = MagicMock()
-    mock_cred.expires_at = datetime.now(timezone.utc) - timedelta(days=1)
-    
-    # Setup the mock query result
-    mock_result = MagicMock()
-    mock_result.scalar_one_or_none.return_value = mock_cred
-    mock_db_session.execute.return_value = mock_result
-    
-    # Should be flagged
-    result = await is_expiring_soon("facebook", days=7)
-    assert result is True
+@pytest.mark.parametrize("platform", ["facebook", "instagram", "tiktok", "youtube_shorts"])
+async def test_another_brand_never_gets_the_first_brands_token(env, platform):
+    with patch.object(accounts, "_stored", AsyncMock(return_value=None)):
+        assert await accounts.get_account(OTHER, platform) is None
 
 
 @pytest.mark.asyncio
-async def test_is_expiring_soon_with_no_credential(mock_db_session):
-    """No credential exists should be treated as expired."""
-    from db.credentials import is_expiring_soon
-    
-    # Setup the mock query result (no credential found)
-    mock_result = MagicMock()
-    mock_result.scalar_one_or_none.return_value = None
-    mock_db_session.execute.return_value = mock_result
-    
-    # Should be flagged
-    result = await is_expiring_soon("facebook", days=7)
-    assert result is True
+async def test_first_brand_uses_the_environment(env):
+    with patch.object(accounts, "_stored", AsyncMock(return_value=None)):
+        found = await accounts.get_account(FIRST_BRAND, "instagram")
+    assert (found.external_id, found.access_token, found.from_env) == ("env-ig", "env-token", True)
 
 
 @pytest.mark.asyncio
-async def test_is_expiring_soon_with_no_expiry(mock_db_session):
-    """Token with no expiry (None) should NOT be flagged."""
-    from db.credentials import is_expiring_soon
-    
-    # Create a mock credential with no expiry
-    mock_cred = MagicMock()
-    mock_cred.expires_at = None
-    
-    # Setup the mock query result
-    mock_result = MagicMock()
-    mock_result.scalar_one_or_none.return_value = mock_cred
-    mock_db_session.execute.return_value = mock_result
-    
-    # Should NOT be flagged
-    result = await is_expiring_soon("youtube_shorts", days=7)
-    assert result is False
+async def test_instagram_uses_its_own_brands_page_token(env):
+    page = Account(OTHER, "facebook", "page-2", "token-2", meta={"ig_user_id": "ig-2"})
+    with patch.object(accounts, "_stored", AsyncMock(side_effect=lambda b, p: page if p == "facebook" else None)):
+        found = await accounts.get_account(OTHER, "instagram")
+    assert (found.external_id, found.access_token) == ("ig-2", "token-2")
 
 
-@pytest.mark.asyncio
-async def test_is_expiring_soon_custom_threshold(mock_db_session):
-    """Custom threshold (days=3) should work correctly."""
-    from db.credentials import is_expiring_soon
-    
-    # Create a mock credential expiring in 5 days
-    mock_cred = MagicMock()
-    mock_cred.expires_at = datetime.now(timezone.utc) + timedelta(days=5)
-    
-    # Setup the mock query result
-    mock_result = MagicMock()
-    mock_result.scalar_one_or_none.return_value = mock_cred
-    mock_db_session.execute.return_value = mock_result
-    
-    # With 3-day threshold, 5 days should NOT be flagged
-    result = await is_expiring_soon("facebook", days=3)
-    assert result is False
-    
-    # With 7-day threshold, 5 days SHOULD be flagged
-    result = await is_expiring_soon("facebook", days=7)
-    assert result is True
+@pytest.mark.parametrize("days_left,soon", [(3, True), (7, True), (30, False), (-1, True), (None, False)])
+def test_expires_within(days_left, soon):
+    expires_at = None if days_left is None else datetime.now(timezone.utc) + timedelta(days=days_left, seconds=-5)
+    assert accounts.expires_within(Account(OTHER, "facebook", expires_at=expires_at), 7) is soon

@@ -13,7 +13,7 @@ import httpx
 
 from audit import write_audit
 from config import settings
-from db.credentials import get_all_credentials, is_expiring_soon, save_token
+from db.accounts import expires_within, list_accounts, save_account
 
 logger = logging.getLogger("worker.refresh_tokens")
 
@@ -159,79 +159,72 @@ REFRESH_HANDLERS = {
 
 
 async def refresh_tokens():
-    """Refresh all platform tokens that are expiring soon.
-    
-    For each platform in credentials table:
-    - If is_expiring_soon(platform, days=7): attempt refresh via platform API
-    - If refresh succeeds: save_token with new expiry
-    - If refresh fails: notify(f"URGENT: {platform} token refresh failed. Expires {expires_at}.")
-    - Write an audit_log row for every refresh attempt
-    """
+    """Refresh every brand's tokens that expire within META_TOKEN_REFRESH_DAYS.
+    Tokens set in the environment cannot be refreshed here. A failure is
+    reported and does not stop the other accounts."""
     logger.info("Starting token refresh job")
-    
-    # Get all credentials
-    creds = await get_all_credentials()
-    
-    if not creds:
-        logger.warning("No credentials found in database")
+
+    accounts = await list_accounts()
+    if not accounts:
+        logger.warning("No accounts found in database")
         return
-    
+
     refreshed_count = 0
     failed_count = 0
-    
-    for cred in creds:
-        platform = cred["platform"]
-        expires_at = cred.get("expires_at")
-        
-        # Check if this platform needs refresh
-        if not await is_expiring_soon(platform, days=settings.META_TOKEN_REFRESH_DAYS):
-            logger.debug("Platform %s token is not expiring soon, skipping", platform)
-            continue
-        
-        logger.info("Platform %s token expiring at %s — attempting refresh", platform, expires_at)
-        
-        # Get the refresh handler for this platform
+
+    for account in accounts:
+        platform = account.platform
+        expires_at = account.expires_at
         handler = REFRESH_HANDLERS.get(platform)
-        if not handler:
-            logger.warning("No refresh handler for platform %s", platform)
+        if not handler or not expires_within(account, settings.META_TOKEN_REFRESH_DAYS):
             continue
-        
-        # Attempt refresh
-        new_token = await handler(cred)
-        
-        # Record the attempt in audit_log
+
+        logger.info("Platform %s token expiring at %s, attempting refresh", platform, expires_at)
+        try:
+            new_token = await handler({
+                "access_token": account.access_token,
+                "refresh_token": account.refresh_token,
+                "expires_at": expires_at,
+                "meta": account.meta,
+            })
+            if new_token:
+                await save_account(
+                    account.brand_id,
+                    platform,
+                    new_token["access_token"],
+                    refresh_token=new_token.get("refresh_token"),
+                    expires_at=new_token.get("expires_at"),
+                    meta=new_token.get("meta"),
+                    external_id=account.external_id if account.id else None,
+                )
+        except Exception as e:
+            logger.error("Refreshing %s failed: %s", platform, e)
+            new_token = None
+
         await write_audit(
             "refresh_tokens",
             "token_refresh_attempt",
             platform,
             {
                 "platform": platform,
+                "brand_id": str(account.brand_id),
                 "expires_at": expires_at.isoformat() if expires_at else None,
                 "success": new_token is not None,
             },
         )
-        
+
         if new_token:
-            # Save the new token
-            await save_token(
-                platform=platform,
-                access_token=new_token["access_token"],
-                refresh_token=new_token.get("refresh_token"),
-                expires_at=new_token.get("expires_at"),
-                meta=new_token.get("meta"),
-            )
             refreshed_count += 1
             logger.info("Platform %s token refreshed successfully", platform)
         else:
             failed_count += 1
-            # Notify the channel about the failure
             await notify_token_refresh_failure(platform, expires_at)
-    
+
     logger.info(
-        "Token refresh job complete: %d refreshed, %d failed out of %d platforms",
+        "Token refresh job complete: %d refreshed, %d failed out of %d accounts",
         refreshed_count,
         failed_count,
-        len(creds),
+        len(accounts),
     )
 
 

@@ -12,13 +12,14 @@ import httpx
 
 from audit import write_audit
 from config import settings
+from db.accounts import Account
 
 logger = logging.getLogger("worker.meta")
 
 GRAPH_API = f"https://graph.facebook.com/{settings.META_GRAPH_VERSION}"
 
 
-async def _get_page_token() -> str:
+async def _get_page_token(account: Account) -> str:
     """Get the Facebook Page access token from config or credentials.
 
     A System User (or regular User) token that manages a Page is NOT
@@ -35,17 +36,13 @@ async def _get_page_token() -> str:
     page-scoped, which doesn't support this same derivation), fall back
     to using the configured token as-is rather than hard-failing.
     """
-    raw_token = settings.META_PAGE_TOKEN
+    raw_token = account.access_token
     if not raw_token:
-        # Fallback: try to get from credentials table
-        from db.credentials import get_token
-        cred = await get_token("facebook")
-        raw_token = cred.get("access_token") if cred else None
+        raise ValueError("No Facebook token for this brand. Connect the account first.")
 
-    if not raw_token:
-        raise ValueError("META_PAGE_TOKEN not configured and no facebook credential found")
-
-    page_id = settings.META_PAGE_ID
+    page_id = account.external_id if account.platform == "facebook" else account.meta.get("page_id", "")
+    if account.from_env:
+        page_id = settings.META_PAGE_ID
     if not page_id:
         # Can't derive a page-scoped token without knowing which page —
         # use the configured token as-is (existing behavior).
@@ -74,7 +71,7 @@ async def _write_audit(actor: str, action: str, subject_id: str, payload: dict):
     await write_audit(actor, action, subject_id, payload)
 
 
-async def post_image(page_id: str, image_url: str, caption: str, alt_text: str | None = None) -> str:
+async def post_image(page_id: str, image_url: str, caption: str, alt_text: str | None = None, *, account: Account) -> str:
     """Post an image to a Facebook Page.
 
     Args:
@@ -92,7 +89,7 @@ async def post_image(page_id: str, image_url: str, caption: str, alt_text: str |
     Raises:
         httpx.HTTPStatusError: If the API call fails
     """
-    token = await _get_page_token()
+    token = await _get_page_token(account)
 
     try:
         async with httpx.AsyncClient() as client:
@@ -163,7 +160,7 @@ async def post_image(page_id: str, image_url: str, caption: str, alt_text: str |
         raise
 
 
-async def post_reel(page_id: str, video_url: str, caption: str) -> str:
+async def post_reel(page_id: str, video_url: str, caption: str, *, account: Account) -> str:
     """Post a reel/video to a Facebook Page.
 
     Facebook Page Reels use the dedicated /{page-id}/video_reels edge (start ->
@@ -181,7 +178,7 @@ async def post_reel(page_id: str, video_url: str, caption: str) -> str:
     Raises:
         httpx.HTTPStatusError: If the API call fails
     """
-    token = await _get_page_token()
+    token = await _get_page_token(account)
 
     try:
         async with httpx.AsyncClient() as client:
@@ -262,7 +259,7 @@ async def post_reel(page_id: str, video_url: str, caption: str) -> str:
         raise
 
 
-async def post_ig_image(ig_user_id: str, image_url: str, caption: str, alt_text: str | None = None) -> str:
+async def post_ig_image(ig_user_id: str, image_url: str, caption: str, alt_text: str | None = None, *, account: Account) -> str:
     """Post an image to Instagram.
 
     Instagram image publishing requires a two-step flow:
@@ -284,7 +281,7 @@ async def post_ig_image(ig_user_id: str, image_url: str, caption: str, alt_text:
     Raises:
         httpx.HTTPStatusError: If the API call fails
     """
-    token = await _get_page_token()
+    token = await _get_page_token(account)
 
     try:
         async with httpx.AsyncClient() as client:
@@ -379,7 +376,7 @@ async def post_ig_image(ig_user_id: str, image_url: str, caption: str, alt_text:
         raise
 
 
-async def post_ig_reel(ig_user_id: str, video_url: str, caption: str) -> str:
+async def post_ig_reel(ig_user_id: str, video_url: str, caption: str, *, account: Account) -> str:
     """Post a reel/video to Instagram.
     
     Instagram reel publishing requires:
@@ -398,7 +395,7 @@ async def post_ig_reel(ig_user_id: str, video_url: str, caption: str) -> str:
     Raises:
         httpx.HTTPStatusError: If the API call fails
     """
-    token = await _get_page_token()
+    token = await _get_page_token(account)
     
     try:
         async with httpx.AsyncClient() as client:
@@ -492,7 +489,7 @@ async def post_ig_reel(ig_user_id: str, video_url: str, caption: str) -> str:
         raise
 
 
-async def post_story(ig_user_id: str, image_url: str) -> str:
+async def post_story(ig_user_id: str, image_url: str, *, account: Account) -> str:
     """Post a story to Instagram.
     
     Stories expire after 24 hours automatically.
@@ -507,7 +504,7 @@ async def post_story(ig_user_id: str, image_url: str) -> str:
     Raises:
         httpx.HTTPStatusError: If the API call fails
     """
-    token = await _get_page_token()
+    token = await _get_page_token(account)
     
     try:
         async with httpx.AsyncClient() as client:

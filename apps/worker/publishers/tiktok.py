@@ -15,6 +15,7 @@ from typing import Optional
 
 from audit import write_audit
 from config import settings
+from db.accounts import Account
 from db.models import Post
 from db.session import SessionLocal
 
@@ -31,6 +32,8 @@ async def publish_video(
     video_url: str,
     caption: str,
     thumbnail_url: Optional[str] = None,
+    *,
+    account: Account,
 ) -> str | None:
     """Publish a video to TikTok or prepare it for manual upload.
     
@@ -55,7 +58,7 @@ async def publish_video(
         Exception: If direct_post fails
     """
     if settings.TIKTOK_MODE == "direct_post":
-        return await _publish_direct(post_id, video_url, caption, thumbnail_url)
+        return await _publish_direct(post_id, video_url, caption, thumbnail_url, account=account)
     else:
         return await _publish_draft_only(post_id, video_url, caption, thumbnail_url)
 
@@ -132,6 +135,8 @@ async def _publish_direct(
     video_url: str,
     caption: str,
     thumbnail_url: Optional[str] = None,
+    *,
+    account: Account,
 ) -> str:
     """Publish a video directly to TikTok using the Content Posting API.
     
@@ -140,11 +145,11 @@ async def _publish_direct(
     """
     import httpx
 
-    if not settings.TIKTOK_ACCESS_TOKEN:
-        raise ValueError("TIKTOK_ACCESS_TOKEN not configured for direct_post mode")
+    if not account.access_token:
+        raise ValueError("No TikTok token for this brand, needed for direct_post mode")
 
     headers = {
-        "Authorization": f"Bearer {settings.TIKTOK_ACCESS_TOKEN}",
+        "Authorization": f"Bearer {account.access_token}",
         "Content-Type": "application/json; charset=UTF-8",
     }
 
