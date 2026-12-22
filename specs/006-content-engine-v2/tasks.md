@@ -151,14 +151,22 @@ in its phase. B-numbers refer to audit.md. Write the failing test first for ever
 
 ## Phase 4: Verticals
 
-- [ ] T070 [US4] Pack loader, validation, mixing rule
-- [ ] T071 [US4] Source fetching with network limits, excerpts, and hostile-text tests
-- [ ] T072 [US4] News flow: two sources or one primary, expiry, re-check when due
-- [ ] T073 [P] [US4] Packs: digital services, SaaS
-- [ ] T074 [P] [US4] Packs: news, facts and education
+- [x] T070 [US4] Pack loader, validation, mixing rule
+  - Status: Done. A brand in two lines of business gets both packs' pillars and the strictest rules.
+- [x] T071 [US4] Source fetching with network limits, excerpts, and hostile-text tests
+  - Status: Done: the owner adds links on the Sources page, the worker reads them with address, size and time limits.
+- [x] T072 [US4] News flow: two sources or one primary, expiry, re-check when due
+  - Status: Done: one original or two sites, 7 days for news, expiry, re-check before sending.
+- [x] T073 [P] [US4] Packs: digital services, SaaS
+  - Status: Done.
+- [x] T074 [P] [US4] Packs: news, facts and education
+  - Status: Done.
 - [ ] T075 [P] [US4] Packs: beauty, health, after local rules are checked
+  - Status: Packs written with cautious rules. Local advertising rules have not been checked.
 - [ ] T076 [P] [US4] Packs: institutes, real estate, after local rules are checked
+  - Status: Packs written with cautious rules. Local advertising rules have not been checked. The 'artist's impression' label for renders is not built.
 - [ ] T077 [US4] Run each pack's acceptance list and record the field reader
+  - Status: Safe and unsafe wording lists pass for every pack. Generated drafts and a field reader are still needed.
 
 ## Phase 5: Reels
 

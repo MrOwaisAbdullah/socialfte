@@ -359,6 +359,7 @@ class Brief(Base):
     planned_for: Mapped[datetime | None] = mapped_column(TIMESTAMP(timezone=True))
     status: Mapped[str] = mapped_column(Text, nullable=False, server_default="proposed")
     payload: Mapped[dict | None] = mapped_column(JSONB)
+    expires_at: Mapped[datetime | None] = mapped_column(TIMESTAMP(timezone=True))
     created_at: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), nullable=False, server_default=func.now())
 
 
@@ -393,3 +394,22 @@ class Rendition(Base):
     height: Mapped[int | None] = mapped_column(Integer)
     status: Mapped[str] = mapped_column(Text, nullable=False, server_default="queued")
     checks: Mapped[dict | None] = mapped_column(JSONB)
+
+
+class Source(Base):
+    """A web page the owner added. Its text is data, never instructions."""
+    __tablename__ = "sources"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, server_default=func.gen_random_uuid())
+    brand_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    url: Mapped[str] = mapped_column(Text, nullable=False)
+    story: Mapped[str | None] = mapped_column(Text)
+    publisher: Mapped[str | None] = mapped_column(Text)
+    title: Mapped[str | None] = mapped_column(Text)
+    published_at: Mapped[datetime | None] = mapped_column(TIMESTAMP(timezone=True))
+    fetched_at: Mapped[datetime | None] = mapped_column(TIMESTAMP(timezone=True))
+    excerpt: Mapped[str | None] = mapped_column(Text)
+    content_hash: Mapped[str | None] = mapped_column(Text)
+    trust: Mapped[str] = mapped_column(Text, nullable=False, server_default="other")
+    status: Mapped[str] = mapped_column(Text, nullable=False, server_default="new")
+    created_at: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), nullable=False, server_default=func.now())

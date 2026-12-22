@@ -1,0 +1,10 @@
+name: news
+version: 1
+match: [news, media, magazine, publication]
+pillars:
+  - {name: What happened, share: 0.60, content_types: [news]}
+  - {name: Numbers, share: 0.20, content_types: [statistic]}
+  - {name: Explainers, share: 0.20, content_types: [faq, how_to]}
+claims:
+  block: [sensational, rumour]
+tone: [neutral, plain, dated, no opinion]

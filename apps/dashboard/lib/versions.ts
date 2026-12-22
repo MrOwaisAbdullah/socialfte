@@ -1,7 +1,7 @@
 // A post's versions: reading the newest, and saving an edit as a new one.
 import { and, desc, eq, isNotNull } from 'drizzle-orm';
 import { db } from '@/lib/db/client';
-import { auditLog, draftVersions, facts, posts, renditions } from '@/lib/db/schema';
+import { auditLog, draftVersions, facts, posts, renditions, sources } from '@/lib/db/schema';
 import { validateTemplateProps, templateEntry } from '@/components/templates/registry';
 import { renderImage } from '@/lib/render/render';
 import { applyEdits, hashOf, unbackedNumbers, type Edits, type Page } from '@/lib/review';
@@ -48,7 +48,11 @@ export async function saveEdit(post: Post, edits: Edits, origin: string) {
 
   const confirmed = await db.select({ statement: facts.statement }).from(facts)
     .where(and(eq(facts.brandId, post.brandId), isNotNull(facts.confirmedAt)));
-  const warnings = unbackedNumbers([edits.caption, edits.headline, edits.support, edits.cta], confirmed.map((f) => f.statement));
+  const warnings = unbackedNumbers([edits.caption, edits.headline, edits.support, edits.cta], [
+    ...confirmed.map((f) => f.statement),
+    ...(await db.select({ title: sources.title, excerpt: sources.excerpt }).from(sources)
+      .where(and(eq(sources.brandId, post.brandId), eq(sources.status, 'ok')))).map((s) => `${s.title} ${s.excerpt}`),
+  ]);
 
   const next = { ...content, pages, edited: true };
   if (version) {

@@ -121,3 +121,11 @@ test('an edit changes only what a layout already shows, and new numbers are flag
   assert.deepEqual(page, { layout: 'magazine', props: { headline: 'New', emphasis: [], imageUrl: 'b' } });
   assert.deepEqual(unbackedNumbers(['Now Rs 80,000, save 15%'], ['The bed is Rs 80,000']), ['15']);
 });
+
+test('a source must be an ordinary web address with no future date', async () => {
+  const { parseSource } = await import('../lib/source-fields.ts');
+  for (const url of ['', 'ftp://x.com/a', 'javascript:alert(1)', 'https://user:pw@x.com/']) assert.ok('error' in parseSource({ url }), url);
+  assert.ok('error' in parseSource({ url: 'https://x.com/a', publishedAt: '2999-01-01' }));
+  assert.equal(parseSource({ url: 'https://x.com/a', trust: 'primary' }).source.trust, 'primary');
+  assert.equal(parseSource({ url: 'https://x.com/a', trust: 'anything' }).source.trust, 'other');
+});

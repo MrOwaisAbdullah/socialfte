@@ -1,0 +1,11 @@
+name: real_estate
+version: 1
+match: [real estate, property, properties, realtor, builder, developer of homes, housing]
+pillars:
+  - {name: Listings, share: 0.40, content_types: [listing]}
+  - {name: Buyer guidance, share: 0.30, content_types: [how_to, checklist, faq]}
+  - {name: Area insight, share: 0.20, content_types: [statistic, comparison]}
+  - {name: Trust, share: 0.10, content_types: [testimonial, behind_the_scenes]}
+claims:
+  block: [guaranteed_return, group_preference, best_in, false_urgency]
+tone: [plain, specific, no pressure]

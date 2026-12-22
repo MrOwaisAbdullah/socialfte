@@ -6,7 +6,7 @@ import { isUuid } from '@/lib/brand-id';
 import { canMove, STATE_LABELS } from '@/lib/post-states';
 import { REJECT_REASONS } from '@/lib/reasons';
 import { sendTime, UNDO_MS } from '@/lib/review';
-import { latestVersion, postHash } from '@/lib/versions';
+import { latestVersion, postHash, type Content } from '@/lib/versions';
 
 export const runtime = 'nodejs';
 
@@ -42,6 +42,13 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     const time = sendTime(body.when);
     if ('error' in time) return refuse(time.error, 400);
     scheduledAt = time.at;
+    const content = (version?.content ?? {}) as Content;
+    if (content.expires_at && new Date(content.expires_at as string) < time.at) {
+      return refuse('This news will be out of date by then. Choose an earlier time or reject it.', 409);
+    }
+    if (content.review_role && !String(body.reviewerRole ?? '').trim()) {
+      return refuse(`This needs to be approved by ${content.review_role}. Say who is approving.`, 400);
+    }
   }
   if (body.action === 'not_live') scheduledAt = new Date(Date.now() + UNDO_MS);
   if (body.action === 'reject' && !(body.reasonCode in REJECT_REASONS)) return refuse('Choose a reason.', 400);
@@ -53,7 +60,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     .returning({ id: posts.id });
   if (changed.length === 0) return refuse('This post just changed. Refresh and try again.', 409);
 
-  const note = typeof body.note === 'string' ? body.note.slice(0, 500) : null;
+  const role = body.action === 'approve' && body.reviewerRole ? `Approved by role: ${String(body.reviewerRole).slice(0, 80)}. ` : '';
+  const note = role + (typeof body.note === 'string' ? body.note.slice(0, 500) : '') || null;
   if (version && !settling) {
     await db.insert(reviewDecisions).values({
       brandId: post.brandId, draftVersionId: version.id, contentHash: version.contentHash,

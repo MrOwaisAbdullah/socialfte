@@ -77,10 +77,10 @@ def test_the_worker_sends_what_each_layout_requires():
     required = {name: ["headline", *re.findall(r"'(\w+)'", rest)]
                 for name, rest in re.findall(r"(\w+): family\(\w+([^)]*)\)", source)}
     facts = [fact("price", "Rs 95,000"), fact("testimonial", "It fits", subject="Ayesha")]
-    full = message(support="s", body_points=["a", "b", "c"], left_title="A", right_title="B",
+    full = message(headline="Sales rose 12%", emphasis=[], support="s", body_points=["a", "b", "c"], left_title="A", right_title="B",
                    left=["1", "2"], right=["3", "4"])
     for name, out in designer.slides(full, {}):
         assert [key for key in required[name] if not out.get(key)] == [], name
     for name in {f for families in designer.CONTENT_FAMILIES.values() for f in families} - {designer.CAROUSEL}:
-        out = designer.props(name, full, facts, "http://p", FAMILIES[name]["limits"], {})
+        out = designer.props(name, full, facts, "http://p", FAMILIES[name]["limits"], {}, source="A, 18 Dec 2026")
         assert [key for key in required[name] if not out.get(key)] == [], name

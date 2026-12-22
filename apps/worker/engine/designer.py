@@ -18,6 +18,7 @@ CONTENT_FAMILIES = {
     "how_to": ["carousel", "checklist", "type_led"], "checklist": ["carousel", "checklist", "type_led"],
     "faq": ["type_led", "checklist"],
     "myth_fact": ["myth_fact"], "comparison": ["comparison"], "testimonial": ["quote_card"], "quote": ["quote_card"],
+    "news": ["news_card"], "statistic": ["big_number", "news_card"],
 }
 PHOTO_FAMILIES = {"photo_hero", "framed_product", "shape_window", "circle_window", "split_panel", "magazine",
                   "price_plate", "spec_grid", "screen_frame"}
@@ -33,6 +34,7 @@ CAROUSEL_NEEDS = ["points", "support", "cta"]
 NO_LAYOUT_REPEAT = 4  # documented limit (FR-028)
 
 _PRICE = re.compile(r"(?:Rs\.?|PKR)\s?\d[\d,]*(?:\.\d+)?(?:\s?(?:lakh|lac|k)\b)?", re.I)
+NUMBER = re.compile(r"\d[\d,.]{0,5}\d%?|\d%?")
 _PERCENT = re.compile(r"(\d{1,2})\s?%\s?(?:off|discount)", re.I)
 
 
@@ -109,7 +111,7 @@ def slides(message, look: dict, urdu: bool = False) -> list[tuple[str, dict]]:
 
 
 def props(family: str, message, facts: list, photo_url: str | None, limits: dict, look: dict,
-          urdu: bool = False) -> dict:
+          urdu: bool = False, source: str = "") -> dict:
     """What the renderer is given. Only the fields this layout has."""
     out = {**look, "headline": message.headline, "emphasis": message.emphasis}
     if urdu:
@@ -137,4 +139,8 @@ def props(family: str, message, facts: list, photo_url: str | None, limits: dict
     if family == "quote_card" and (quote := quote_of(facts, limits["headline"])):
         # The customer's words exactly, never the writer's version of them.
         out |= {"headline": quote.statement, "emphasis": [], "attribution": quote.subject[:limits["attribution"]]}
+    if "source" in limits and source:
+        out["source"] = source
+    if "number" in limits and (number := NUMBER.search(message.headline)):
+        out["number"] = number[0]
     return out

@@ -19,7 +19,8 @@ from audit import write_audit
 from config import settings
 from db.accounts import Account, expires_within, get_account
 from db.brands import get_brand, label, may_publish, timezone_of
-from db.models import Asset, Brand, DraftVersion, Post, Publication, Rendition
+from db.models import Asset, Brand, DraftVersion, Post, Publication, Rendition, Source
+from engine import sources
 from db.session import SessionLocal
 from notify.discord import send
 
@@ -314,6 +315,24 @@ def _take_turns(posts: list[Post]) -> list[Post]:
     return ordered
 
 
+async def _stale_sources(post: Post) -> str | None:
+    """For a post resting on web pages: why it must go back to review, or None."""
+    async with SessionLocal() as session:
+        content = await session.scalar(
+            select(DraftVersion.content).where(DraftVersion.post_id == post.id)
+            .order_by(DraftVersion.version.desc()).limit(1))
+        if not isinstance(content, dict) or not content.get("sources"):
+            return None
+        if datetime.fromisoformat(content["expires_at"]) < datetime.now(timezone.utc):
+            return "This news is out of date"
+        rows = list((await session.execute(select(Source).where(
+            Source.brand_id == post.brand_id,
+            Source.id.in_([uuid.UUID(item["id"]) for item in content["sources"]])))).scalars())
+    if len(rows) < len(content["sources"]):
+        return "A source of this post was removed"
+    return await sources.still_as_read(rows)
+
+
 async def _publish_one(post: Post, brands: dict[uuid.UUID, Brand]) -> str:
     """Send one post. Returns 'published', 'failed' or 'skipped'."""
     logger.info(
@@ -341,6 +360,16 @@ async def _publish_one(post: Post, brands: dict[uuid.UUID, Brand]) -> str:
                 await session.commit()
             await _write_audit("publish_due", "publish_held", str(post.id), {"reason": reason})
             await _notify(f"**{label(brand)}**: {reason}")
+        return "skipped"
+
+    if stale := await _stale_sources(post):
+        async with SessionLocal() as session:
+            await session.execute(
+                update(Post).where(Post.id == post.id, Post.state == "approved").values(state="review", error=stale)
+            )
+            await session.commit()
+        await _write_audit("publish_due", "publish_held", str(post.id), {"reason": stale})
+        await _notify(f"**{label(brand)}**: {stale}. The post is back in review.")
         return "skipped"
 
     publication_id = await _claim(post, account)

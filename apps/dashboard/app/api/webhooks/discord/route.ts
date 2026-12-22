@@ -22,7 +22,9 @@ import { posts, auditLog } from "@/lib/db/schema";
 import { and, eq } from "drizzle-orm";
 import { canMove, STATE_LABELS } from "@/lib/post-states";
 import { UNDO_MS } from "@/lib/review";
-import { latestVersion, postHash } from "@/lib/versions";
+import { latestVersion, postHash, type Content } from "@/lib/versions";
+
+const needsDashboard = (content?: Content) => Boolean(content?.review_role || content?.expires_at);
 
 const CAPTION_MAX = 2200; // matches TikTok's title limit; comfortably under every platform's cap
 
@@ -166,6 +168,8 @@ export async function POST(req: NextRequest) {
             ? "This is a test draft. It cannot be approved."
           : newState === "approved" && seen && !postHash(current, await latestVersion(postId)).startsWith(seen)
             ? "This post changed after this card was sent. Approve it in the dashboard."
+          : newState === "approved" && needsDashboard((await latestVersion(postId))?.content as Content | undefined)
+            ? "This post has a source date or needs a named reviewer. Approve it in the dashboard."
           : !canMove(current.state, newState)
             ? `Nothing changed. This post is now "${STATE_LABELS[current.state] ?? current.state}".`
             : newState === "approved" && !current.renderUrl

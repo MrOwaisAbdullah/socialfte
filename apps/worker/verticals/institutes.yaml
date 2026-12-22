@@ -1,0 +1,11 @@
+name: institutes
+version: 1
+match: [institute, academy, school, college, university, coaching, training centre, training center, tuition, course]
+pillars:
+  - {name: Admissions, share: 0.30, content_types: [announcement, event, offer]}
+  - {name: Courses, share: 0.30, content_types: [service, faq, comparison]}
+  - {name: Study help, share: 0.25, content_types: [how_to, checklist]}
+  - {name: Life here, share: 0.15, content_types: [behind_the_scenes, testimonial]}
+claims:
+  block: [guaranteed_job, best_in, false_urgency]
+tone: [plain, encouraging, exact about dates and fees]

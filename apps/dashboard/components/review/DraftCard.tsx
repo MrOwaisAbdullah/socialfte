@@ -9,6 +9,7 @@ export type Item = {
   id: string; brandId: string; brandName: string; timezone: string; platform: string; format: string; state: string;
   caption: string; images: string[]; scheduledAt: string | null; error: string | null; isTest: boolean; aiImage: boolean;
   topic: string; reason: string; claims: { text: string; fact: string | null; kind: string | null }[];
+  sources: { url: string; publisher: string; date: string }[]; reviewRole: string | null;
   note: { note?: string; score?: number } | null; layout: string | null; fields: Record<string, unknown> | null;
   version: number | null; contentHash: string;
 };
@@ -22,6 +23,7 @@ export default function DraftCard({ item, showBrand, onDone }: { item: Item; sho
   const [when, setWhen] = useState('');
   const [reason, setReason] = useState('');
   const [editing, setEditing] = useState(false);
+  const [reviewer, setReviewer] = useState('');
 
   async function act(action: string, extra: Record<string, unknown> = {}) {
     setBusy(true);
@@ -60,6 +62,23 @@ export default function DraftCard({ item, showBrand, onDone }: { item: Item; sho
           </ul>
         </details>
       )}
+      {item.sources.length > 0 && (
+        <ul className="font-body text-sm text-dark">
+          {item.sources.map((source) => (
+            <li key={source.url}>
+              <a href={source.url} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center text-primary underline">
+                Source: {source.publisher}, {source.date}
+              </a>
+            </li>
+          ))}
+        </ul>
+      )}
+      {item.reviewRole && item.state === 'review' && (
+        <label className="flex flex-col gap-1 font-body text-sm text-dark">
+          Needs {item.reviewRole}. Name and role of who is approving
+          <input value={reviewer} onChange={(e) => setReviewer(e.target.value)} className="min-h-11 rounded-md border border-dark/20 bg-white px-3" />
+        </label>
+      )}
       {item.note?.note && <p className="font-body text-xs text-muted">Image check: {item.note.note} ({item.note.score?.toFixed(1)} of 5)</p>}
       {item.error && <p className="font-body text-sm text-red-700">{item.error}</p>}
       {item.state === 'approved' && sendAt && <p className="font-body text-sm text-dark">Goes out {sendAt} ({item.timezone}).</p>}
@@ -68,12 +87,12 @@ export default function DraftCard({ item, showBrand, onDone }: { item: Item; sho
       {item.state === 'review' && !item.isTest && (
         <div className="flex flex-col gap-2 border-t border-dark/10 pt-3">
           <div className="flex flex-wrap items-end gap-2">
-            <button disabled={busy} onClick={() => act('approve', { when: 'now' })} className={`${BUTTON} bg-green-700 text-white`}>Publish now</button>
+            <button disabled={busy} onClick={() => act('approve', { when: 'now', reviewerRole: reviewer })} className={`${BUTTON} bg-green-700 text-white`}>Publish now</button>
             <label className="flex flex-col font-body text-xs text-muted">
               Or choose a time (this device’s clock)
               <input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} className={INPUT} />
             </label>
-            <button disabled={busy || !when} onClick={() => act('approve', { when: new Date(when).toISOString() })} className={`${BUTTON} bg-primary text-light`}>Schedule</button>
+            <button disabled={busy || !when} onClick={() => act('approve', { when: new Date(when).toISOString(), reviewerRole: reviewer })} className={`${BUTTON} bg-primary text-light`}>Schedule</button>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <select value={reason} onChange={(e) => setReason(e.target.value)} aria-label="Reason for rejecting" className={INPUT}>

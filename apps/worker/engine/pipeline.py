@@ -11,9 +11,9 @@ from sqlalchemy import select
 
 from audit import write_audit
 from config import settings
-from db.models import Asset, Brand, Brief, DraftVersion, Fact, Post, Rendition
+from db.models import Asset, Brand, Brief, DraftVersion, Fact, Post, Rendition, Source
 from db.session import SessionLocal
-from engine import designer, ground, review, scenes, writer
+from engine import designer, ground, review, scenes, sources, writer
 from engine.packs import pack_for
 from jobs.compose_batch import _build_brand_tokens
 from templates import FAMILIES
@@ -52,6 +52,14 @@ async def draft_brief(brand: Brand, brief_id: uuid.UUID, seed: int | None = None
             select(DraftVersion).where(DraftVersion.brand_id == brand.id)
             .order_by(DraftVersion.created_at.desc()).limit(10)
         )).scalars())
+        story, wanted = [], (brief.payload or {}).get("source_ids") or []
+        if brief.content_type in sources.SOURCE_TYPES:
+            rows = (await session.execute(select(Source).where(
+                Source.brand_id == brand.id, Source.id.in_([uuid.UUID(i) for i in wanted])))).scalars()
+            # Still enough today: a draft never rests on a story that has gone stale.
+            story = next(iter(sources.stories(list(rows), brief.content_type)), [])
+            if not story:
+                raise ValueError("The sources for this topic are no longer enough or have expired")
 
     payload = brief.payload or {}
     pack = pack_for(brand.vertical)
@@ -78,12 +86,13 @@ async def draft_brief(brand: Brand, brief_id: uuid.UUID, seed: int | None = None
         look = designer.style([bad_surface, *surfaces] if bad_surface else surfaces, seed + number, urdu)
         shown = photo if family in designer.PHOTO_FAMILIES or family == "checklist" else None
         message = await writer.write(brand, {**payload, "content_type": brief.content_type}, chosen, pack,
-                                     photo=shown, limits=limits, required=needs)
+                                     photo=shown, limits=limits, required=needs, sources=story)
         if carousel:
             pages = designer.slides(message, look, urdu)
         else:
             photo_url = f"{settings.R2_PUBLIC_URL.rstrip('/')}/{shown.r2_key}" if shown else None
-            page = designer.props(family, message, chosen, photo_url, limits, look, urdu)
+            page = designer.props(family, message, chosen, photo_url, limits, look, urdu,
+                                  sources.credit(story) if story else "")
             if photo_url and page.get("imageUrl") and shown.focus_x is not None and shown.focus_y is not None:
                 page["focus"] = f"{round(shown.focus_x * 100)}% {round(shown.focus_y * 100)}%"
             pages = [(family, page)]
@@ -131,9 +140,16 @@ async def draft_brief(brand: Brand, brief_id: uuid.UUID, seed: int | None = None
     family, scores, look, shown = draft["family"], draft["scores"], draft["look"], draft["shown"]
     message, pages, urls, seed = draft["message"], draft["pages"], draft["urls"], draft["seed"]
     carousel = family == designer.CAROUSEL
-    caption = "\n\n".join(filter(None, [message.caption.instagram, " ".join(message.hashtags)]))
+    credit = f"Source: {sources.credit(story)}" if story else ""
+    caption = "\n\n".join(filter(None, [message.caption.instagram, credit, " ".join(message.hashtags)]))
     content = {**message.model_dump(), "asset_id": str(shown.id) if shown and shown.id else None, "brief_id": str(brief.id),
                "pages": pages, "brand": brand_tokens}  # what the dashboard needs to re-render an edit
+    if story:
+        content["sources"] = [{"id": str(s.id), "url": s.url, "publisher": s.publisher,
+                               "date": f"{s.published_at:%d %b %Y}"} for s in story]
+        content["expires_at"] = sources.expiry(story, brief.content_type).isoformat()
+    if pack.review_role:
+        content["review_role"] = pack.review_role
     if scene is not None and shown is scene:
         content["ai_image"] = True  # shown to the reviewer; set the platform's AI label when posting
     async with SessionLocal() as session:

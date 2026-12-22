@@ -1,0 +1,12 @@
+name: health
+version: 1
+match: [health, clinic, hospital, doctor, dentist, dental, pharmacy, physiotherapy, medical]
+pillars:
+  - {name: Prevention, share: 0.40, content_types: [how_to, checklist, myth_fact]}
+  - {name: Services, share: 0.25, content_types: [service, announcement]}
+  - {name: Questions, share: 0.25, content_types: [faq]}
+  - {name: People, share: 0.10, content_types: [behind_the_scenes]}
+claims:
+  block: [medical_cure, diagnosis, dosage, best_in, false_urgency, body_shaming, unnamed_client]
+tone: [calm, plain, never alarming, general information, not advice about one person]
+review: {role_required: a doctor or pharmacist}

@@ -1,0 +1,10 @@
+name: education
+version: 1
+match: [facts, trivia, education page, knowledge]
+pillars:
+  - {name: Numbers, share: 0.40, content_types: [statistic]}
+  - {name: Myth and fact, share: 0.30, content_types: [myth_fact]}
+  - {name: Explainers, share: 0.30, content_types: [how_to, faq, checklist]}
+claims:
+  block: [sensational, rumour, unsourced_study]
+tone: [plain, curious, exact]

@@ -65,6 +65,8 @@ export async function GET(request: NextRequest) {
           return { text: claim.text, fact: fact?.statement ?? null, kind: fact?.kind ?? null };
         }),
         note: (mine.find((r) => r.checks)?.checks as { vision?: { note?: string; score?: number } } | undefined)?.vision ?? null,
+        sources: (content.sources ?? []) as { url: string; publisher: string; date: string }[],
+        reviewRole: (content.review_role as string | undefined) ?? null,
         layout: version?.layoutFamily ?? null,
         fields: content.pages?.[0]?.props ?? null,
         version: version?.version ?? null,

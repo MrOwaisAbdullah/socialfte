@@ -57,6 +57,8 @@ CLAIM_RULES = {
     "body_shaming": r"\b(ugly|fat|flabby) (skin|body|face|belly)\b",
     "unsourced_study": r"\b(studies show|research (shows|proves)|experts (say|agree)|scientists say)\b",
     "unnamed_client": r"\bclients? (say|love|told us)\b",
+    "sensational": r"\b(shocking|breaking news|you won'?t believe|goes viral|jaw[- ]dropping)\b",
+    "rumour": r"\b(rumou?r(s|ed)?|reportedly|allegedly|sources say)\b",
 }
 ALWAYS = ("medical_cure", "guaranteed_return", "guaranteed_job", "guaranteed_outcome", "unsourced_study")
 
@@ -91,12 +93,13 @@ def check(texts: dict[str, str], facts: list[Fact] = (), *, language: str | None
           block: list[str] = (), banned: list[str] = (), contact: list[str] = (),
           sources: list[str] = (), now: datetime | None = None) -> list[Violation]:
     """`texts` is every field a reader will see, visuals included. `block` names a
-    pack's extra CLAIM_RULES, `contact` is the brand's own phone and addresses."""
+    pack's extra CLAIM_RULES, `contact` is the brand's own phone and addresses.
+    A web source supports numbers only: a page saying "free" or "guaranteed"
+    must not let the brand say it."""
     now = now or datetime.now(timezone.utc)
     support = [f"{f.statement} {' '.join(map(str, (f.value or {}).values()))}" for f in facts if usable(f, now)]
-    support += list(sources)
     supported_text = " ".join(support).lower()
-    supported_numbers = numbers_in(supported_text)
+    supported_numbers = numbers_in(" ".join([supported_text, *sources]))
     found: list[Violation] = []
 
     for field, text in texts.items():

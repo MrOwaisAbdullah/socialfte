@@ -9,7 +9,7 @@ import { CalendarDays, ChartColumn, CircleCheck, Images, Settings } from 'lucide
 const PLACES = [
   { label: 'Review', Icon: CircleCheck, pages: [['/review', 'Queue'], ['/posts', 'All posts'], ['/concepts', 'Concepts']] },
   { label: 'Plan', Icon: CalendarDays, pages: [['/calendar', 'Calendar']] },
-  { label: 'Library', Icon: Images, pages: [['/assets', 'Media'], ['/facts', 'Facts']] },
+  { label: 'Library', Icon: Images, pages: [['/assets', 'Media'], ['/facts', 'Facts'], ['/sources', 'Sources']] },
   { label: 'Results', Icon: ChartColumn, pages: [['/performance', 'Performance']] },
   { label: 'Setup', Icon: Settings, pages: [['/brands', 'Brand'], ['/settings', 'Settings'], ['/jobs', 'Jobs']] },
 ] as const;

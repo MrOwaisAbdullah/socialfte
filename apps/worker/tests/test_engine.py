@@ -20,7 +20,7 @@ def fact(kind, statement="x", **kw):
 
 def test_packs_load_and_match_the_line_of_business():
     assert RETAIL.name == "retail"
-    assert packs.pack_for("dental clinic").name == packs.pack_for(None).name == "general"
+    assert packs.pack_for("bakery").name == packs.pack_for(None).name == "general"
     with pytest.raises(ValueError):
         packs.parse({"name": "bad", "pillars": [{"name": "a", "share": 0.5, "content_types": ["product"]}]})
     with pytest.raises(ValueError):

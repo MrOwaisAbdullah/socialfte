@@ -1,0 +1,11 @@
+name: beauty
+version: 1
+match: [beauty, salon, spa, cosmetics, skincare, skin care, makeup, parlour, parlor]
+pillars:
+  - {name: Services and products, share: 0.35, content_types: [service, product, offer]}
+  - {name: Routines, share: 0.35, content_types: [how_to, checklist, myth_fact]}
+  - {name: Results, share: 0.15, content_types: [before_after, testimonial]}
+  - {name: Behind the chair, share: 0.15, content_types: [behind_the_scenes, faq]}
+claims:
+  block: [skin_lightening, body_shaming, medical_cure, best_in, false_urgency]
+tone: [warm, plain, never about flaws]

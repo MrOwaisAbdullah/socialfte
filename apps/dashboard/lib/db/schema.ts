@@ -341,3 +341,18 @@ export const reviewDecisions = pgTable('review_decisions', {
   actor: text().notNull(),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });
+
+// Web pages that news and number posts rest on. The worker reads them.
+export const sources = pgTable('sources', {
+  id: uuid().defaultRandom().primaryKey(),
+  brandId: uuid('brand_id').notNull(),
+  url: text().notNull(),
+  story: text(),
+  publisher: text(),
+  title: text(),
+  publishedAt: timestamp('published_at', { withTimezone: true }),
+  excerpt: text(),
+  trust: text().notNull().default('other'),
+  status: text().notNull().default('new'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});

@@ -1,6 +1,7 @@
 """Industry packs (verticals/*.yaml). A pack is data: it names the usual content
 pillars and the claims that line of business must not make. Packs can only add
 rules to the global ones. An invalid pack stops the worker."""
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -11,12 +12,13 @@ from engine.guard import CLAIM_RULES
 _DIR = Path(__file__).resolve().parent.parent / "verticals"
 
 # What each content type needs before it may be planned. () means nothing.
-# news and statistic need stored sources, which do not exist yet.
+# news and statistic need stored sources instead (engine/sources.py).
 CONTENT_FACT_KINDS = {
     "offer": ("offer",), "listing": ("listing",), "testimonial": ("testimonial",),
     "before_after": ("result",), "case_study": ("result",), "event": ("event",),
     "product": (), "service": (), "feature": (), "how_to": (), "myth_fact": (), "comparison": (),
     "checklist": (), "announcement": (), "faq": (), "quote": (), "behind_the_scenes": (),
+    "news": (), "statistic": (),
 }
 
 
@@ -35,6 +37,7 @@ class Pack:
     block: tuple[str, ...]
     tone: tuple[str, ...]
     subjects: tuple[tuple[str, tuple[str, ...]], ...] = ()  # (subject, words that name it)
+    review_role: str | None = None  # who has to approve this line of business's posts
 
 
 def parse(data: dict) -> Pack:
@@ -45,6 +48,7 @@ def parse(data: dict) -> Pack:
         block=tuple((data.get("claims") or {}).get("block") or []),
         tone=tuple(data.get("tone") or []),
         subjects=tuple((name, tuple(words)) for name, words in (data.get("subjects") or {}).items()),
+        review_role=(data.get("review") or {}).get("role_required"),
     )
     if unknown := set(pack.block) - set(CLAIM_RULES):
         raise ValueError(f"Pack {pack.name}: unknown claim rules {sorted(unknown)}")
@@ -62,10 +66,31 @@ PACKS = {
 }
 
 
+def mix(packs: list[Pack]) -> Pack:
+    """A brand in several lines of business gets every pack's pillars in equal
+    parts, and every pack's rules: the strictest wins."""
+    if len(packs) == 1:
+        return packs[0]
+    pillars: dict[str, Pillar] = {}
+    for pack in packs:
+        for p in pack.pillars:
+            old = pillars.get(p.name, Pillar(p.name, 0, ()))
+            pillars[p.name] = Pillar(p.name, old.share + p.share / len(packs),
+                                     tuple(dict.fromkeys([*old.content_types, *p.content_types])))
+    return Pack(
+        name="+".join(p.name for p in packs), match=(), pillars=tuple(pillars.values()),
+        block=tuple(dict.fromkeys(rule for p in packs for rule in p.block)),
+        tone=tuple(dict.fromkeys(word for p in packs for word in p.tone)),
+        subjects=tuple(item for p in packs for item in p.subjects),
+        review_role=" or ".join(dict.fromkeys(p.review_role for p in packs if p.review_role)) or None,
+    )
+
+
 def pack_for(vertical: str | None) -> Pack:
     """The brand's line of business is free text, so packs list words to match."""
     text = (vertical or "").lower()
-    for pack in PACKS.values():
-        if pack.name == text or any(word in text for word in pack.match):
-            return pack
-    return PACKS["general"]
+    found = [
+        pack for pack in PACKS.values()
+        if pack.name in text or any(re.search(rf"\b{re.escape(word)}s?\b", text) for word in pack.match)
+    ]
+    return mix(found) if found else PACKS["general"]

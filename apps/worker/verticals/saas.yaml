@@ -1,0 +1,11 @@
+name: saas
+version: 1
+match: [saas, software product, app, platform, subscription software]
+pillars:
+  - {name: Features, share: 0.35, content_types: [feature, announcement]}
+  - {name: Ways to use it, share: 0.30, content_types: [how_to, checklist, faq]}
+  - {name: Choosing well, share: 0.15, content_types: [comparison, myth_fact]}
+  - {name: Trust, share: 0.20, content_types: [testimonial, case_study]}
+claims:
+  block: [best_in, unnamed_client, false_urgency]
+tone: [plain, specific, say only what ships today]

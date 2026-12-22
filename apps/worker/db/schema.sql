@@ -396,6 +396,7 @@ CREATE TABLE sources (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   brand_id UUID NOT NULL REFERENCES brands(id),
   url TEXT NOT NULL,
+  story TEXT,  -- sources on the same story share this name
   publisher TEXT,
   title TEXT,
   published_at TIMESTAMPTZ,

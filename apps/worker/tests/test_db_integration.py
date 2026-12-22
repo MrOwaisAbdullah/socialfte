@@ -337,3 +337,25 @@ async def test_database_refuses_another_brands_photo(empty):
         await conn.execute(
             "INSERT INTO posts (brand_id, platform, format, state, asset_id) VALUES ($1, 'facebook', 'image', 'review', $2)",
             first, asset)
+
+
+@pytest.mark.asyncio
+async def test_only_drafts_past_their_date_leave_the_queue(publishing):
+    import hashlib
+
+    from db.models import FIRST_BRAND, DraftVersion
+    from engine import sources
+
+    Session = publishing["Session"]
+    old = await _add(Session, state="review")
+    fresh = await _add(Session, state="review")
+    async with Session() as s:
+        for post_id, when in ((old, "2000-01-01T00:00:00+00:00"), (fresh, "2999-01-01T00:00:00+00:00")):
+            s.add(DraftVersion(brand_id=FIRST_BRAND, post_id=post_id, version=1, content={"expires_at": when},
+                               created_by="engine", content_hash=hashlib.sha256(when.encode()).hexdigest()))
+        await s.commit()
+    with patch.object(sources, "SessionLocal", Session), patch.object(sources, "write_audit", AsyncMock()), \
+         patch.object(sources, "fetch_new", AsyncMock()):
+        await sources.read_and_expire()
+    assert (await _read(Session, old))[0].state == "rejected"
+    assert (await _read(Session, fresh))[0].state == "review"

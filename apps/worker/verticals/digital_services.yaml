@@ -1,0 +1,11 @@
+name: digital_services
+version: 1
+match: [agency, digital services, digital marketing, web development, software house, it services, design studio, seo]
+pillars:
+  - {name: Problems and fixes, share: 0.35, content_types: [service, how_to, myth_fact]}
+  - {name: How we work, share: 0.25, content_types: [behind_the_scenes, checklist]}
+  - {name: Results, share: 0.20, content_types: [case_study, testimonial]}
+  - {name: Choosing well, share: 0.20, content_types: [comparison, faq]}
+claims:
+  block: [best_in, unnamed_client]
+tone: [plain, specific, no pressure, no jargon]
