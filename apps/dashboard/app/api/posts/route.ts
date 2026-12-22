@@ -13,6 +13,7 @@ import { posts, templates } from '@/lib/db/schema';
 import { getDailyCap } from '@/lib/cap-limits';
 import { PLATFORM_FORMATS } from '@/lib/platform-formats';
 import { currentBrand } from '@/lib/brand';
+import { partsIn } from '@/lib/zone';
 
 // A post's calendar day: the day it actually went out (publishedAt) if it
 // has, otherwise the day it's scheduled for, otherwise the day it was
@@ -162,6 +163,9 @@ export async function GET(request: NextRequest) {
   const weekStart = mondayOf(new Date(weekStartParam!));
   const weekEnd = new Date(weekStart);
   weekEnd.setUTCDate(weekEnd.getUTCDate() + 7);
+  // The brand's days start and end up to a day away from UTC's, so look a day wider.
+  const from = new Date(weekStart.getTime() - 86_400_000);
+  const to = new Date(weekEnd.getTime() + 86_400_000);
 
   // Over-fetches slightly (a row matching only on createdAt when its real
   // displayDate() falls elsewhere gets pulled in) — harmless at this
@@ -185,9 +189,9 @@ export async function GET(request: NextRequest) {
         mine,
         eq(posts.isTest, false),
         or(
-          and(gte(posts.publishedAt, weekStart), lt(posts.publishedAt, weekEnd)),
-          and(gte(posts.scheduledAt, weekStart), lt(posts.scheduledAt, weekEnd)),
-          and(gte(posts.createdAt, weekStart), lt(posts.createdAt, weekEnd))
+          and(gte(posts.publishedAt, from), lt(posts.publishedAt, to)),
+          and(gte(posts.scheduledAt, from), lt(posts.scheduledAt, to)),
+          and(gte(posts.createdAt, from), lt(posts.createdAt, to))
         )
       )
     );
@@ -202,7 +206,7 @@ export async function GET(request: NextRequest) {
         const dayPlatformPosts = weekPosts.filter((p) => {
           if (p.platform !== platform) return false;
           const d = displayDate(p);
-          return d ? d.toISOString().slice(0, 10) === dateStr : false;
+          return d ? partsIn(d, brand.timezone).date === dateStr : false;
         });
         const count = dayPlatformPosts.filter((p) => ACTIVE_STATES.includes(p.state)).length;
         // Cap depends on format (Instagram stories differ) — use the most
@@ -216,6 +220,7 @@ export async function GET(request: NextRequest) {
             posts: dayPlatformPosts.map((p) => ({
               ...p,
               scheduledAt: p.scheduledAt?.toISOString() ?? null,
+              time: p.scheduledAt ? partsIn(p.scheduledAt, brand.timezone).time : null,
             })),
           },
         ];
@@ -225,5 +230,5 @@ export async function GET(request: NextRequest) {
     return { date: dateStr, platforms };
   });
 
-  return NextResponse.json({ weekStart: weekStart.toISOString().slice(0, 10), platforms: PLATFORMS, days });
+  return NextResponse.json({ weekStart: weekStart.toISOString().slice(0, 10), timezone: brand.timezone, platforms: PLATFORMS, days });
 }

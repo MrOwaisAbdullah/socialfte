@@ -136,8 +136,8 @@ in its phase. B-numbers refer to audit.md. Write the failing test first for ever
   - Status: Done: publish now or schedule, reject with a reason, undo until sending starts.
 - [x] T054 [P] [US6] Platform previews with safe areas and grid crop
   - Status: Done: covered edges and profile grid crop over the image.
-- [ ] T055 [P] [US6] Plan screen in brand time zone, with non-drag rescheduling (B44)
-  - Status: Partly done: a post can be moved by date and time without dragging. Times are shown in the device's clock, not the brand's zone.
+- [x] T055 [P] [US6] Plan screen in brand time zone, with non-drag rescheduling (B44)
+  - Status: Done. Days, times and the daily limit follow the brand's time zone, and a post can be moved without dragging.
 - [x] T056 [P] [US6] Library: media, facts, sources
   - Status: Done for media and facts, grouped under Library. Sources wait for T071.
 - [x] T057 [P] [US6] Settings and setup covering the full brand profile, with live samples (B45, B46)

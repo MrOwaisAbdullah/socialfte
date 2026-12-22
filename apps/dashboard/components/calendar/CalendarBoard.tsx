@@ -7,6 +7,7 @@
 // dependency needed for a grid this simple.
 import { useEffect, useState } from 'react';
 import AddToCalendarModal from './AddToCalendarModal';
+import { fromZone } from '@/lib/zone';
 
 type PostSummary = {
   id: string;
@@ -16,6 +17,7 @@ type PostSummary = {
   caption: string | null;
   renderUrl: string | null;
   scheduledAt: string | null;
+  time: string | null; // on the brand's clock
 };
 
 type DayColumn = {
@@ -25,6 +27,7 @@ type DayColumn = {
 
 type WeekData = {
   weekStart: string;
+  timezone: string;
   platforms: string[];
   days: DayColumn[];
 };
@@ -97,8 +100,7 @@ export default function CalendarBoard({ initialWeekStart }: { initialWeekStart: 
     const existing = data?.days
       .flatMap((d) => d.platforms[platform]?.posts ?? [])
       .find((p) => p.id === postId);
-    const time = existing?.scheduledAt ? existing.scheduledAt.slice(11, 19) : '12:00:00';
-    const scheduledAt = `${date}T${time}Z`;
+    const scheduledAt = fromZone(date, existing?.time ?? '12:00', data!.timezone).toISOString();
 
     const resp = await fetch(`/api/posts/${postId}`, {
       method: 'PATCH',
@@ -150,7 +152,7 @@ export default function CalendarBoard({ initialWeekStart }: { initialWeekStart: 
           </button>
         </div>
         <span className="font-body text-sm text-muted">
-          Week of {formatDayLabel(data.weekStart)}
+          Week of {formatDayLabel(data.weekStart)}, {data.timezone} time
         </span>
       </div>
 
@@ -239,7 +241,7 @@ export default function CalendarBoard({ initialWeekStart }: { initialWeekStart: 
                             className={`w-full cursor-grab rounded-md border border-dark/10 px-2 py-1.5 text-left font-body text-xs ${STATE_COLORS[post.state] ?? 'bg-dark/10 text-dark'} hover:opacity-80`}
                           >
                             <span className="block truncate">{post.caption?.slice(0, 40) || post.format}</span>
-                            <span className="block text-[10px] opacity-70">{post.state}</span>
+                            <span className="block text-[10px] opacity-70">{post.time ? `${post.time} · ` : ''}{post.state}</span>
                           </button>
                         ))}
                       </div>
@@ -292,7 +294,7 @@ export default function CalendarBoard({ initialWeekStart }: { initialWeekStart: 
                 const resp = await fetch(`/api/posts/${selected.id}`, {
                   method: 'PATCH',
                   headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify({ scheduledAt: new Date(value).toISOString() }),
+                  body: JSON.stringify({ scheduledAt: fromZone(value.slice(0, 10), value.slice(11, 16), data.timezone).toISOString() }),
                 });
                 if (!resp.ok) return setToast('Failed to reschedule post.');
                 setSelected(null);
@@ -300,7 +302,7 @@ export default function CalendarBoard({ initialWeekStart }: { initialWeekStart: 
               }}
             >
               <label className="flex flex-col gap-1 font-body text-xs text-muted">
-                Move to (this device’s clock)
+                Move to ({data.timezone} time)
                 <input type="datetime-local" name="when" required className="min-h-11 rounded-md border border-dark/20 bg-white px-3 font-body text-sm text-dark" />
               </label>
               <button className="min-h-11 self-start rounded-md bg-primary px-4 font-body text-sm font-medium text-light">Move</button>
@@ -313,6 +315,7 @@ export default function CalendarBoard({ initialWeekStart }: { initialWeekStart: 
         <AddToCalendarModal
           date={addTarget.date}
           platform={addTarget.platform}
+          timezone={data.timezone}
           onClose={() => setAddTarget(null)}
           onAdded={async () => {
             setAddTarget(null);

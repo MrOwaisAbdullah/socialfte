@@ -139,3 +139,11 @@ test('results say nothing until there are enough, then compare kinds of post', a
   assert.equal(found.groups[0].verdict, 'does better than usual');
   assert.equal(found.groups[1].verdict, 'does worse than usual');
 });
+
+test("a time typed in the brand's zone is the same moment everywhere", async () => {
+  const { fromZone, partsIn } = await import('../lib/zone.ts');
+  assert.equal(fromZone('2026-10-05', '12:00', 'Asia/Karachi').toISOString(), '2026-10-05T07:00:00.000Z');
+  // 9 in the evening UTC is already the next day in Karachi.
+  assert.deepEqual(partsIn(new Date('2026-10-05T21:00:00Z'), 'Asia/Karachi'), { date: '2026-10-06', time: '02:00' });
+  assert.equal(fromZone('2026-07-01', '09:30', 'Europe/London').toISOString(), '2026-07-01T08:30:00.000Z');
+});

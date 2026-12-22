@@ -12,6 +12,7 @@
 //    the post onto this platform/date via POST /api/posts/[id]/duplicate
 //    instead of moving it, since the source post's own slot must stay put.
 import { useEffect, useState } from 'react';
+import { fromZone, partsIn } from '@/lib/zone';
 
 type SchedulablePost = {
   id: string;
@@ -39,21 +40,23 @@ const STATE_COLORS: Record<string, string> = {
   skipped: 'bg-dark/10 text-muted',
 };
 
-function formatScheduled(iso: string | null): string {
+function formatScheduled(iso: string | null, timeZone: string): string {
   if (!iso) return 'Not yet scheduled';
   const d = new Date(iso);
-  return `Currently: ${d.toLocaleDateString('en-US', { day: 'numeric', month: 'short', timeZone: 'UTC' })}`;
+  return `Currently: ${d.toLocaleDateString('en-US', { day: 'numeric', month: 'short', timeZone })}`;
 }
 
 function PostRow({
   post,
   busy,
   onAdd,
+  timezone,
   crossPublish,
 }: {
   post: SchedulablePost;
   busy: boolean;
   onAdd: () => void;
+  timezone: string;
   crossPublish?: boolean;
 }) {
   return (
@@ -68,7 +71,7 @@ function PostRow({
           {crossPublish ? `From ${PLATFORM_LABELS[post.platform] ?? post.platform} · ` : ''}
           <span className={`rounded px-1.5 py-0.5 ${STATE_COLORS[post.state] ?? 'bg-dark/10 text-dark'}`}>{post.state}</span>
           {' · '}
-          {formatScheduled(post.scheduledAt)}
+          {formatScheduled(post.scheduledAt, timezone)}
         </p>
       </div>
       <button
@@ -85,11 +88,13 @@ function PostRow({
 export default function AddToCalendarModal({
   date,
   platform,
+  timezone,
   onClose,
   onAdded,
 }: {
   date: string;
   platform: string;
+  timezone: string;
   onClose: () => void;
   onAdded: () => void;
 }) {
@@ -123,11 +128,11 @@ export default function AddToCalendarModal({
   async function handleReschedule(post: SchedulablePost) {
     setBusyId(post.id);
     setError(null);
-    const time = post.scheduledAt ? post.scheduledAt.slice(11, 19) : '12:00:00';
+    const time = post.scheduledAt ? partsIn(new Date(post.scheduledAt), timezone).time : '12:00';
     const resp = await fetch(`/api/posts/${post.id}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ scheduledAt: `${date}T${time}Z` }),
+      body: JSON.stringify({ scheduledAt: fromZone(date, time, timezone).toISOString() }),
     });
     setBusyId(null);
     if (!resp.ok) {
@@ -140,11 +145,11 @@ export default function AddToCalendarModal({
   async function handleCrossPublish(post: SchedulablePost) {
     setBusyId(post.id);
     setError(null);
-    const time = post.scheduledAt ? post.scheduledAt.slice(11, 19) : '12:00:00';
+    const time = post.scheduledAt ? partsIn(new Date(post.scheduledAt), timezone).time : '12:00';
     const resp = await fetch(`/api/posts/${post.id}/duplicate`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ platform, scheduledAt: `${date}T${time}Z` }),
+      body: JSON.stringify({ platform, scheduledAt: fromZone(date, time, timezone).toISOString() }),
     });
     setBusyId(null);
     if (!resp.ok) {
@@ -196,7 +201,7 @@ export default function AddToCalendarModal({
                 <p className="font-body text-sm text-muted">No eligible posts for this platform.</p>
               ) : (
                 posts.map((post) => (
-                  <PostRow key={post.id} post={post} busy={busyId === post.id} onAdd={() => handleReschedule(post)} />
+                  <PostRow key={post.id} timezone={timezone} post={post} busy={busyId === post.id} onAdd={() => handleReschedule(post)} />
                 ))
               )}
             </div>
@@ -212,6 +217,7 @@ export default function AddToCalendarModal({
               ) : (
                 crossPosts.map((post) => (
                   <PostRow
+                    timezone={timezone}
                     key={post.id}
                     post={post}
                     busy={busyId === post.id}

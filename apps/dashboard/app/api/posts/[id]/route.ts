@@ -5,6 +5,7 @@ import { posts, auditLog, concepts } from "@/lib/db/schema";
 import { getDailyCap } from "@/lib/cap-limits";
 import { canMove, STATE_LABELS } from "@/lib/post-states";
 import { currentBrand } from "@/lib/brand";
+import { fromZone, partsIn } from "@/lib/zone";
 
 const ACTIVE_STATES = ["review", "approved", "publishing", "publish_unknown", "tiktok_ready"];
 
@@ -111,10 +112,10 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     .set({ scheduledAt: newScheduledAt, updatedAt: new Date() })
     .where(eq(posts.id, id));
 
-  const dayStart = new Date(newScheduledAt);
-  dayStart.setUTCHours(0, 0, 0, 0);
-  const dayEnd = new Date(dayStart);
-  dayEnd.setUTCDate(dayEnd.getUTCDate() + 1);
+  // The daily limit counts the brand's day.
+  const day = partsIn(newScheduledAt, brand.timezone).date;
+  const dayStart = fromZone(day, "00:00", brand.timezone);
+  const dayEnd = fromZone(new Date(Date.parse(`${day}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10), "00:00", brand.timezone);
 
   const sameDayPosts = await db
     .select({ id: posts.id, state: posts.state })
