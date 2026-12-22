@@ -4,6 +4,7 @@ paid model only if one is set, and a provider that keeps failing is rested.
 
 The image never carries words: the layout adds them. One found to contain
 lettering is thrown away."""
+import asyncio
 import base64
 import logging
 import time
@@ -18,7 +19,8 @@ from brain import usage, vision
 from config import settings
 from db.models import UsageCost
 from db.session import SessionLocal
-from storage.r2 import upload_buffer
+from engine import cutout
+from storage.r2 import get_public_url, upload_buffer
 
 logger = logging.getLogger("worker.scenes")
 
@@ -103,12 +105,12 @@ async def _record(brand, provider: str, model: str, cost: float, outcome: str) -
         await session.commit()
 
 
-async def make(brand, topic: str) -> Scene | None:
+async def make(brand, topic: str, prompt: str | None = None) -> Scene | None:
     """None when nobody can make one now, or the result had lettering in it."""
     for provider, call in await routes(brand):
         try:
             async with httpx.AsyncClient(timeout=90.0) as client:
-                data, model, cost = await call(client, prompt_for(brand, topic))
+                data, model, cost = await call(client, prompt or prompt_for(brand, topic))
             key = f"brands/{brand.id}/scenes/{uuid.uuid4()}.jpg"
             kind = "image/png" if data[:4] == b"\x89PNG" else "image/jpeg"
             upload_buffer(key, data, kind)
@@ -125,3 +127,39 @@ async def make(brand, topic: str) -> Scene | None:
             continue
         return Scene(key, seen.focus_x, seen.focus_y, provider, model)
     return None
+
+
+# Posts about a real item, where the item itself must be the real photo.
+CUTOUT_TYPES = {"product", "offer"}
+
+
+def backdrop_for(brand) -> str:
+    return (
+        f"Empty photo backdrop for a {brand.vertical or 'small business'}: a plain wall and floor in soft natural "
+        "light. Nothing stands in the middle or lower half. No furniture, no products, no people, no text, no logos."
+    )
+
+
+async def place_product(brand, topic: str, photo) -> Scene | None:
+    """The real item on a made background. None keeps the original photo."""
+    if getattr(photo, "has_people", False) or not await routes(brand):
+        return None
+    try:
+        url = photo.r2_key if photo.r2_key.startswith("http") else get_public_url(photo.r2_key)
+        async with httpx.AsyncClient(timeout=60.0) as client:
+            original = await client.get(url)
+            original.raise_for_status()
+            product = await asyncio.to_thread(cutout.lift, original.content)
+            if product is None:
+                return None
+            scene = await make(brand, topic, backdrop_for(brand))
+            if scene is None:
+                return None
+            behind = await client.get(get_public_url(scene.r2_key))
+            behind.raise_for_status()
+        key = f"brands/{brand.id}/scenes/{uuid.uuid4()}.jpg"
+        upload_buffer(key, await asyncio.to_thread(cutout.stand, behind.content, product), "image/jpeg")
+    except Exception as e:  # the real photo is always there to fall back on
+        logger.warning("The product could not be placed on a background: %s", e)
+        return None
+    return Scene(key, 0.5, 0.65, scene.provider, scene.model, id=photo.id)

@@ -74,6 +74,10 @@ jobs:
           seconds=$(ffprobe -v error -show_entries format=duration -of csv=p=0 out/render.mp4)
           awk -v s="$seconds" 'BEGIN { exit !(s >= 6.5 && s <= 46) }' || { echo "Bad length: $seconds"; exit 1; }
           [ "$(stat -c %s out/render.mp4)" -lt 100000000 ] || { echo "File too large"; exit 1; }
+          # A second or more of an all-black picture means a scene failed to draw.
+          if ffmpeg -v info -i out/render.mp4 -vf blackdetect=d=1:pic_th=0.998:pix_th=0.02 -an -f null - 2>&1 | grep -q black_start; then
+            echo "Blank frames"; exit 1
+          fi
           if ffprobe -v error -select_streams a -show_entries stream=codec_type -of csv=p=0 out/render.mp4 | grep -q audio; then
             ffmpeg -v error -y -i out/render.mp4 -af loudnorm=I=-14:TP=-1.5:LRA=11 -c:v copy -c:a aac -b:a 160k out/level.mp4
             mv out/level.mp4 out/render.mp4

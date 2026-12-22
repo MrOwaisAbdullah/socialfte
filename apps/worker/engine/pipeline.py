@@ -85,6 +85,11 @@ async def draft_brief(brand: Brand, brief_id: uuid.UUID, seed: int | None = None
     scene = None
     if photo is None and getattr(brand, "ai_images", False) is True and brief.content_type in scenes.SCENE_TYPES:
         photo = scene = await scenes.make(brand, topic)
+    elif (photo is not None and getattr(brand, "ai_images", False) is True
+          and brief.content_type in scenes.CUTOUT_TYPES and seed % 2 == 0):
+        placed = await scenes.place_product(brand, topic, photo)
+        if placed is not None:
+            photo = scene = placed
     tokens = await _build_brand_tokens(brand)
     brand_tokens = {k: v for k, v in tokens.items() if k not in ("id", "profile") and v is not None}
 
