@@ -19,6 +19,7 @@ export type FamilyProps = {
   support?: string;
   cta?: string;
   points?: string[];
+  icons?: string[]; // one concept per point, from lib/design/icons.ts
   imageUrl?: string;
   focus?: string; // where the photo's subject sits, as CSS object-position
   price?: string;

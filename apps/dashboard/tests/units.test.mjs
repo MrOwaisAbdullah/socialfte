@@ -98,3 +98,10 @@ test('every colour role stays readable, whatever the brand palette', () => {
     }
   }
 });
+
+test('every icon concept has an icon, and the worker knows the same list', async () => {
+  const { readFileSync } = await import('node:fs');
+  const code = readFileSync(new URL('../lib/design/icons.ts', import.meta.url), 'utf8').split('ICONS: Record<string, LucideIcon> = {')[1];
+  const { icons } = JSON.parse(readFileSync(new URL('../../../packages/templates/registry.json', import.meta.url)));
+  assert.deepEqual([...code.matchAll(/(\w+): [A-Z]\w+[,\n]/g)].map((m) => m[1]), icons);
+});

@@ -9,6 +9,7 @@ from brain import usage
 from brain.base import MODEL_MAP, load_prompt, model
 from brain.profile import brand_profile
 from config import settings
+from templates import ICONS
 from engine.guard import check
 from engine.packs import Pack
 
@@ -44,6 +45,7 @@ class Message(BaseModel):
     right_title: str
     left: list[str]
     right: list[str]
+    point_icons: list[str]  # one concept per body point, or empty
     caption: Captions
     video_title: str
     hashtags: list[str]
@@ -131,6 +133,7 @@ async def write(brand, brief: dict, facts: list, pack: Pack, *, photo=None,
         + ", ".join(f"{ {'point': 'each body point', 'row': 'each row', 'leftTitle': 'left_title', 'rightTitle': 'right_title'}.get(k, k)} {v}"
                     for k, v in limits.items() if k not in ("badge", "badgeLabel", "price", "validity", "attribution", "number", "source", "slide"))
         + ". Leave every other image field empty."
+        + (f" point_icons: for each body point one of {', '.join(ICONS)}, or an empty string." if "point" in limits else "")
     )
     wrong: list[str] = []
     for _ in range(settings.LLM_MAX_RETRIES + 1):

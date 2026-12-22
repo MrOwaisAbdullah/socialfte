@@ -1,4 +1,5 @@
 // The families where the words are the design.
+import { ICONS } from '@/lib/design/icons';
 import { resolveAspect } from '../templates/aspect';
 import { roles } from '@/lib/design/tokens';
 import { Button, Canvas, Eyebrow, Footer, Headline, Icon, Mark, Photo, Support, headlineSize, look, type FamilyProps, type Look } from './parts';
@@ -106,18 +107,21 @@ export function Checklist(p: FamilyProps) {
         listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', justifyContent: 'center',
         gap: p.aspect === 'square' ? 14 : 22, flex: photo ? '0 0 auto' : '1 1 0',
       }}>
-        {points.map((point) => (
+        {points.map((point, i) => {
+          const Concept = ICONS[p.icons?.[i] ?? ''];
+          return (
           <li key={point} style={{
             display: 'flex', alignItems: 'center', gap: 24, background: `${l.colors.text}0C`, borderRadius: 18,
             padding: p.aspect === 'square' ? '12px 24px' : l.urdu ? '20px 28px' : '32px 32px', fontFamily: l.body, fontSize: l.square || l.urdu ? 34 : 40,
             lineHeight: l.urdu ? 1.9 : 1.3, color: l.colors.text,
           }}>
             <span style={{ width: 52, height: 52, borderRadius: '50%', background: l.colors.button, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-              <Icon name="check" color={l.colors.buttonText} size={30} />
+              {Concept ? <Concept size={30} color={l.colors.buttonText} /> : <Icon name="check" color={l.colors.buttonText} size={30} />}
             </span>
             {point}
           </li>
-        ))}
+          );
+        })}
       </ul>
       <Footer cta={p.cta} l={l} />
     </Canvas>

@@ -1,4 +1,5 @@
 // The families built around a photo.
+import { ICONS } from '@/lib/design/icons';
 import { resolveAspect } from '../templates/aspect';
 import { Badge, Canvas, Eyebrow, Footer, Headline, Mark, Photo, Support, look, type FamilyProps } from './parts';
 
@@ -190,7 +191,12 @@ export function SpecGrid(p: FamilyProps) {
               display: 'flex', gap: 16, alignItems: 'center', borderTop: `2px solid ${l.colors.line}`, padding: l.square ? '10px 0' : '16px 0',
               fontFamily: l.body, fontSize: 30, lineHeight: l.urdu ? 2 : 1.3, color: l.colors.text,
             }}>
-              <span style={{ fontFamily: p.brand.fonts.heading, fontSize: 40, color: l.colors.emphasis }}>{i + 1}</span>
+              {(() => {
+                const Concept = ICONS[p.icons?.[i] ?? ''];
+                return Concept
+                  ? <Concept size={38} color={l.colors.emphasis} style={{ flexShrink: 0 }} />
+                  : <span style={{ fontFamily: p.brand.fonts.heading, fontSize: 40, color: l.colors.emphasis }}>{i + 1}</span>;
+              })()}
               {point}
             </li>
           ))}

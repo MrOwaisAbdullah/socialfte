@@ -1,6 +1,7 @@
 'use client';
 
 import { FormEvent, useCallback, useEffect, useState } from 'react';
+import { FONT_PAIRS, pairOf } from '@/lib/brand-fields';
 import AgentKeys from '@/components/brands/AgentKeys';
 
 type Brand = Record<string, unknown> & {
@@ -76,7 +77,8 @@ export default function BrandsPage() {
     const form = new FormData(event.currentTarget);
     const changes: Record<string, string> = {};
     for (const [key, value] of form.entries()) {
-      const before = key === 'guide' ? (brand.voice?.guide ?? '') : String(brand[key] ?? '');
+      const before = key === 'guide' ? (brand.voice?.guide ?? '')
+        : key === 'fontPair' ? pairOf(brand.fontHeading) : String(brand[key] ?? '');
       if (String(value) !== before) changes[key] = String(value);
     }
     if (Object.keys(changes).length === 0) return setMessage('Nothing changed.');
@@ -117,6 +119,13 @@ export default function BrandsPage() {
                 <input name={key} defaultValue={String(brand[key] ?? '')} placeholder={hint} className={INPUT} />
               </label>
             ))}
+            <label className="flex flex-col gap-1 font-body text-sm text-dark">
+              Type style on post images
+              <select name="fontPair" defaultValue={pairOf(brand.fontHeading)} className={INPUT}>
+                <option value="">Default</option>
+                {Object.entries(FONT_PAIRS).map(([key, pair]) => <option key={key} value={key}>{pair.label}</option>)}
+              </select>
+            </label>
             <label className="flex flex-col gap-1 font-body text-sm text-dark">
               Caption language
               <select name="captionLanguage" defaultValue={String(brand.captionLanguage ?? '')} className={INPUT}>

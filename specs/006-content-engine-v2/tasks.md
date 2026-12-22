@@ -79,7 +79,8 @@ in its phase. B-numbers refer to audit.md. Write the failing test first for ever
   - Status: Done as a module with tests against a faked model. Not yet tried with a real one.
 - [x] T036 [US2] Guard: claims, language, banned phrases, punctuation, with safe and unsafe examples
   - Status: Done as a module with safe and unsafe examples. Not wired in until the new writer exists.
-- [ ] T037 [US3] Token system: colour roles, contrast fallback, font pairs, Urdu font
+- [x] T037 [US3] Token system: colour roles, contrast fallback, font pairs, Urdu font
+  - Status: Done. Four font pairs, chosen on the Brands page, plus Urdu.
   - Status: Colour roles, contrast fallback and the Urdu font are done. Choosable font pairs are not.
 - [x] T038 [P] [US3] Families 1 to 3 and 10 to 11 (photo and product)
   - Status: Done. Measured in feed, square and story shapes with longest, shortest and Urdu copy. Seen only with a placeholder photo. The writer does not yet read each layout's limits (T041).
@@ -93,7 +94,8 @@ in its phase. B-numbers refer to audit.md. Write the failing test first for ever
 - [ ] T064 [US3] Protected map per image, built on upload and for existing photos
 - [ ] T065 [US3] Art director choices from fixed lists, with `must_stay_visible` taken from the brief
 - [ ] T066 [US3] Placement search with hard rules and scoring. Write the section 9 cases as tests first
-- [ ] T067 [P] [US3] Icon concept list, shared Lucide set for dashboard and Remotion, icon slots in layouts
+- [x] T067 [P] [US3] Icon concept list, shared Lucide set for dashboard and Remotion, icon slots in layouts
+  - Status: Done for stills: 37 concepts, Lucide icons on checklist and spec layouts. Reels (Remotion) do not use them yet.
 - [ ] T068 [US3] Owner reference board, and tuning of scores against owner choices
 - [ ] T049 [US3] AI image step: text-free scenes, real product cut-outs, checks, labels, cost record
 - [x] T041 [US3] Layout scoring and choice, with stored scores and seed (B15)

@@ -38,7 +38,7 @@ function content(limits, long, words) {
     if (limits[key]) props[key] = long ? (LONGEST[key]?.slice(0, limits[key]) ?? text(limits[key])) : short;
   }
   const rows = (count, length) => Array.from({ length: count }, (_, i) => `${i + 1} ${text(length - 2)}`);
-  if (limits.point) props.points = rows(long ? 5 : 3, limits.point);
+  if (limits.point) [props.points, props.icons] = [rows(long ? 5 : 3, limits.point), ['delivery', 'warranty', '', 'size', 'time']];
   if (limits.row) [props.left, props.right] = [rows(long ? 4 : 2, limits.row), rows(long ? 4 : 2, limits.row)];
   return props;
 }

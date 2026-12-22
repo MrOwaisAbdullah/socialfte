@@ -1,6 +1,16 @@
 // What the brand form may change, and what each value must look like. Colours and
 // addresses end up inside rendered pages, so nothing is taken on trust.
 
+// Font pairs a brand can choose. Every variable is loaded in app/layout.tsx.
+export const FONT_PAIRS: Record<string, { label: string; heading: string; body: string }> = {
+  editorial: { label: 'Editorial serif', heading: 'var(--font-heading), Georgia, serif', body: 'var(--font-body), Arial, sans-serif' },
+  warm: { label: 'Warm serif', heading: 'var(--font-fraunces), Georgia, serif', body: 'var(--font-body), Arial, sans-serif' },
+  modern: { label: 'Modern sans', heading: 'var(--font-jakarta), Arial, sans-serif', body: 'var(--font-jakarta), Arial, sans-serif' },
+  classic: { label: 'Classic contrast', heading: 'var(--font-playfair), Georgia, serif', body: 'var(--font-jakarta), Arial, sans-serif' },
+};
+
+export const pairOf = (heading: unknown) => Object.keys(FONT_PAIRS).find((key) => FONT_PAIRS[key].heading === heading) ?? '';
+
 export type BrandUpdate = Record<string, unknown> & { guide?: string };
 
 const TEXT: Record<string, number> = {
@@ -32,7 +42,12 @@ export function parseBrandUpdate(body: unknown): { values: BrandUpdate } | { err
     if (typeof raw !== 'string') return { error: `${key} must be text.` };
     const value = raw.trim();
 
-    if (key in TEXT) {
+    if (key === 'fontPair') {
+      const pair = FONT_PAIRS[value];
+      if (value && !pair) return { error: 'Unknown type style.' };
+      values.fontHeading = pair?.heading ?? null;
+      values.fontBody = pair?.body ?? null;
+    } else if (key in TEXT) {
       if (value.length > TEXT[key]) return { error: `${key} is too long.` };
       if (key === 'name' && !value) return { error: 'A brand needs a name.' };
       values[key] = value || null;

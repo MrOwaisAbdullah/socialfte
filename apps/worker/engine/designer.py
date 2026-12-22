@@ -3,7 +3,7 @@ facts rather than from the writer. The scores and seed are kept (B15)."""
 import random
 import re
 
-from templates import FAMILIES
+from templates import FAMILIES, ICONS
 
 # content type -> layouts that can carry it
 _PRODUCT = ["photo_hero", "framed_product", "shape_window", "circle_window", "split_panel", "magazine",
@@ -119,6 +119,8 @@ def props(family: str, message, facts: list, photo_url: str | None, limits: dict
     out |= {key: text for key, text in written.items() if key in limits and text}
     if "point" in limits:
         out["points"] = message.body_points
+        # An unknown concept means no icon, never a guess.
+        out["icons"] = [name if name in ICONS else "" for name in message.point_icons]
     if "row" in limits:
         out["left"], out["right"] = message.left, message.right
     if family in PHOTO_FAMILIES or family in ("checklist", "news_card", "quote_card"):

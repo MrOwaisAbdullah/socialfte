@@ -22,6 +22,7 @@
     {"slug": "before-after", "name": "Before After", "still": true, "video": "FabricDetail"}
   ],
   "otherCompositions": ["BrandProof"],
+  "icons": ["delivery", "warranty", "size", "build", "repair", "time", "date", "place", "call", "payment", "price", "discount", "clean", "natural", "water", "sunlight", "heat", "quality", "care", "people", "study", "reading", "health", "home", "building", "furniture", "gift", "package", "idea", "search", "setup", "speed", "security", "mobile", "computer", "growth", "message"],
   "families": {
     "photo_hero": {"limits": {"headline": 42, "eyebrow": 24, "support": 90, "cta": 20, "badge": 5, "badgeLabel": 8}, "limitsUr": {"headline": 36, "eyebrow": 20, "support": 60, "cta": 18, "badge": 5, "badgeLabel": 8}},
     "framed_product": {"limits": {"headline": 42, "eyebrow": 24, "support": 90, "cta": 20, "badge": 5, "badgeLabel": 8}, "limitsUr": {"headline": 26, "eyebrow": 20, "support": 45, "cta": 18, "badge": 5}},

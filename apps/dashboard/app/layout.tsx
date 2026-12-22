@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { Instrument_Serif, Archivo, Noto_Nastaliq_Urdu, Oswald } from 'next/font/google';
+import { Instrument_Serif, Archivo, Noto_Nastaliq_Urdu, Oswald, Fraunces, Plus_Jakarta_Sans, Playfair_Display } from 'next/font/google';
 import './globals.css';
 
 // Brand fonts (BRAND.md). Only the weights actually used — Instrument Serif
@@ -18,6 +18,11 @@ const body = Archivo({
 
 // Condensed face for the bold headline style in post layouts.
 const display = Oswald({ subsets: ['latin'], weight: ['600'], variable: '--font-display', preload: false });
+
+// The other font pairs a brand can choose (lib/design/fonts.ts).
+const fraunces = Fraunces({ subsets: ['latin'], variable: '--font-fraunces', preload: false });
+const jakarta = Plus_Jakarta_Sans({ subsets: ['latin'], variable: '--font-jakarta', preload: false });
+const playfair = Playfair_Display({ subsets: ['latin'], variable: '--font-playfair', preload: false });
 
 // Only downloaded by a page that sets Urdu text.
 const urdu = Noto_Nastaliq_Urdu({
@@ -44,7 +49,7 @@ export const metadata: Metadata = {
 // (FR-015).
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${heading.variable} ${body.variable} ${urdu.variable} ${display.variable}`}>
+    <html lang="en" className={`${heading.variable} ${body.variable} ${urdu.variable} ${display.variable} ${fraunces.variable} ${jakarta.variable} ${playfair.variable}`}>
       <body className="min-h-dvh bg-light font-body text-dark antialiased">
         {children}
       </body>
