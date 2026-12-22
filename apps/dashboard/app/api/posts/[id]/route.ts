@@ -4,6 +4,7 @@ import { db } from "@/lib/db/client";
 import { posts, auditLog, concepts } from "@/lib/db/schema";
 import { getDailyCap } from "@/lib/cap-limits";
 import { canMove, STATE_LABELS } from "@/lib/post-states";
+import { currentBrand } from "@/lib/brand";
 
 const ACTIVE_STATES = ["review", "approved", "publishing", "publish_unknown", "tiktok_ready"];
 
@@ -17,7 +18,11 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     return NextResponse.json({ error: "invalid JSON body" }, { status: 400 });
   }
 
-  const [existing] = await db.select().from(posts).where(eq(posts.id, id));
+  const brand = await currentBrand();
+  const [existing] = await db
+    .select()
+    .from(posts)
+    .where(and(eq(posts.id, id), eq(posts.brandId, brand.id)));
   if (!existing) {
     return NextResponse.json({ error: "post not found" }, { status: 404 });
   }
@@ -50,6 +55,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     }
 
     await db.insert(auditLog).values({
+      brandId: brand.id,
       actor: "dashboard",
       action: `post_${body.state}`,
       subjectId: id,
@@ -70,6 +76,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
         .where(eq(concepts.id, existing.conceptId));
 
       await db.insert(auditLog).values({
+        brandId: brand.id,
         actor: "dashboard",
         action: "concept_retired",
         subjectId: existing.conceptId,
@@ -111,6 +118,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     .from(posts)
     .where(
       and(
+        eq(posts.brandId, brand.id),
         eq(posts.platform, existing.platform),
         gte(posts.scheduledAt, dayStart),
         lt(posts.scheduledAt, dayEnd)
@@ -118,9 +126,10 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     );
 
   const count = sameDayPosts.filter((p) => ACTIVE_STATES.includes(p.state)).length;
-  const cap = getDailyCap(existing.platform, existing.format);
+  const cap = getDailyCap(existing.platform, existing.format, brand.caps);
 
   await db.insert(auditLog).values({
+    brandId: brand.id,
     actor: "dashboard_calendar",
     action: "post_rescheduled",
     subjectId: id,
@@ -140,7 +149,12 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
 export async function DELETE(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
 
-  const [existing] = await db.select().from(posts).where(eq(posts.id, id)).limit(1);
+  const brand = await currentBrand();
+  const [existing] = await db
+    .select()
+    .from(posts)
+    .where(and(eq(posts.id, id), eq(posts.brandId, brand.id)))
+    .limit(1);
   if (!existing) {
     return NextResponse.json({ error: "Post not found" }, { status: 404 });
   }
@@ -148,6 +162,7 @@ export async function DELETE(_request: NextRequest, { params }: { params: Promis
   await db.delete(posts).where(eq(posts.id, id));
 
   await db.insert(auditLog).values({
+    brandId: brand.id,
     actor: "dashboard",
     action: "post_deleted",
     subjectId: id,

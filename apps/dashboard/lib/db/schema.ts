@@ -13,6 +13,7 @@ import {
   jsonb,
   vector,
   index,
+  numeric,
 } from 'drizzle-orm/pg-core';
 
 // EMBED_DIMENSIONS (docs/socialfte-spec-v2.md §7) — currently 1536
@@ -30,6 +31,7 @@ export const assets = pgTable(
   'assets',
   {
     id: uuid().defaultRandom().primaryKey(),
+    brandId: uuid('brand_id').notNull(),
     r2Key: text('r2_key').notNull(),
     originalFilename: text('original_filename'),
     piece: text(),
@@ -55,6 +57,7 @@ export const concepts = pgTable(
   'concepts',
   {
     id: uuid().defaultRandom().primaryKey(),
+    brandId: uuid('brand_id').notNull(),
     assetId: uuid('asset_id').references(() => assets.id).notNull(),
     conceptType: text('concept_type').notNull(),
     headlines: jsonb().notNull().$type<string[]>(),
@@ -81,6 +84,7 @@ export const posts = pgTable(
   'posts',
   {
     id: uuid().defaultRandom().primaryKey(),
+    brandId: uuid('brand_id').notNull(),
     platform: text().notNull(),
     format: text().notNull(),
     state: text().notNull(),
@@ -108,6 +112,7 @@ export const publications = pgTable(
   'publications',
   {
     id: uuid().defaultRandom().primaryKey(),
+    brandId: uuid('brand_id').notNull(),
     postId: uuid('post_id').references(() => posts.id, { onDelete: 'set null' }),
     platform: text().notNull(),
     status: text().notNull().default('sending'),
@@ -121,6 +126,7 @@ export const publications = pgTable(
 
 export const metrics = pgTable('metrics', {
   id: uuid().defaultRandom().primaryKey(),
+  brandId: uuid('brand_id').notNull(),
   postId: uuid('post_id').notNull().references(() => posts.id),
   window: text().notNull(),
   reach: integer(),
@@ -136,6 +142,7 @@ export const auditLog = pgTable(
   'audit_log',
   {
     id: uuid().defaultRandom().primaryKey(),
+    brandId: uuid('brand_id'),
     actor: text().notNull(),
     action: text().notNull(),
     subjectId: text('subject_id'),
@@ -204,4 +211,60 @@ export const brandConfig = pgTable('brand_config', {
     .default(sql`ARRAY['facebook', 'instagram', 'youtube_shorts', 'tiktok']::text[]`),
   setupComplete: boolean('setup_complete').notNull().default(false),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const brands = pgTable('brands', {
+  id: uuid().defaultRandom().primaryKey(),
+  slug: text().notNull().unique(),
+  name: text(),
+  status: text().notNull().default('setup'),
+  tagline: text(),
+  primaryColor: text('primary_color'),
+  accentColor: text('accent_color'),
+  lightColor: text('light_color'),
+  darkColor: text('dark_color'),
+  mutedColor: text('muted_color'),
+  secondaryColor: text('secondary_color'),
+  inkColor: text('ink_color'),
+  fontHeading: text('font_heading'),
+  fontBody: text('font_body'),
+  logoUrl: text('logo_url'),
+  socialHandle: text('social_handle'),
+  phone: text(),
+  website: text(),
+  showBrandMark: boolean('show_brand_mark').notNull().default(true),
+  captionLanguage: text('caption_language'),
+  targetPlatforms: text('target_platforms').array(),
+  setupComplete: boolean('setup_complete').notNull().default(false),
+  timezone: text().notNull().default('Asia/Karachi'),
+  vertical: text(),
+  about: text(),
+  voice: jsonb().$type<{ guide?: string }>(),
+  caps: jsonb().$type<Record<string, number>>(),
+  monthlyBudgetUsd: numeric('monthly_budget_usd'),
+  publishingPaused: boolean('publishing_paused').notNull().default(false),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+// Never select secret_encrypted here: only the worker can read a token.
+export const socialAccounts = pgTable('social_accounts', {
+  id: uuid().defaultRandom().primaryKey(),
+  brandId: uuid('brand_id').notNull(),
+  platform: text().notNull(),
+  externalAccountId: text('external_account_id').notNull().default(''),
+  displayName: text('display_name'),
+  expiresAt: timestamp('expires_at', { withTimezone: true }),
+  status: text().notNull().default('active'),
+});
+
+export const agentKeys = pgTable('agent_keys', {
+  id: uuid().defaultRandom().primaryKey(),
+  name: text().notNull(),
+  keyHash: text('key_hash').notNull().unique(),
+  brandIds: uuid('brand_ids').array().notNull(),
+  scopes: text().array().notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  lastUsedAt: timestamp('last_used_at', { withTimezone: true }),
+  revokedAt: timestamp('revoked_at', { withTimezone: true }),
 });

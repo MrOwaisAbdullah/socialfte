@@ -3,6 +3,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { sql } from 'drizzle-orm';
 import { db } from '@/lib/db/client';
+import { FIRST_BRAND, isUuid } from '@/lib/brand-id';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -28,6 +29,9 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
   }
 
+  const asked = request.nextUrl.searchParams.get('brandId');
+  const brandId = isUuid(asked) ? asked : FIRST_BRAND;
+
   const { rows } = await db.execute<MetricRow>(sql`
     SELECT
       m.id,
@@ -44,6 +48,7 @@ export async function GET(request: NextRequest) {
       p.published_at
     FROM metrics m
     JOIN posts p ON p.id = m.post_id
+    WHERE m.brand_id = ${brandId}
     ORDER BY m.collected_at DESC
     LIMIT 200
   `);

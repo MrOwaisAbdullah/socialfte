@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
-import { count, eq } from "drizzle-orm";
+import { and, count, eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { assets, posts } from "@/lib/db/schema";
 import { deleteObject } from "@/lib/r2";
+import { currentBrandId } from "@/lib/brand";
 
 // Manual cleanup for assets whose R2 object no longer exists — e.g. someone
 // deleted the file directly from the R2 dashboard, bypassing the app
@@ -13,7 +14,11 @@ import { deleteObject } from "@/lib/r2";
 export async function DELETE(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
 
-  const [row] = await db.select().from(assets).where(eq(assets.id, id)).limit(1);
+  const [row] = await db
+    .select()
+    .from(assets)
+    .where(and(eq(assets.id, id), eq(assets.brandId, await currentBrandId())))
+    .limit(1);
   if (!row) {
     return NextResponse.json({ error: "Asset not found" }, { status: 404 });
   }

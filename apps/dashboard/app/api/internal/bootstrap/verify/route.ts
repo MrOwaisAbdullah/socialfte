@@ -1,11 +1,12 @@
 // Bootstrap verification API — runs Step 6 checks server-side AND persists
-// what steps 1-5 collected to brand_config (previously ignored the request
+// what steps 1-5 collected to the first brand (previously ignored the request
 // body entirely and only ran a DB ping — collected brand name/tagline/colors
 // were thrown away, so nothing the wizard asked for ever took effect).
 import { NextRequest, NextResponse } from 'next/server';
 import { sql } from 'drizzle-orm';
 import { db } from '@/lib/db/client';
 import { SESSION_COOKIE, verifySessionToken } from '@/lib/session';
+import { FIRST_BRAND } from '@/lib/brand-id';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -49,19 +50,19 @@ export async function POST(request: NextRequest) {
 
   try {
     await db.execute(sql`
-      INSERT INTO brand_config (key, brand_name, tagline, primary_color, accent_color, logo_url, social_handle, show_brand_mark, caption_language, setup_complete, updated_at)
-      VALUES ('default', ${brandName}, ${tagline}, ${primaryColor}, ${accentColor}, ${logoUrl}, ${socialHandle}, ${showBrandMark}, ${captionLanguage}, ${allOk}, now())
-      ON CONFLICT (key) DO UPDATE SET
-        brand_name = EXCLUDED.brand_name,
-        tagline = EXCLUDED.tagline,
-        primary_color = EXCLUDED.primary_color,
-        accent_color = EXCLUDED.accent_color,
-        logo_url = EXCLUDED.logo_url,
-        social_handle = EXCLUDED.social_handle,
-        show_brand_mark = EXCLUDED.show_brand_mark,
-        caption_language = EXCLUDED.caption_language,
-        setup_complete = brand_config.setup_complete OR EXCLUDED.setup_complete,
+      UPDATE brands SET
+        name = ${brandName},
+        tagline = ${tagline},
+        primary_color = ${primaryColor},
+        accent_color = ${accentColor},
+        logo_url = ${logoUrl},
+        social_handle = ${socialHandle},
+        show_brand_mark = ${showBrandMark},
+        caption_language = ${captionLanguage},
+        setup_complete = setup_complete OR ${allOk},
+        status = CASE WHEN status = 'setup' AND ${allOk} THEN 'active' ELSE status END,
         updated_at = now()
+      WHERE id = ${FIRST_BRAND}
     `);
   } catch (e: unknown) {
     results.push({ test: 'Save brand config', passed: false, detail: String(e).slice(0, 200) });

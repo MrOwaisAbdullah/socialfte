@@ -9,10 +9,11 @@
 // auto-approved: it's a distinct post going out to a distinct platform/audience,
 // and "human approval before publish, no exceptions" applies per-post.
 import { NextRequest, NextResponse } from "next/server";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { posts, auditLog } from "@/lib/db/schema";
 import { isFormatCompatible } from "@/lib/platform-formats";
+import { currentBrandId } from "@/lib/brand";
 
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -31,7 +32,11 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     return NextResponse.json({ error: "scheduledAt is not a valid date" }, { status: 400 });
   }
 
-  const [source] = await db.select().from(posts).where(eq(posts.id, id));
+  const brandId = await currentBrandId();
+  const [source] = await db
+    .select()
+    .from(posts)
+    .where(and(eq(posts.id, id), eq(posts.brandId, brandId)));
   if (!source) {
     return NextResponse.json({ error: "post not found" }, { status: 404 });
   }
@@ -51,6 +56,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   const [created] = await db
     .insert(posts)
     .values({
+      brandId,
       platform: body.platform,
       format: source.format,
       state: "review",
@@ -64,6 +70,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     .returning();
 
   await db.insert(auditLog).values({
+    brandId,
     actor: "dashboard_calendar",
     action: "post_cross_published",
     subjectId: created.id,

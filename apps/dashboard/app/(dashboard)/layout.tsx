@@ -1,9 +1,11 @@
 import Link from 'next/link';
-
-// Per-client display name (FR-016) — reads from BRAND_NAME rather than
-// hardcoding one brand's wordmark, so a second client's shell doesn't need a
-// code change. Falls back to "Dashboard" if unset.
-const brandName = process.env.BRAND_NAME || 'Dashboard';
+import { asc, ne } from 'drizzle-orm';
+import { cookies } from 'next/headers';
+import BrandSwitcher from '@/components/brands/BrandSwitcher';
+import { currentBrand } from '@/lib/brand';
+import { db } from '@/lib/db/client';
+import { brands } from '@/lib/db/schema';
+import { SESSION_COOKIE, verifySessionToken } from '@/lib/session';
 
 // All content screens available in the dashboard.
 const NAV_LINKS = [
@@ -14,10 +16,25 @@ const NAV_LINKS = [
   { href: '/calendar', label: 'Calendar' },
   { href: '/performance', label: 'Performance' },
   { href: '/jobs', label: 'Jobs' },
+  { href: '/brands', label: 'Brands' },
   { href: '/settings', label: 'Settings' },
 ];
 
-export default function DashboardLayout({ children }: { children: React.ReactNode }) {
+// The sign-in page shares this layout, so no brand is read without a session.
+async function brandChoices() {
+  if (!verifySessionToken((await cookies()).get(SESSION_COOKIE)?.value)) return null;
+  try {
+    const current = await currentBrand();
+    const open = await db.select().from(brands).where(ne(brands.status, 'archived')).orderBy(asc(brands.createdAt));
+    const listed = open.some((b) => b.id === current.id) ? open : [current, ...open];
+    return { current: current.id, options: listed.map((b) => ({ id: b.id, name: b.name || b.slug })) };
+  } catch {
+    return null; // the database is not ready yet, the screens say so themselves
+  }
+}
+
+export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
+  const choices = await brandChoices();
   return (
     <>
       <a
@@ -28,8 +45,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       </a>
       <header className="border-b border-dark/10 bg-light">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-6 py-4">
-          <span className="font-heading text-2xl text-primary">{brandName}</span>
-          <nav aria-label="Main" className="flex items-center gap-5">
+          <span className="font-heading text-2xl text-primary">SocialFTE</span>
+          <nav aria-label="Main" className="flex flex-wrap items-center gap-x-5 gap-y-2">
             {NAV_LINKS.map((link) => (
               <Link
                 key={link.href}
@@ -40,7 +57,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
               </Link>
             ))}
           </nav>
-          <span className="font-body text-sm text-muted">SocialFTE dashboard</span>
+          {choices && <BrandSwitcher {...choices} />}
         </div>
       </header>
       <main id="main" className="mx-auto max-w-6xl px-6 py-8">

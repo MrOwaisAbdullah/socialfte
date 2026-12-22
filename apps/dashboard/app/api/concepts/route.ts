@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db/client';
 import { concepts, assets } from '@/lib/db/schema';
-import { eq, desc, sql } from 'drizzle-orm';
+import { and, eq, desc } from 'drizzle-orm';
+import { currentBrandId } from '@/lib/brand';
 
 // GET /api/concepts - List concepts with optional state filter
 export async function GET(request: NextRequest) {
@@ -9,7 +10,10 @@ export async function GET(request: NextRequest) {
   const state = searchParams.get('state'); // draft, approved, rejected
   const limit = parseInt(searchParams.get('limit') || '50');
 
-  const conditions = state && state !== 'all' ? eq(concepts.state, state) : undefined;
+  const conditions = and(
+    eq(concepts.brandId, await currentBrandId()),
+    state && state !== 'all' ? eq(concepts.state, state) : undefined
+  );
 
   const results = await db
     .select({
@@ -30,7 +34,7 @@ export async function GET(request: NextRequest) {
     })
     .from(concepts)
     .leftJoin(assets, eq(concepts.assetId, assets.id))
-    .where(conditions || sql`TRUE`)
+    .where(conditions)
     .orderBy(desc(concepts.createdAt))
     .limit(limit)
     .execute();

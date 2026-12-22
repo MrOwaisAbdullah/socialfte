@@ -24,7 +24,10 @@ function readCapEnv(envVar: string): number {
 }
 
 // Instagram stories have their own cap, same special case as publish_due.py.
-export function getDailyCap(platform: string, format: string): number {
+export function getDailyCap(platform: string, format: string, caps?: Record<string, number> | null): number {
+  // A brand's own cap wins, keyed as publish_due.py keys it.
+  const own = caps?.[platform === 'instagram' && format === 'story' ? 'instagram_stories' : platform];
+  if (typeof own === 'number') return own;
   if (platform === 'instagram' && format === 'story') {
     return readCapEnv('CAP_INSTAGRAM_STORIES_PER_DAY');
   }

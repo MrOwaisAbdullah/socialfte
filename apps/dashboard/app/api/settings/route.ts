@@ -1,15 +1,14 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { brandConfig } from "@/lib/db/schema";
+import { brands } from "@/lib/db/schema";
+import { currentBrand, currentBrandId } from "@/lib/brand";
 
 export async function GET() {
   try {
-    const config = await db.query.brandConfig.findFirst({
-      where: (brandConfig, { eq }) => eq(brandConfig.key, "default"),
-    });
+    const brand = await currentBrand();
 
-    const targetPlatforms = config?.targetPlatforms || ["facebook", "instagram", "youtube_shorts", "tiktok"];
+    const targetPlatforms = brand.targetPlatforms || ["facebook", "instagram", "youtube_shorts", "tiktok"];
 
     return NextResponse.json({
       targetPlatforms,
@@ -35,9 +34,9 @@ export async function POST(request: Request) {
       );
     }
 
-    await db.update(brandConfig)
-      .set({ targetPlatforms })
-      .where(eq(brandConfig.key, "default"));
+    await db.update(brands)
+      .set({ targetPlatforms, updatedAt: new Date() })
+      .where(eq(brands.id, await currentBrandId()));
 
     return NextResponse.json({ success: true });
   } catch (error) {

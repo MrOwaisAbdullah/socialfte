@@ -12,6 +12,7 @@ import { db } from '@/lib/db/client';
 import { posts, templates } from '@/lib/db/schema';
 import { getDailyCap } from '@/lib/cap-limits';
 import { PLATFORM_FORMATS } from '@/lib/platform-formats';
+import { currentBrand } from '@/lib/brand';
 
 // A post's calendar day: the day it actually went out (publishedAt) if it
 // has, otherwise the day it's scheduled for, otherwise the day it was
@@ -45,11 +46,13 @@ export async function GET(request: NextRequest) {
   const weekStartParam = request.nextUrl.searchParams.get('weekStart');
   const stateFilter = request.nextUrl.searchParams.get('state');
   const schedulable = request.nextUrl.searchParams.get('schedulable');
+  const brand = await currentBrand();
+  const mine = eq(posts.brandId, brand.id);
 
   if (schedulable) {
     const platformFilter = request.nextUrl.searchParams.get('platform');
     const crossPublishTo = request.nextUrl.searchParams.get('crossPublishTo');
-    const conditions = [notInArray(posts.state, ['published', 'failed', 'rejected', 'publishing', 'publish_unknown'])];
+    const conditions = [mine, notInArray(posts.state, ['published', 'failed', 'rejected', 'publishing', 'publish_unknown'])];
     if (crossPublishTo) {
       const compatibleFormats = PLATFORM_FORMATS[crossPublishTo] ?? [];
       if (compatibleFormats.length === 0) {
@@ -108,6 +111,7 @@ export async function GET(request: NextRequest) {
       })
       .from(posts)
       .leftJoin(templates, eq(posts.templateId, templates.id))
+      .where(mine)
       .orderBy(desc(posts.createdAt))
       .limit(100);
     return NextResponse.json(allPosts.map(p => ({ ...p, scheduledAt: p.scheduledAt?.toISOString() ?? null, createdAt: p.createdAt?.toISOString() ?? null })));
@@ -134,7 +138,7 @@ export async function GET(request: NextRequest) {
       })
       .from(posts)
       .leftJoin(templates, eq(posts.templateId, templates.id))
-      .where(eq(posts.state, stateFilter))
+      .where(and(mine, eq(posts.state, stateFilter)))
       .orderBy(desc(posts.createdAt))
       .limit(100);
     return NextResponse.json(filteredPosts.map(p => ({ ...p, scheduledAt: p.scheduledAt?.toISOString() ?? null, createdAt: p.createdAt?.toISOString() ?? null })));
@@ -163,10 +167,13 @@ export async function GET(request: NextRequest) {
     })
     .from(posts)
     .where(
-      or(
-        and(gte(posts.publishedAt, weekStart), lt(posts.publishedAt, weekEnd)),
-        and(gte(posts.scheduledAt, weekStart), lt(posts.scheduledAt, weekEnd)),
-        and(gte(posts.createdAt, weekStart), lt(posts.createdAt, weekEnd))
+      and(
+        mine,
+        or(
+          and(gte(posts.publishedAt, weekStart), lt(posts.publishedAt, weekEnd)),
+          and(gte(posts.scheduledAt, weekStart), lt(posts.scheduledAt, weekEnd)),
+          and(gte(posts.createdAt, weekStart), lt(posts.createdAt, weekEnd))
+        )
       )
     );
 
@@ -185,7 +192,7 @@ export async function GET(request: NextRequest) {
         const count = dayPlatformPosts.filter((p) => ACTIVE_STATES.includes(p.state)).length;
         // Cap depends on format (Instagram stories differ) — use the most
         // common format among today's posts, or the platform default format.
-        const cap = getDailyCap(platform, dayPlatformPosts[0]?.format ?? '');
+        const cap = getDailyCap(platform, dayPlatformPosts[0]?.format ?? '', brand.caps);
         return [
           platform,
           {

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { canMove, POST_TRANSITIONS, STATE_LABELS } from '../lib/post-states.ts';
 import { checkUpload, detectFile } from '../lib/upload.ts';
+import { parseBrandUpdate, slugFor } from '../lib/brand-fields.ts';
 
 const pad = (...parts) => Buffer.concat([...parts.map((p) => (typeof p === 'string' ? Buffer.from(p, 'latin1') : Buffer.from(p))), Buffer.alloc(16)]);
 
@@ -29,4 +30,22 @@ test('a sent post can never be approved again', () => {
 
 test('every status has a label', () => {
   for (const state of Object.keys(POST_TRANSITIONS)) assert.ok(STATE_LABELS[state], state);
+});
+
+test('the brand form accepts only known fields with safe values', () => {
+  assert.deepEqual(parseBrandUpdate({ name: ' Clinic ', phone: '' }), { values: { name: 'Clinic', phone: null } });
+  assert.ok('values' in parseBrandUpdate({ timezone: 'Asia/Dubai', primaryColor: '#aaBB00', publishingPaused: true }));
+  for (const bad of [
+    null, {}, { id: 'x' }, { setupComplete: 'true' }, { name: '' }, { primaryColor: 'red;}' },
+    { logoUrl: 'javascript:alert(1)' }, { timezone: 'Mars/Base' }, { status: 'deleted' },
+    { monthlyBudgetUsd: '-1' }, { publishingPaused: 'yes' },
+  ]) {
+    assert.ok('error' in parseBrandUpdate(bad), JSON.stringify(bad));
+  }
+});
+
+test('brand slugs do not collide', () => {
+  assert.equal(slugFor('Smile Dental!', []), 'smile-dental');
+  assert.equal(slugFor('Default', ['default', 'default-2']), 'default-3');
+  assert.equal(slugFor('؟', []), 'brand');
 });

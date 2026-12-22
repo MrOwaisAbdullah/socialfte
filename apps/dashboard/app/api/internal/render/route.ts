@@ -7,6 +7,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { TEMPLATE_REGISTRY, validateTemplateProps } from '@/components/templates/registry';
 import { resolveAspect, type Aspect } from '@/components/templates/aspect';
 import { uploadBuffer, getPublicUrl } from '@/lib/r2';
+import { FIRST_BRAND, isUuid } from '@/lib/brand-id';
 
 // Puppeteer needs the Node.js runtime — the Edge runtime cannot launch a
 // browser (research.md Decision 4).
@@ -20,7 +21,8 @@ export async function POST(request: NextRequest) {
   }
 
   const body = await request.json();
-  const { templateId, props, aspect, brand } = body as {
+  const { templateId, props, aspect, brand, brandId } = body as {
+    brandId?: string;
     templateId?: string;
     props?: Record<string, unknown>;
     aspect?: Aspect;
@@ -132,7 +134,7 @@ export async function POST(request: NextRequest) {
     });
 
     // 4. Store + return.
-    const key = `renders/${randomUUID()}.jpg`;
+    const key = `brands/${isUuid(brandId) ? brandId : FIRST_BRAND}/renders/${randomUUID()}.jpg`;
     await uploadBuffer(key, Buffer.from(screenshot), 'image/jpeg');
     return NextResponse.json({ url: getPublicUrl(key) });
   } catch (e) {

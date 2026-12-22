@@ -58,10 +58,10 @@ async def publishing(db):
 
 
 async def _add(Session, **values):
-    from db.models import Post
+    from db.models import FIRST_BRAND, Post
 
     async with Session() as s:
-        post = Post(**{"platform": "facebook", "format": "image", "state": "approved", **values})
+        post = Post(**{"brand_id": FIRST_BRAND, "platform": "facebook", "format": "image", "state": "approved", **values})
         s.add(post)
         await s.commit()
         return post.id
@@ -121,12 +121,12 @@ async def test_unclear_result_is_never_resent(publishing, error, state, status):
 
 @pytest.mark.asyncio
 async def test_crash_while_sending_goes_to_a_person(publishing):
-    from db.models import Publication
+    from db.models import FIRST_BRAND, Publication
 
     post_id = await _add(publishing["Session"], state="publishing",
                          updated_at=datetime.now(timezone.utc) - timedelta(hours=2))
     async with publishing["Session"]() as s:
-        s.add(Publication(post_id=post_id, platform="facebook"))
+        s.add(Publication(brand_id=FIRST_BRAND, post_id=post_id, platform="facebook"))
         await s.commit()
     await publishing["job"].publish_due()
     post, statuses = await _read(publishing["Session"], post_id)

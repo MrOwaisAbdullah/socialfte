@@ -1,6 +1,8 @@
 // Performance screen — Week 4, US4 (FR-010).
 // Reads metrics joined to posts, grouped by platform and window.
 // Styled per the existing dashboard conventions (forest green / gold / Instrument Serif / Archivo).
+import { currentBrandId } from '@/lib/brand';
+
 export const dynamic = "force-dynamic";
 
 type Metric = {
@@ -22,7 +24,7 @@ async function fetchMetrics(): Promise<Metric[]> {
   const base = process.env.APP_URL || "http://localhost:3000";
   const secret = process.env.RENDER_INTERNAL_SECRET || "";
   try {
-    const resp = await fetch(`${base}/api/internal/metrics`, {
+    const resp = await fetch(`${base}/api/internal/metrics?brandId=${await currentBrandId()}`, {
       headers: { Authorization: `Bearer ${secret}` },
       cache: "no-store",
     });

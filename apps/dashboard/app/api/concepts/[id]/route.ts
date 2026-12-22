@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
+import { currentBrandId } from '@/lib/brand';
 import { db } from '@/lib/db/client';
 import { concepts } from '@/lib/db/schema';
 
@@ -13,14 +14,18 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     return NextResponse.json({ error: 'Invalid state' }, { status: 400 });
   }
 
-  await db
+  const changed = await db
     .update(concepts)
     .set({
       state,
       updatedAt: new Date(),
       ...(state === 'approved' && { approvedAt: new Date() }),
     })
-    .where(eq(concepts.id, id));
+    .where(and(eq(concepts.id, id), eq(concepts.brandId, await currentBrandId())))
+    .returning({ id: concepts.id });
+  if (changed.length === 0) {
+    return NextResponse.json({ error: 'Concept not found' }, { status: 404 });
+  }
 
   return NextResponse.json({ success: true });
 }

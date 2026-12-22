@@ -4,6 +4,7 @@ import { sql } from 'drizzle-orm';
 import { db } from '@/lib/db/client';
 import { uploadBuffer, getPublicUrl } from '@/lib/r2';
 import { checkUpload, MAX_CLIP_BYTES } from '@/lib/upload';
+import { FIRST_BRAND, isUuid } from '@/lib/brand-id';
 
 export const runtime = 'nodejs';
 
@@ -34,7 +35,12 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: checked.error }, { status: 400 });
   }
   const { kind, ext, mime } = checked;
-  const key = `assets/${randomUUID()}.${ext}`;
+  // Callers that predate brands send none and mean the first one.
+  const brandId = String(formData.get('brandId') || FIRST_BRAND);
+  if (!isUuid(brandId)) {
+    return NextResponse.json({ error: 'invalid brandId' }, { status: 400 });
+  }
+  const key = `brands/${brandId}/assets/${randomUUID()}.${ext}`;
   await uploadBuffer(key, buffer, mime);
 
   const imageUrl = getPublicUrl(key);
@@ -42,8 +48,8 @@ export async function POST(request: NextRequest) {
   // operator-supplied naming (color, product line, etc.) survives at all.
   // Stored so the vision model can use it as a hint (brain/vision.py).
   const { rows } = await db.execute<{ id: string }>(sql`
-    INSERT INTO assets (r2_key, original_filename, kind, processed, times_used)
-    VALUES (${key}, ${file.name || null}, ${kind}, ${kind === 'photo'}, 0)
+    INSERT INTO assets (brand_id, r2_key, original_filename, kind, processed, times_used)
+    VALUES (${brandId}, ${key}, ${file.name || null}, ${kind}, ${kind === 'photo'}, 0)
     RETURNING id
   `);
 

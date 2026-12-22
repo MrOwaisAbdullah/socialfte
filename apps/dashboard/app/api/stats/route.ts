@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
+import { currentBrandId } from "@/lib/brand";
 
 export const dynamic = "force-dynamic";
 
@@ -15,18 +16,23 @@ export async function GET(request: NextRequest) {
   const activityLimit = Math.min(Number(searchParams.get("activityLimit")) || 20, 100);
   const activityOffset = Math.max(Number(searchParams.get("activityOffset")) || 0, 0);
 
+  const brandId = await currentBrandId();
+  // Entries with no brand are the installation's own (jobs, sign-ins).
+  const mine = sql`brand_id = ${brandId} OR brand_id IS NULL`;
+
   const [postCounts, assetCount, recentActivity, activityCount] = await Promise.all([
     db.execute<{ state: string; count: string }>(sql`
-      SELECT state, COUNT(*)::text AS count FROM posts GROUP BY state
+      SELECT state, COUNT(*)::text AS count FROM posts WHERE brand_id = ${brandId} GROUP BY state
     `),
-    db.execute<{ count: string }>(sql`SELECT COUNT(*)::text AS count FROM assets`),
+    db.execute<{ count: string }>(sql`SELECT COUNT(*)::text AS count FROM assets WHERE brand_id = ${brandId}`),
     db.execute<{ actor: string; action: string; subject_id: string | null; created_at: string; payload: unknown }>(sql`
       SELECT actor, action, subject_id, created_at, payload
       FROM audit_log
+      WHERE ${mine}
       ORDER BY created_at DESC
       LIMIT ${activityLimit} OFFSET ${activityOffset}
     `),
-    db.execute<{ count: string }>(sql`SELECT COUNT(*)::text AS count FROM audit_log`),
+    db.execute<{ count: string }>(sql`SELECT COUNT(*)::text AS count FROM audit_log WHERE ${mine}`),
   ]);
 
   const postsByState: Record<string, number> = {};

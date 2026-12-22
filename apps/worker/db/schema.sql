@@ -325,14 +325,19 @@ CREATE TABLE brand_schedules (
 -- Every row that belongs to a brand says which. Rows from before brands existed
 -- belong to the first one.
 ALTER TABLE assets ADD COLUMN brand_id UUID NOT NULL DEFAULT '00000000-0000-0000-0000-000000000001';
+ALTER TABLE assets ALTER COLUMN brand_id DROP DEFAULT;  -- it only fills the rows already there
 ALTER TABLE assets ADD CONSTRAINT assets_brand_id_fkey FOREIGN KEY (brand_id) REFERENCES brands(id);
 ALTER TABLE concepts ADD COLUMN brand_id UUID NOT NULL DEFAULT '00000000-0000-0000-0000-000000000001';
+ALTER TABLE concepts ALTER COLUMN brand_id DROP DEFAULT;  -- it only fills the rows already there
 ALTER TABLE concepts ADD CONSTRAINT concepts_brand_id_fkey FOREIGN KEY (brand_id) REFERENCES brands(id);
 ALTER TABLE posts ADD COLUMN brand_id UUID NOT NULL DEFAULT '00000000-0000-0000-0000-000000000001';
+ALTER TABLE posts ALTER COLUMN brand_id DROP DEFAULT;  -- it only fills the rows already there
 ALTER TABLE posts ADD CONSTRAINT posts_brand_id_fkey FOREIGN KEY (brand_id) REFERENCES brands(id);
 ALTER TABLE publications ADD COLUMN brand_id UUID NOT NULL DEFAULT '00000000-0000-0000-0000-000000000001';
+ALTER TABLE publications ALTER COLUMN brand_id DROP DEFAULT;  -- it only fills the rows already there
 ALTER TABLE publications ADD CONSTRAINT publications_brand_id_fkey FOREIGN KEY (brand_id) REFERENCES brands(id);
 ALTER TABLE metrics ADD COLUMN brand_id UUID NOT NULL DEFAULT '00000000-0000-0000-0000-000000000001';
+ALTER TABLE metrics ALTER COLUMN brand_id DROP DEFAULT;  -- it only fills the rows already there
 ALTER TABLE metrics ADD CONSTRAINT metrics_brand_id_fkey FOREIGN KEY (brand_id) REFERENCES brands(id);
 ALTER TABLE assets ADD CONSTRAINT assets_brand_id_id_key UNIQUE (brand_id, id);
 ALTER TABLE concepts ADD CONSTRAINT concepts_brand_id_id_key UNIQUE (brand_id, id);
