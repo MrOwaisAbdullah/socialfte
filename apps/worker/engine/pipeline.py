@@ -90,7 +90,8 @@ async def draft_brief(brand: Brand, brief_id: uuid.UUID, seed: int | None = None
         outputs = [await render(brand.id, layout, props, brand_tokens) for layout, props in pages]
         failures = [f for o in outputs for f in (o.get("measured") or {}).get("failures") or []]
         return {"family": family, "scores": scores, "look": look, "shown": shown, "message": message,
-                "props": [props for _, props in pages], "urls": [o["url"] for o in outputs],
+                "pages": [{"layout": layout, "props": props} for layout, props in pages],
+                "urls": [o["url"] for o in outputs],
                 "measured": {**(outputs[0].get("measured") or {}), "failures": failures}, "seed": seed + number}
 
     failed: set = set()
@@ -128,10 +129,11 @@ async def draft_brief(brand: Brand, brief_id: uuid.UUID, seed: int | None = None
         checks.setdefault("vision", {"error": str(e)[:300]})
 
     family, scores, look, shown = draft["family"], draft["scores"], draft["look"], draft["shown"]
-    message, props, urls, seed = draft["message"], draft["props"], draft["urls"], draft["seed"]
+    message, pages, urls, seed = draft["message"], draft["pages"], draft["urls"], draft["seed"]
     carousel = family == designer.CAROUSEL
     caption = "\n\n".join(filter(None, [message.caption.instagram, " ".join(message.hashtags)]))
-    content = {**message.model_dump(), "asset_id": str(shown.id) if shown and shown.id else None, "brief_id": str(brief.id)}
+    content = {**message.model_dump(), "asset_id": str(shown.id) if shown and shown.id else None, "brief_id": str(brief.id),
+               "pages": pages, "brand": brand_tokens}  # what the dashboard needs to re-render an edit
     if scene is not None and shown is scene:
         content["ai_image"] = True  # shown to the reviewer; set the platform's AI label when posting
     async with SessionLocal() as session:
@@ -142,7 +144,7 @@ async def draft_brief(brand: Brand, brief_id: uuid.UUID, seed: int | None = None
         version = DraftVersion(
             brand_id=brand.id, post_id=post.id, version=1, content=content, layout_family=family,
             tokens={**look, "seed": seed, "scores": scores}, claims=content["claims"], created_by="engine",
-            content_hash=hashlib.sha256(json.dumps([content, props], sort_keys=True).encode()).hexdigest(),
+            content_hash=hashlib.sha256(json.dumps(content, sort_keys=True, default=str).encode()).hexdigest(),
         )
         session.add(version)
         await session.flush()

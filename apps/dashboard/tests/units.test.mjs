@@ -105,3 +105,19 @@ test('every icon concept has an icon, and the worker knows the same list', async
   const { icons } = JSON.parse(readFileSync(new URL('../../../packages/templates/registry.json', import.meta.url)));
   assert.deepEqual([...code.matchAll(/(\w+): [A-Z]\w+[,\n]/g)].map((m) => m[1]), icons);
 });
+
+test('approving means now plus time to undo, or a future time', async () => {
+  const { sendTime } = await import('../lib/review.ts');
+  const now = new Date('2027-01-01T00:00:00Z');
+  assert.equal(sendTime('now', now).at.toISOString(), '2027-01-01T00:00:10.000Z');
+  assert.equal(sendTime('2027-01-02T09:00:00Z', now).at.getUTCDate(), 2);
+  for (const bad of ['2026-01-01T00:00:00Z', 'soon', undefined]) assert.ok(sendTime(bad, now).error);
+});
+
+test('an edit changes only what a layout already shows, and new numbers are flagged', async () => {
+  const { applyEdits, unbackedNumbers } = await import('../lib/review.ts');
+  const pages = [{ layout: 'photo_hero', props: { headline: 'Old beds', emphasis: ['beds'], imageUrl: 'a', focus: '1% 1%' } }];
+  const [page] = applyEdits(pages, { headline: 'New', support: 'x', imageUrl: 'b', layout: 'magazine' });
+  assert.deepEqual(page, { layout: 'magazine', props: { headline: 'New', emphasis: [], imageUrl: 'b' } });
+  assert.deepEqual(unbackedNumbers(['Now Rs 80,000, save 15%'], ['The bed is Rs 80,000']), ['15']);
+});

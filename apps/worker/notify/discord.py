@@ -10,6 +10,8 @@ Approval card shows:
 - Scheduled time
 - Three buttons: Approve / Edit / Skip
 """
+import hashlib
+import json
 import logging
 from datetime import datetime
 from typing import Optional
@@ -17,6 +19,11 @@ from typing import Optional
 import httpx
 
 from config import settings
+
+from sqlalchemy import select
+
+from db.models import DraftVersion
+from db.session import SessionLocal
 
 logger = logging.getLogger("worker.discord")
 
@@ -26,6 +33,23 @@ API = "https://discord.com/api/v10"
 def _get_headers() -> dict:
     """Get Discord bot headers."""
     return {"Authorization": f"Bot {settings.DISCORD_BOT_TOKEN}"}
+
+
+async def _seen(post) -> str:
+    """The start of what the dashboard calls this post's content hash, so an
+    Approve on an old card is refused once the post has changed."""
+    try:
+        async with SessionLocal() as session:
+            stored = await session.scalar(
+                select(DraftVersion.content_hash).where(DraftVersion.post_id == post.id)
+                .order_by(DraftVersion.version.desc()).limit(1))
+    except Exception:  # without it an edited post's card is refused, which is the safe side
+        stored = None
+    if stored:
+        return stored[:12]
+    # The same bytes as JSON.stringify([caption, renderUrl]).
+    plain = json.dumps([post.caption, post.render_url], ensure_ascii=False, separators=(",", ":"))
+    return hashlib.sha256(plain.encode()).hexdigest()[:12]
 
 
 async def send(text: str, media_url: Optional[str] = None) -> str:
@@ -130,7 +154,7 @@ async def send_approval(post, brand_name: str | None = None) -> str:
                 "type": 2,  # Button
                 "style": 3,  # Success (green)
                 "label": "Approve",
-                "custom_id": f"approve:{post.id}",
+                "custom_id": f"approve:{post.id}:{await _seen(post)}",
             },
             {
                 "type": 2,

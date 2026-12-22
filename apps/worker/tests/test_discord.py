@@ -106,7 +106,7 @@ async def test_send_approval_creates_correct_structure(mock_deps):
         assert len(buttons) == 3
         
         assert buttons[0]["label"] == "Approve"
-        assert buttons[0]["custom_id"] == "approve:post_123"
+        assert buttons[0]["custom_id"] .startswith("approve:post_123:")
         assert buttons[0]["style"] == 3  # Success (green)
         
         assert buttons[1]["label"] == "Edit"

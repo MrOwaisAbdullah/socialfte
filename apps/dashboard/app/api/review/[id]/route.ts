@@ -1,0 +1,68 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { and, eq } from 'drizzle-orm';
+import { db } from '@/lib/db/client';
+import { auditLog, brands, posts, reviewDecisions } from '@/lib/db/schema';
+import { isUuid } from '@/lib/brand-id';
+import { canMove, STATE_LABELS } from '@/lib/post-states';
+import { REJECT_REASONS } from '@/lib/reasons';
+import { sendTime, UNDO_MS } from '@/lib/review';
+import { latestVersion, postHash } from '@/lib/versions';
+
+export const runtime = 'nodejs';
+
+const refuse = (error: string, status: number) => NextResponse.json({ error }, { status });
+
+// POST /api/review/:id  {brandId, action: approve|reject|undo, contentHash, when, reasonCode, note}
+export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const body = await request.json().catch(() => null);
+  if (!body || !isUuid(id) || !isUuid(body.brandId)) return refuse('invalid request', 400);
+  // The request names its brand; a post of another brand does not exist for it.
+  const [post] = await db.select().from(posts).where(and(eq(posts.id, id), eq(posts.brandId, body.brandId)));
+  if (!post) return refuse('post not found', 404);
+  const [brand] = await db.select({ status: brands.status }).from(brands).where(eq(brands.id, post.brandId));
+  if (!brand || brand.status === 'archived') return refuse('post not found', 404);
+
+  // live and not_live settle a post that may or may not have been sent.
+  const to = { approve: 'approved', reject: 'rejected', undo: 'review', live: 'published', not_live: 'approved' }[body.action as string];
+  if (!to) return refuse('unknown action', 400);
+  if (post.isTest) return refuse('This is a test draft. It cannot be approved or published.', 409);
+  const settling = body.action === 'live' || body.action === 'not_live';
+  if (!canMove(post.state, to) || (body.action === 'undo' && post.state !== 'approved') || (settling && post.state !== 'publish_unknown')) {
+    return refuse(`This post is "${STATE_LABELS[post.state] ?? post.state}" and cannot be changed to that.`, 409);
+  }
+  const version = await latestVersion(post.id);
+  if (!settling && body.action !== 'undo' && body.contentHash !== postHash(post, version)) {
+    return refuse('This post changed after you opened it. Refresh and look again.', 409);
+  }
+
+  let scheduledAt: Date | null = post.scheduledAt;
+  if (body.action === 'approve') {
+    if (!post.renderUrl) return refuse('This post has no image or video yet.', 409);
+    const time = sendTime(body.when);
+    if ('error' in time) return refuse(time.error, 400);
+    scheduledAt = time.at;
+  }
+  if (body.action === 'not_live') scheduledAt = new Date(Date.now() + UNDO_MS);
+  if (body.action === 'reject' && !(body.reasonCode in REJECT_REASONS)) return refuse('Choose a reason.', 400);
+
+  // Only if nothing moved it in between.
+  const changed = await db.update(posts)
+    .set({ state: to, scheduledAt, error: null, updatedAt: new Date(), ...(body.action === 'live' ? { publishedAt: new Date() } : {}) })
+    .where(and(eq(posts.id, post.id), eq(posts.state, post.state)))
+    .returning({ id: posts.id });
+  if (changed.length === 0) return refuse('This post just changed. Refresh and try again.', 409);
+
+  const note = typeof body.note === 'string' ? body.note.slice(0, 500) : null;
+  if (version && !settling) {
+    await db.insert(reviewDecisions).values({
+      brandId: post.brandId, draftVersionId: version.id, contentHash: version.contentHash,
+      decision: body.action, reasonCode: body.action === 'reject' ? body.reasonCode : null, note, actor: 'dashboard',
+    });
+  }
+  await db.insert(auditLog).values({
+    brandId: post.brandId, actor: 'dashboard', action: `post_${body.action}`, subjectId: post.id,
+    payload: { from: post.state, to, scheduledAt, reasonCode: body.reasonCode ?? null, note },
+  });
+  return NextResponse.json({ id: post.id, state: to, scheduledAt });
+}

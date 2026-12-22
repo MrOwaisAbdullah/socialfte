@@ -124,18 +124,30 @@ in its phase. B-numbers refer to audit.md. Write the failing test first for ever
 
 ## Phase 3: Review app
 
-- [ ] T050 [US6] App frame: five places, phone bar, neutral theme, shared components, active state (B47)
-- [ ] T061 [US8] Brand switcher, all-brands queue, add-brand setup, account connection
-- [ ] T051 [US6] Review queue and draft view with reason, claims and sources, large previews and correct counts (B42, B48)
-- [ ] T052 [US6] Edit, regenerate, swap layout and photo, version history
-- [ ] T053 [US6] Approve with time and platform options, reject with reason, undo. "Publish now" and "Schedule" are separate choices (B43, B49)
-- [ ] T054 [P] [US6] Platform previews with safe areas and grid crop
+- [x] T050 [US6] App frame: five places, phone bar, neutral theme, shared components, active state (B47)
+  - Status: Done. Five places, a bottom bar on phones, the current place marked. The old pages keep their own styling.
+- [x] T061 [US8] Brand switcher, all-brands queue, add-brand setup, account connection
+  - Status: Done: brand switcher, all-brands queue, adding a brand and connecting accounts.
+- [x] T051 [US6] Review queue and draft view with reason, claims and sources, large previews and correct counts (B42, B48)
+  - Status: Done on the new Review screen: reason, claims with their facts, large image, counts.
+- [x] T052 [US6] Edit, regenerate, swap layout and photo, version history
+  - Status: Done for text, background, layout and photo, with a version list. 'Make another one' and restoring an old version are not built.
+- [x] T053 [US6] Approve with time and platform options, reject with reason, undo. "Publish now" and "Schedule" are separate choices (B43, B49)
+  - Status: Done: publish now or schedule, reject with a reason, undo until sending starts.
+- [x] T054 [P] [US6] Platform previews with safe areas and grid crop
+  - Status: Done: covered edges and profile grid crop over the image.
 - [ ] T055 [P] [US6] Plan screen in brand time zone, with non-drag rescheduling (B44)
-- [ ] T056 [P] [US6] Library: media, facts, sources
-- [ ] T057 [P] [US6] Settings and setup covering the full brand profile, with live samples (B45, B46)
-- [ ] T058 [P] [US1] Health panel, unknown-publication resolver, pause button
-- [ ] T059 [US6] Discord approval uses the same version check
+  - Status: Partly done: a post can be moved by date and time without dragging. Times are shown in the device's clock, not the brand's zone.
+- [x] T056 [P] [US6] Library: media, facts, sources
+  - Status: Done for media and facts, grouped under Library. Sources wait for T071.
+- [x] T057 [P] [US6] Settings and setup covering the full brand profile, with live samples (B45, B46)
+  - Status: Done: brand profile, type style, AI image switch and a live sample on the Brand page.
+- [x] T058 [P] [US1] Health panel, unknown-publication resolver, pause button
+  - Status: Done: what needs attention, spend, pause everything, and settling a post that may be live.
+- [x] T059 [US6] Discord approval uses the same version check
+  - Status: Done: a Discord approval of a changed post is refused, and nothing is sent sooner than ten seconds.
 - [ ] T060 [US6] Accessibility check, and a timed phone review with a real user
+  - Status: Partly done: an automated phone check of the sign-in page only. The timed review on a phone is the owner's.
 
 ## Phase 4: Verticals
 

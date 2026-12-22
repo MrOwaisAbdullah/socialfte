@@ -2,6 +2,7 @@
 
 import { FormEvent, useCallback, useEffect, useState } from 'react';
 import { FONT_PAIRS, pairOf } from '@/lib/brand-fields';
+import Sample from '@/components/brands/Sample';
 import AgentKeys from '@/components/brands/AgentKeys';
 
 type Brand = Record<string, unknown> & {
@@ -216,6 +217,7 @@ export default function BrandsPage() {
         </form>
       </section>
 
+      {brand && <Sample brand={brand} />}
       <AgentKeys key={current} />
 
       <form onSubmit={add} className="flex flex-wrap items-end gap-3">

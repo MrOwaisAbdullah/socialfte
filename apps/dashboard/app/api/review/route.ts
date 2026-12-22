@@ -1,0 +1,75 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { and, asc, count, desc, eq, inArray, ne } from 'drizzle-orm';
+import { db } from '@/lib/db/client';
+import { brands, briefs, draftVersions, facts, posts, renditions } from '@/lib/db/schema';
+import { currentBrandId } from '@/lib/brand';
+import { postHash, type Content } from '@/lib/versions';
+
+export const runtime = 'nodejs';
+
+const QUEUE = ['review', 'approved', 'failed', 'publish_unknown'];
+
+// GET /api/review?all=1&state=review — drafts with what a reviewer needs to judge them.
+export async function GET(request: NextRequest) {
+  const all = request.nextUrl.searchParams.get('all') === '1';
+  const state = QUEUE.includes(request.nextUrl.searchParams.get('state') ?? '') ? request.nextUrl.searchParams.get('state')! : 'review';
+  const open = await db.select().from(brands).where(ne(brands.status, 'archived'));
+  const ids = all ? open.map((b) => b.id) : [await currentBrandId()];
+
+  const counted = await db.select({ state: posts.state, value: count() }).from(posts)
+    .where(and(inArray(posts.brandId, ids), inArray(posts.state, QUEUE))).groupBy(posts.state);
+  const rows = await db.select().from(posts)
+    .where(and(inArray(posts.brandId, ids), eq(posts.state, state)))
+    .orderBy(state === 'approved' ? asc(posts.scheduledAt) : desc(posts.createdAt)).limit(30);
+
+  const versions = rows.length
+    ? await db.select().from(draftVersions).where(inArray(draftVersions.postId, rows.map((p) => p.id))).orderBy(desc(draftVersions.version))
+    : [];
+  const newest = new Map<string, (typeof versions)[number]>();
+  for (const v of versions) if (!newest.has(v.postId)) newest.set(v.postId, v);
+  const images = newest.size
+    ? await db.select().from(renditions)
+        .where(inArray(renditions.draftVersionId, [...newest.values()].map((v) => v.id))).orderBy(asc(renditions.position))
+    : [];
+  const briefIds = [...newest.values()].map((v) => (v.content as Content).brief_id as string).filter(Boolean);
+  const reasons = briefIds.length ? await db.select().from(briefs).where(inArray(briefs.id, briefIds)) : [];
+  const known = await db.select().from(facts).where(inArray(facts.brandId, ids));
+
+  return NextResponse.json({
+    counts: Object.fromEntries(counted.map((c) => [c.state, c.value])),
+    items: rows.map((post) => {
+      const version = newest.get(post.id);
+      const content = (version?.content ?? {}) as Content;
+      const mine = images.filter((r) => r.draftVersionId === version?.id);
+      const brand = open.find((b) => b.id === post.brandId);
+      const brief = reasons.find((b) => b.id === content.brief_id)?.payload as { topic?: string; reason?: string; angle?: string } | undefined;
+      const claims = (version?.claims ?? []) as { text: string; fact_id: string }[];
+      return {
+        id: post.id,
+        brandId: post.brandId,
+        brandName: brand?.name || brand?.slug || '',
+        timezone: brand?.timezone ?? 'Asia/Karachi',
+        platform: post.platform,
+        format: post.format,
+        state: post.state,
+        caption: post.caption ?? '',
+        images: mine.length > 1 ? mine.map((r) => r.url!) : post.renderUrl ? [post.renderUrl] : [],
+        scheduledAt: post.scheduledAt,
+        error: post.error,
+        isTest: post.isTest,
+        aiImage: content.ai_image === true,
+        topic: brief?.topic ?? '',
+        reason: [brief?.angle, brief?.reason].filter(Boolean).join('. '),
+        claims: claims.map((claim) => {
+          const fact = known.find((f) => f.id === claim.fact_id);
+          return { text: claim.text, fact: fact?.statement ?? null, kind: fact?.kind ?? null };
+        }),
+        note: (mine.find((r) => r.checks)?.checks as { vision?: { note?: string; score?: number } } | undefined)?.vision ?? null,
+        layout: version?.layoutFamily ?? null,
+        fields: content.pages?.[0]?.props ?? null,
+        version: version?.version ?? null,
+        contentHash: postHash(post, version),
+      };
+    }),
+  });
+}

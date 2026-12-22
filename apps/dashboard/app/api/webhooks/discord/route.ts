@@ -21,6 +21,8 @@ import { db } from "@/lib/db/client";
 import { posts, auditLog } from "@/lib/db/schema";
 import { and, eq } from "drizzle-orm";
 import { canMove, STATE_LABELS } from "@/lib/post-states";
+import { UNDO_MS } from "@/lib/review";
+import { latestVersion, postHash } from "@/lib/versions";
 
 const CAPTION_MAX = 2200; // matches TikTok's title limit; comfortably under every platform's cap
 
@@ -80,7 +82,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ type: 6 }); // ACKNOWLEDGE
     }
 
-    const [action, postId] = customId.split(":");
+    const [action, postId, seen] = customId.split(":");
 
     // Handle cover-frame picks — three buttons, custom_id "cover:{postId}:{n}"
     if (action === "cover") {
@@ -155,13 +157,15 @@ export async function POST(req: NextRequest) {
     if (newState && postId) {
       try {
         const [current] = await db
-          .select({ state: posts.state, renderUrl: posts.renderUrl, isTest: posts.isTest })
+          .select({ state: posts.state, renderUrl: posts.renderUrl, isTest: posts.isTest, caption: posts.caption, scheduledAt: posts.scheduledAt })
           .from(posts)
           .where(eq(posts.id, postId));
         const refused = !current
           ? "This post no longer exists."
           : current.isTest
             ? "This is a test draft. It cannot be approved."
+          : newState === "approved" && seen && !postHash(current, await latestVersion(postId)).startsWith(seen)
+            ? "This post changed after this card was sent. Approve it in the dashboard."
           : !canMove(current.state, newState)
             ? `Nothing changed. This post is now "${STATE_LABELS[current.state] ?? current.state}".`
             : newState === "approved" && !current.renderUrl
@@ -176,6 +180,8 @@ export async function POST(req: NextRequest) {
           .set({
             state: newState,
             updatedAt: new Date(),
+            ...(newState === "approved" && !(current.scheduledAt && current.scheduledAt.getTime() > Date.now() + UNDO_MS)
+              ? { scheduledAt: new Date(Date.now() + UNDO_MS) } : {}),
           })
           .where(and(eq(posts.id, postId), eq(posts.state, current.state)))
           .returning({ id: posts.id });

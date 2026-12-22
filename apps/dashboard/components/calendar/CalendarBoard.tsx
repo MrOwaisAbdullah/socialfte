@@ -281,6 +281,31 @@ export default function CalendarBoard({ initialWeekStart }: { initialWeekStart: 
           <p className="font-body text-xs text-muted">
             {PLATFORM_LABELS[selected.platform] ?? selected.platform} · {selected.format}
           </p>
+          {!['published', 'publishing', 'publish_unknown'].includes(selected.state) && (
+            <form
+              key={selected.id}
+              className="flex flex-col gap-2"
+              onSubmit={async (e) => {
+                e.preventDefault();
+                const value = String(new FormData(e.currentTarget).get('when') ?? '');
+                if (!value) return;
+                const resp = await fetch(`/api/posts/${selected.id}`, {
+                  method: 'PATCH',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ scheduledAt: new Date(value).toISOString() }),
+                });
+                if (!resp.ok) return setToast('Failed to reschedule post.');
+                setSelected(null);
+                await refetchWeek();
+              }}
+            >
+              <label className="flex flex-col gap-1 font-body text-xs text-muted">
+                Move to (this device’s clock)
+                <input type="datetime-local" name="when" required className="min-h-11 rounded-md border border-dark/20 bg-white px-3 font-body text-sm text-dark" />
+              </label>
+              <button className="min-h-11 self-start rounded-md bg-primary px-4 font-body text-sm font-medium text-light">Move</button>
+            </form>
+          )}
         </div>
       )}
 

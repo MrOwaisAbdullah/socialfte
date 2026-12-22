@@ -100,3 +100,16 @@ test('the measurements catch pale text, small text, overlap and missing words', 
     assert.ok(failures.some((f) => f.includes(part)), `nothing about ${part}: ${failures}`);
   }
 });
+
+test('the sign-in page fits a phone and its field is labelled', async () => {
+  const page = await browser.newPage();
+  await page.setViewport({ width: 375, height: 740 });
+  await page.goto(new URL('/login', BASE).toString(), { waitUntil: 'networkidle0' });
+  const found = await page.evaluate(() => ({
+    wide: document.documentElement.scrollWidth > window.innerWidth,
+    unlabelled: [...document.querySelectorAll('input:not([type=hidden]), select, textarea')]
+      .filter((el) => !el.labels?.length && !el.getAttribute('aria-label')).length,
+  }));
+  await page.close();
+  assert.deepEqual(found, { wide: false, unlabelled: 0 });
+});

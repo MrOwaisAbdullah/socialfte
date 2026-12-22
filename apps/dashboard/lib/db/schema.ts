@@ -292,3 +292,52 @@ export const facts = pgTable('facts', {
   confirmedAt: timestamp('confirmed_at', { withTimezone: true }),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });
+
+export const briefs = pgTable('briefs', {
+  id: uuid().defaultRandom().primaryKey(),
+  brandId: uuid('brand_id').notNull(),
+  contentType: text('content_type').notNull(),
+  status: text().notNull().default('proposed'),
+  payload: jsonb(),
+});
+
+// Immutable: an edit makes a new row.
+export const draftVersions = pgTable('draft_versions', {
+  id: uuid().defaultRandom().primaryKey(),
+  brandId: uuid('brand_id').notNull(),
+  postId: uuid('post_id').notNull(),
+  version: integer().notNull(),
+  content: jsonb().notNull(),
+  layoutFamily: text('layout_family'),
+  tokens: jsonb(),
+  claims: jsonb(),
+  createdBy: text('created_by').notNull(),
+  contentHash: text('content_hash').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const renditions = pgTable('renditions', {
+  id: uuid().defaultRandom().primaryKey(),
+  brandId: uuid('brand_id').notNull(),
+  draftVersionId: uuid('draft_version_id').notNull(),
+  role: text().notNull(),
+  position: integer().notNull().default(0),
+  url: text(),
+  mime: text(),
+  width: integer(),
+  height: integer(),
+  status: text().notNull().default('queued'),
+  checks: jsonb(),
+});
+
+export const reviewDecisions = pgTable('review_decisions', {
+  id: uuid().defaultRandom().primaryKey(),
+  brandId: uuid('brand_id').notNull(),
+  draftVersionId: uuid('draft_version_id').notNull(),
+  contentHash: text('content_hash').notNull(),
+  decision: text().notNull(),
+  reasonCode: text('reason_code'),
+  note: text(),
+  actor: text().notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});

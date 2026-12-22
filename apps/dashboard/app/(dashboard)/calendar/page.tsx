@@ -23,7 +23,7 @@ export default function CalendarPage() {
       <div>
         <h1 className="font-heading text-3xl text-primary">Calendar</h1>
         <p className="font-body text-muted">
-          Drag a post to a new day to reschedule it. The bar under each day shows how close that
+          Drag a post to a new day, or open it and choose a date and time. The bar under each day shows how close that
           platform is to its daily cap.
         </p>
       </div>
