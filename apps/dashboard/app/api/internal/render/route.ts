@@ -1,5 +1,8 @@
 import { randomUUID } from 'crypto';
-import puppeteer from 'puppeteer';
+import { mkdtemp, rm } from 'fs/promises';
+import { tmpdir } from 'os';
+import { join } from 'path';
+import puppeteer, { type Browser } from 'puppeteer';
 import { NextRequest, NextResponse } from 'next/server';
 import { TEMPLATE_REGISTRY, validateTemplateProps } from '@/components/templates/registry';
 import { resolveAspect, type Aspect } from '@/components/templates/aspect';
@@ -52,29 +55,31 @@ export async function POST(request: NextRequest) {
   // In Docker, PUPPETEER_EXECUTABLE_PATH is set via docker-compose env to
   // /usr/bin/chromium (apt-installed). Locally, Puppeteer uses its own
   // bundled Chromium — no env var needed in .env.local.
-  const browser = await puppeteer.launch({
-    headless: 'shell',
-    // userDataDir + --disable-crash-reporter: the container's non-root user
-    // (useradd --system, no real home dir) has nowhere for Chrome's crashpad
-    // handler to write its crash database — confirmed live: "Failed to
-    // launch the browser process... chrome_crashpad_handler: --database is
-    // required". --disable-crash-reporter skips that subprocess outright;
-    // userDataDir (backed by infra/Dockerfile.dashboard's writable
-    // /tmp/.puppeteer-profile) covers whatever else needs a writable
-    // profile dir. Puppeteer's own troubleshooting docs cover this exact
-    // restricted-container failure mode.
-    userDataDir: '/tmp/.puppeteer-profile',
-    args: [
-      '--no-sandbox',
-      '--disable-setuid-sandbox',
-      '--disable-web-security',
-      '--font-render-hinting=none',
-      '--disable-gpu',
-      '--disable-crash-reporter',
-    ],
-    protocolTimeout: 180_000,
-  });
+  // One profile per render: Chrome locks its profile, so overlapping renders
+  // sharing a folder can fail.
+  const profile = await mkdtemp(join(tmpdir(), 'render-'));
+  let browser: Browser | undefined;
   try {
+    browser = await puppeteer.launch({
+      headless: 'shell',
+      // userDataDir + --disable-crash-reporter: the container's non-root user
+      // (useradd --system, no real home dir) has nowhere for Chrome's crashpad
+      // handler to write its crash database — confirmed live: "Failed to
+      // launch the browser process... chrome_crashpad_handler: --database is
+      // required". --disable-crash-reporter skips that subprocess outright;
+      // userDataDir covers whatever else needs a writable profile dir. Puppeteer's own troubleshooting docs cover this exact
+      // restricted-container failure mode.
+      userDataDir: profile,
+      args: [
+        '--no-sandbox',
+        '--disable-setuid-sandbox',
+        '--disable-web-security',
+        '--font-render-hinting=none',
+        '--disable-gpu',
+        '--disable-crash-reporter',
+      ],
+      protocolTimeout: 180_000,
+    });
     const page = await browser.newPage();
     page.setDefaultNavigationTimeout(60_000);
     await page.setViewport({ width, height, deviceScaleFactor: 1 });
@@ -121,13 +126,14 @@ export async function POST(request: NextRequest) {
     }
     await page.evaluate(() => document.fonts.ready);
     const screenshot = await page.screenshot({
-      type: 'png',
+      type: 'jpeg', // the only image format Instagram accepts
+      quality: 95,
       clip: { x: 0, y: 0, width, height },
     });
 
     // 4. Store + return.
-    const key = `renders/${randomUUID()}.png`;
-    await uploadBuffer(key, Buffer.from(screenshot), 'image/png');
+    const key = `renders/${randomUUID()}.jpg`;
+    await uploadBuffer(key, Buffer.from(screenshot), 'image/jpeg');
     return NextResponse.json({ url: getPublicUrl(key) });
   } catch (e) {
     return NextResponse.json(
@@ -135,6 +141,7 @@ export async function POST(request: NextRequest) {
       { status: 502 }
     );
   } finally {
-    await browser.close();
+    await browser?.close();
+    await rm(profile, { recursive: true, force: true, maxRetries: 3 }).catch(() => {});
   }
 }

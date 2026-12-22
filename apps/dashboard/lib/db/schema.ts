@@ -104,6 +104,21 @@ export const posts = pgTable(
   ]
 );
 
+export const publications = pgTable(
+  'publications',
+  {
+    id: uuid().defaultRandom().primaryKey(),
+    postId: uuid('post_id').references(() => posts.id, { onDelete: 'set null' }),
+    platform: text().notNull(),
+    status: text().notNull().default('sending'),
+    externalId: text('external_id'),
+    error: text(),
+    startedAt: timestamp('started_at', { withTimezone: true }).notNull().defaultNow(),
+    finishedAt: timestamp('finished_at', { withTimezone: true }),
+  },
+  (table) => [index('ix_publications_post_id').on(table.postId)]
+);
+
 export const metrics = pgTable('metrics', {
   id: uuid().defaultRandom().primaryKey(),
   postId: uuid('post_id').notNull().references(() => posts.id),

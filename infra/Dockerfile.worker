@@ -39,6 +39,10 @@ ENV PATH="/app/.venv/bin:$PATH"
 # (`from config import settings`), so /app is the import root.
 COPY apps/worker/ .
 
+# Prompt files the agents load at start-up (brain/base.py's load_prompt).
+COPY SOUL.md BRAND.md ./
+COPY skills ./skills
+
 # Non-root user
 RUN groupadd --system --gid 1001 worker \
  && useradd --system --uid 1001 --gid worker worker \

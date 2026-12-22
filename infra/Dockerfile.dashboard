@@ -30,7 +30,7 @@ WORKDIR /app
 # Chromium via apt — the only correct way to get a headless browser in a
 # Linux container without a ~170MB Puppeteer-bundled download.
 RUN apt-get update \
- && apt-get install -y --no-install-recommends chromium \
+ && apt-get install -y --no-install-recommends chromium fonts-noto-core fonts-noto-color-emoji \
  && rm -rf /var/lib/apt/lists/* \
  && groupadd --system --gid 1001 nodejs \
  && useradd --system --uid 1001 --gid nodejs nextjs \

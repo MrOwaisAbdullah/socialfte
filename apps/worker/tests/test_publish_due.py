@@ -13,6 +13,10 @@ def mock_deps():
     with patch("jobs.publish_due.SessionLocal") as mock_session, \
          patch("jobs.publish_due._check_platform_cap") as mock_cap, \
          patch("jobs.publish_due._dispatch_publisher") as mock_dispatch, \
+         patch("jobs.publish_due._claim", new_callable=AsyncMock, return_value="pub-1"), \
+         patch("jobs.publish_due._finish", new_callable=AsyncMock) as mock_finish, \
+         patch("jobs.publish_due._flag_stuck", new_callable=AsyncMock), \
+         patch("jobs.publish_due._hold_reason", new_callable=AsyncMock, return_value=None), \
          patch("jobs.publish_due.send") as mock_send, \
          patch("jobs.publish_due.write_audit", new_callable=AsyncMock) as mock_write_audit:
 
@@ -26,6 +30,7 @@ def mock_deps():
             "check_cap": mock_cap,
             "dispatch": mock_dispatch,
             "send": mock_send,
+            "finish": mock_finish,
             "write_audit": mock_write_audit,
         }
 
@@ -63,9 +68,9 @@ async def test_publish_due_publishes_past_scheduled(mock_deps):
     mock_deps["dispatch"].assert_called_once_with(mock_post)
     
     # Verify the post state was updated
-    assert mock_post.state == "published"
-    assert mock_post.published_at is not None
-    assert mock_post.external_id == "fb_post_456"
+    mock_deps["finish"].assert_awaited_once_with(
+        "test_post_123", "pub-1", state="published", status="published", external_id="fb_post_456"
+    )
 
 
 @pytest.mark.asyncio
@@ -190,8 +195,9 @@ async def test_publish_due_handles_failure(mock_deps):
     await publish_due()
     
     # Verify the post state was updated to failed
-    assert mock_post.state == "failed"
-    assert mock_post.error == "API rate limit exceeded"
+    mock_deps["finish"].assert_awaited_once_with(
+        "test_post_123", "pub-1", state="failed", status="failed", error="API rate limit exceeded"
+    )
     
     # Verify notification was sent
     mock_deps["send"].assert_called_once()

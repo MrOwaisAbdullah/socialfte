@@ -91,6 +91,7 @@ CREATE TABLE posts (
   platform      TEXT NOT NULL,            -- facebook | instagram | youtube_shorts | tiktok
   format        TEXT NOT NULL,            -- image | reel | story | carousel | short
   state         TEXT NOT NULL,            -- draft | render | review | approved | published | failed | tiktok_ready | skipped
+                                          -- | publishing (claimed by publish_due) | publish_unknown (check the platform)
   template_id   UUID REFERENCES templates(id),
   asset_id      UUID REFERENCES assets(id),
   concept_id    UUID REFERENCES concepts(id),  -- set when composed from an approved concept (null = AI-generated fresh);
@@ -115,12 +116,29 @@ CREATE INDEX idx_posts_state_scheduled ON posts (state, scheduled_at);  -- the p
 CREATE INDEX idx_posts_platform_state  ON posts (platform, state);     -- the per-platform cap check
 
 -- ─────────────────────────────────────────────────────────────────────────────
+-- publications: one row per attempt to send a post, written before the
+-- platform is called. status: sending | published | delivered_as_draft |
+-- failed | unknown (sent, but no clear answer, so a person decides).
+-- ─────────────────────────────────────────────────────────────────────────────
+CREATE TABLE publications (
+  id           UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  post_id      UUID REFERENCES posts(id) ON DELETE SET NULL,
+  platform     TEXT NOT NULL,
+  status       TEXT NOT NULL DEFAULT 'sending',
+  external_id  TEXT,
+  error        TEXT,
+  started_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+  finished_at  TIMESTAMPTZ
+);
+CREATE INDEX ix_publications_post_id ON publications (post_id);
+
+-- ─────────────────────────────────────────────────────────────────────────────
 -- metrics — performance snapshots for a published post at a given window.
 -- ─────────────────────────────────────────────────────────────────────────────
 CREATE TABLE metrics (
   id           UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   post_id      UUID NOT NULL REFERENCES posts(id),
-  window       TEXT NOT NULL,             -- '24h' | '7d'
+  "window"     TEXT NOT NULL,             -- '24h' | '7d'
   reach        INTEGER,
   likes        INTEGER,
   saves        INTEGER,

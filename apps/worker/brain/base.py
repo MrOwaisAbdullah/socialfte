@@ -9,6 +9,7 @@ prefix directly on each Agent, not the lower-level LitellmModel class import, an
 not a separate LiteLLM Proxy server (no litellm.yaml — that config shape is for a
 standalone gateway process, which this single-worker deployment doesn't need).
 """
+import logging
 import os
 from pathlib import Path
 
@@ -21,7 +22,14 @@ from config import settings
 if settings.OPENROUTER_API_KEY:
     os.environ.setdefault("OPENROUTER_API_KEY", settings.OPENROUTER_API_KEY)
 
-REPO = Path(__file__).resolve().parent.parent.parent.parent  # repo root — holds SOUL.md, BRAND.md, AGENTS.md, skills/
+logger = logging.getLogger("worker.brain")
+
+# The folder holding SOUL.md, BRAND.md and skills/: the repo root locally, /app in
+# the image. Counting parents gave "/" in the image, so no prompt ever loaded there.
+REPO = next(
+    (p for p in Path(__file__).resolve().parents if (p / "BRAND.md").exists()),
+    Path(__file__).resolve().parent.parent,
+)
 
 MODEL_MAP = {
     "caption": settings.MODEL_CAPTION,
@@ -73,4 +81,6 @@ def load_prompt(*files: str) -> str:
         path = REPO / name
         if path.exists():
             parts.append(path.read_text(encoding="utf-8").strip())
+        else:
+            logger.error("Prompt file missing: %s. Output quality will suffer.", path)
     return "\n\n---\n\n".join(parts)

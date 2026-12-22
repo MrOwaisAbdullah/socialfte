@@ -162,7 +162,12 @@ async def _publish_direct(
             creator_response.raise_for_status()
             creator_data = creator_response.json().get("data", {})
             privacy_options = creator_data.get("privacy_level_options") or ["SELF_ONLY"]
-            privacy_level = privacy_options[0]
+            privacy_level = settings.TIKTOK_PRIVACY_LEVEL
+            if privacy_level not in privacy_options:
+                raise ValueError(
+                    f"TIKTOK_PRIVACY_LEVEL is {privacy_level or 'not set'}. "
+                    f"TikTok allows this account: {', '.join(privacy_options)}"
+                )
 
             # Step 1: Initialize the post. PULL_FROM_URL lets TikTok's servers fetch
             # the video directly from our public R2 URL — no need to download it
@@ -197,13 +202,18 @@ async def _publish_direct(
             # are pulling the video from video_url themselves.
             max_retries = 30
             for i in range(max_retries):
-                status_response = await client.post(
-                    "https://open.tiktokapis.com/v2/post/publish/status/fetch/",
-                    headers=headers,
-                    json={"publish_id": publish_id},
-                    timeout=30.0,
-                )
-                status_response.raise_for_status()
+                try:
+                    status_response = await client.post(
+                        "https://open.tiktokapis.com/v2/post/publish/status/fetch/",
+                        headers=headers,
+                        json={"publish_id": publish_id},
+                        timeout=30.0,
+                    )
+                    status_response.raise_for_status()
+                except httpx.HTTPError as e:
+                    # TikTok already has the video, so this says nothing about
+                    # whether it went live. Must not look like a refusal.
+                    raise RuntimeError(f"Could not read TikTok status for {publish_id}: {e}") from e
                 status_data = status_response.json().get("data", {})
                 
                 if status_data.get("status") == "PUBLISH_COMPLETE":
@@ -215,7 +225,7 @@ async def _publish_direct(
                 import asyncio
                 await asyncio.sleep(5)
             else:
-                raise ValueError(f"TikTok publish not complete after {max_retries} retries")
+                raise TimeoutError(f"TikTok publish not complete after {max_retries} retries")
             
             # Write audit log
             await _write_audit(

@@ -4,12 +4,12 @@ Week 3, Step 1: Worker scaffold.
 Runs all scheduled jobs, publishes to platforms, handles Discord approval workflows.
 Internal-only: no public port, docker network only.
 """
+import hmac
 import logging
 from contextlib import asynccontextmanager
 from uuid import UUID
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
-from apscheduler.triggers.cron import CronTrigger
 from fastapi import FastAPI, HTTPException, Request
 from pydantic import BaseModel
 
@@ -17,7 +17,7 @@ from audit import write_audit
 from config import settings
 from db.session import engine, SessionLocal
 from db.models import Base, Asset, Post, Template
-from scheduling import trigger_to_cron, humanize_cron, build_cron, InvalidSchedule
+from scheduling import cron_to_trigger, trigger_to_cron, humanize_cron, build_cron, InvalidSchedule
 from job_runs import tracked, current_trigger, last_runs
 from job_schedules import get_overrides, save_override
 
@@ -28,6 +28,16 @@ logging.basicConfig(
 logger = logging.getLogger("worker")
 
 scheduler = AsyncIOScheduler(timezone=settings.SCHEDULER_TIMEZONE)
+
+
+def _require_secret(request: Request, header: str) -> None:
+    """Reject the call unless `header` carries RENDER_INTERNAL_SECRET. An unset
+    secret rejects everything: "not configured" must never mean "open"."""
+    expected = settings.RENDER_INTERNAL_SECRET
+    given = request.headers.get(header) or ""
+    if not expected or not hmac.compare_digest(given.encode(), expected.encode()):
+        raise HTTPException(status_code=401, detail="unauthorized")
+
 
 # Populated inside lifespan (needs settings + the lazily-imported job funcs),
 # read by /jobs/{id}/schedule to validate a job_id exists. Filled before the
@@ -95,6 +105,12 @@ async def _seed_templates() -> None:
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Startup/shutdown lifecycle for FastAPI."""
+    if not settings.RENDER_INTERNAL_SECRET:
+        raise RuntimeError(
+            "RENDER_INTERNAL_SECRET is not set. The worker will not start without it. "
+            "Use the same value as the dashboard."
+        )
+
     # Startup: create tables if they don't exist (dev convenience)
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
@@ -140,7 +156,7 @@ async def lifespan(app: FastAPI):
         # covers both paths.
         scheduler.add_job(
             tracked(job_id, func),
-            CronTrigger.from_crontab(cron),
+            cron_to_trigger(cron, settings.SCHEDULER_TIMEZONE),
             id=job_id,
             name=name,
             replace_existing=True,
@@ -194,9 +210,7 @@ async def list_jobs():
 @app.post("/jobs/{job_id}/run")
 async def run_job(job_id: str, request: Request):
     """Manually trigger a job by ID. Requires x-internal-secret header."""
-    secret = request.headers.get("x-internal-secret")
-    if settings.RENDER_INTERNAL_SECRET and secret != settings.RENDER_INTERNAL_SECRET:
-        raise HTTPException(status_code=401, detail="unauthorized")
+    _require_secret(request, "x-internal-secret")
 
     job = scheduler.get_job(job_id)
     if not job:
@@ -231,9 +245,7 @@ async def update_schedule(job_id: str, request: Request, payload: ScheduleReques
     """Change a job's cron schedule at runtime — persisted to job_schedules
     (survives a restart) and applied immediately via reschedule_job (no
     restart needed either). Requires x-internal-secret header."""
-    secret = request.headers.get("x-internal-secret")
-    if settings.RENDER_INTERNAL_SECRET and secret != settings.RENDER_INTERNAL_SECRET:
-        raise HTTPException(status_code=401, detail="unauthorized")
+    _require_secret(request, "x-internal-secret")
 
     if job_id not in JOB_DEFAULT_CRONS:
         raise HTTPException(status_code=404, detail=f"job '{job_id}' not found")
@@ -251,7 +263,7 @@ async def update_schedule(job_id: str, request: Request, payload: ScheduleReques
         raise HTTPException(status_code=400, detail=str(e))
 
     await save_override(job_id, cron)
-    scheduler.reschedule_job(job_id, trigger=CronTrigger.from_crontab(cron))
+    scheduler.reschedule_job(job_id, trigger=cron_to_trigger(cron, settings.SCHEDULER_TIMEZONE))
     await write_audit("schedule_updated", job_id, job_id, {"cron": cron})
     logger.info("Rescheduled job %s to %s", job_id, cron)
 
@@ -278,9 +290,7 @@ async def render_complete(request: Request, payload: RenderCompleteRequest):
     — the post ID is embedded in the filename, so this endpoint doesn't need
     a separate post_id field in the callback body to know which post to update.
     """
-    secret = request.headers.get("x-render-secret")
-    if settings.RENDER_INTERNAL_SECRET and secret != settings.RENDER_INTERNAL_SECRET:
-        raise HTTPException(status_code=401, detail="unauthorized")
+    _require_secret(request, "x-render-secret")
 
     filename = payload.output_key.rsplit("/", 1)[-1]
     post_id_str = filename.rsplit(".", 1)[0]
@@ -331,9 +341,7 @@ async def vision_tag(request: Request, payload: VisionTagRequest):
     """
     from brain.vision import _analyze_asset, QUALITY_SCORE_REJECT_THRESHOLD
 
-    secret = request.headers.get("x-internal-secret")
-    if settings.RENDER_INTERNAL_SECRET and secret != settings.RENDER_INTERNAL_SECRET:
-        raise HTTPException(status_code=401, detail="unauthorized")
+    _require_secret(request, "x-internal-secret")
     try:
         analysis = await _analyze_asset(payload.image_url, payload.original_filename)
     except Exception as exc:

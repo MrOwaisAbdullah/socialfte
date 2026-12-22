@@ -77,6 +77,21 @@ class Post(Base):
     asset: Mapped[Asset | None] = relationship()
 
 
+class Publication(Base):
+    """One row per attempt to send a post. Written before the platform is called,
+    so a crash part-way leaves evidence instead of a post that looks unsent."""
+    __tablename__ = "publications"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, server_default=func.gen_random_uuid())
+    post_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("posts.id", ondelete="SET NULL"), index=True)
+    platform: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(Text, nullable=False, server_default="sending")
+    external_id: Mapped[str | None] = mapped_column(Text)
+    error: Mapped[str | None] = mapped_column(Text)
+    started_at: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), nullable=False, server_default=func.now())
+    finished_at: Mapped[datetime | None] = mapped_column(TIMESTAMP(timezone=True))
+
+
 class Metric(Base):
     __tablename__ = "metrics"
 

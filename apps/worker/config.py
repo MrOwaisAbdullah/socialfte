@@ -70,6 +70,9 @@ class Settings(BaseSettings):
     TIKTOK_CLIENT_SECRET: str = Field(default="")
     TIKTOK_ACCESS_TOKEN: str = Field(default="")
     TIKTOK_MODE: str = Field(default="draft_only")  # draft_only | direct_post
+    # Used by direct_post only. TikTok requires a person to choose this, so there is
+    # no default: SELF_ONLY | MUTUAL_FOLLOW_FRIENDS | FOLLOWER_OF_CREATOR | PUBLIC_TO_EVERYONE
+    TIKTOK_PRIVACY_LEVEL: str = Field(default="")
 
     # ─────────────────────────────────────────────
     # NOTIFICATION CHANNEL
@@ -153,6 +156,7 @@ class Settings(BaseSettings):
     # ─────────────────────────────────────────────
     # PUBLISHING RULES
     # ─────────────────────────────────────────────
+    PUBLISH_PAUSED: bool = Field(default=False)  # stop all publishing without stopping the worker
     CAP_TIKTOK_PER_DAY: int = Field(default=3)
     CAP_INSTAGRAM_PER_DAY: int = Field(default=2)
     CAP_INSTAGRAM_STORIES_PER_DAY: int = Field(default=5)

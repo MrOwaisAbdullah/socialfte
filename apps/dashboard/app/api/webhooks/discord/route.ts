@@ -19,7 +19,8 @@ import { NextRequest, NextResponse } from "next/server";
 import nacl from "tweetnacl";
 import { db } from "@/lib/db/client";
 import { posts, auditLog } from "@/lib/db/schema";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
+import { canMove, STATE_LABELS } from "@/lib/post-states";
 
 const CAPTION_MAX = 2200; // matches TikTok's title limit; comfortably under every platform's cap
 
@@ -153,14 +154,35 @@ export async function POST(req: NextRequest) {
     const newState = stateMap[action];
     if (newState && postId) {
       try {
-        // Update the post state in the database
-        await db
+        const [current] = await db
+          .select({ state: posts.state, renderUrl: posts.renderUrl })
+          .from(posts)
+          .where(eq(posts.id, postId));
+        const refused = !current
+          ? "This post no longer exists."
+          : !canMove(current.state, newState)
+            ? `Nothing changed. This post is now "${STATE_LABELS[current.state] ?? current.state}".`
+            : newState === "approved" && !current.renderUrl
+              ? "This post has no image or video yet."
+              : null;
+        if (refused) {
+          return NextResponse.json({ type: 4, data: { content: refused, flags: 64 } });
+        }
+
+        const changed = await db
           .update(posts)
           .set({
             state: newState,
             updatedAt: new Date(),
           })
-          .where(eq(posts.id, postId));
+          .where(and(eq(posts.id, postId), eq(posts.state, current.state)))
+          .returning({ id: posts.id });
+        if (changed.length === 0) {
+          return NextResponse.json({
+            type: 4,
+            data: { content: "This post just changed. Open the dashboard to see it.", flags: 64 },
+          });
+        }
 
         // Write audit log
         await db.insert(auditLog).values({

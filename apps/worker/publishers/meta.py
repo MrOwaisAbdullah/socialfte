@@ -129,7 +129,7 @@ async def post_image(page_id: str, image_url: str, caption: str, alt_text: str |
             post_id = response_data.get("id")
 
             if not post_id:
-                raise ValueError(f"No photo ID returned: {response_data}")
+                raise RuntimeError(f"No photo ID returned: {response_data}")
 
             # Write audit log
             await _write_audit(

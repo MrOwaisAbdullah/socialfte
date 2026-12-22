@@ -23,7 +23,16 @@ jobs:
   render:
     name: Render ${{ inputs.composition_id }}
     runs-on: ubuntu-latest
+    env:
+      # Inputs reach the shell only as variables, never pasted into a script.
+      COMPOSITION_ID: ${{ inputs.composition_id }}
+      OUTPUT_KEY: ${{ inputs.output_key }}
     steps:
+      - name: Check inputs
+        run: |
+          [[ "$COMPOSITION_ID" =~ ^[A-Za-z0-9]+$ ]] || { echo "Bad composition_id"; exit 1; }
+          [[ "$OUTPUT_KEY" =~ ^renders/[0-9a-f-]{36}\.mp4$ ]] || { echo "Bad output_key"; exit 1; }
+
       - uses: actions/checkout@v4
 
       - uses: actions/setup-node@v4
@@ -43,7 +52,7 @@ jobs:
         working-directory: packages/remotion
         env:
           RENDER_PROPS: ${{ inputs.props }}
-        run: echo "$RENDER_PROPS" > input-props.json
+        run: printf '%s' "$RENDER_PROPS" > input-props.json
 
       # Remotion requires `public/` to sit next to package.json. Our media
       # lives at repo-root/media/, so symlink it into the Remotion project.
@@ -53,7 +62,7 @@ jobs:
 
       - name: Render
         working-directory: packages/remotion
-        run: npx remotion render ${{ inputs.composition_id }} out/render.mp4 --props=./input-props.json
+        run: npx remotion render "$COMPOSITION_ID" out/render.mp4 --props=./input-props.json
 
       - name: Upload to R2
         working-directory: packages/remotion
@@ -62,14 +71,19 @@ jobs:
           AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
           AWS_DEFAULT_REGION: auto
         run: |
-          aws s3 cp out/render.mp4 "s3://${{ secrets.R2_BUCKET }}/${{ inputs.output_key }}" \
+          aws s3 cp out/render.mp4 "s3://${{ secrets.R2_BUCKET }}/$OUTPUT_KEY" \
             --endpoint-url "https://${{ secrets.R2_ACCOUNT_ID }}.r2.cloudflarestorage.com"
 
       - name: Notify the worker
         if: always()
+        env:
+          CALLBACK_URL: ${{ secrets.CALLBACK_URL }}
+          RENDER_SECRET: ${{ secrets.RENDER_INTERNAL_SECRET }}
+          STATUS: ${{ job.status }}
+        # Certificate checks stay on: this request carries the shared secret.
         run: |
-          STATUS="${{ job.status }}"
-          curl -k -sS -X POST "${{ secrets.CALLBACK_URL }}" \
-            -H "Content-Type: application/json" \
-            -H "x-render-secret: ${{ secrets.RENDER_INTERNAL_SECRET }}" \
-            -d "{\"output_key\": \"${{ inputs.output_key }}\", \"status\": \"$STATUS\"}"
+          jq -n --arg key "$OUTPUT_KEY" --arg status "$STATUS" '{output_key: $key, status: $status}' |
+            curl -sS --fail-with-body --retry 3 --max-time 60 -X POST "$CALLBACK_URL" \
+              -H "Content-Type: application/json" \
+              -H "x-render-secret: $RENDER_SECRET" \
+              --data-binary @-

@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "content-brief.schema.json",
+  "title": "Content brief",
+  "description": "One planned topic. Created by the planner or the owner, before any copy or design.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["brand_id", "vertical", "content_type", "pillar", "topic", "angle", "audience", "goal", "format", "language", "reason"],
+  "properties": {
+    "brand_id": { "type": "string", "format": "uuid" },
+    "vertical": {
+      "enum": ["retail", "digital_services", "saas", "news", "education_facts", "beauty", "institute", "health", "real_estate"]
+    },
+    "content_type": {
+      "enum": ["offer", "product", "service", "feature", "how_to", "myth_fact", "statistic", "news", "comparison", "checklist", "case_study", "testimonial", "before_after", "listing", "event", "announcement", "faq", "quote", "behind_the_scenes"]
+    },
+    "pillar": { "type": "string", "minLength": 1 },
+    "topic": { "type": "string", "minLength": 5, "maxLength": 160 },
+    "angle": { "type": "string", "minLength": 5, "maxLength": 240, "description": "The one point this post makes." },
+    "audience": { "type": "string", "maxLength": 160 },
+    "goal": { "enum": ["awareness", "education", "trust", "enquiry", "sale", "event"] },
+    "format": { "enum": ["still", "carousel", "story", "reel"] },
+    "language": { "enum": ["en", "ur", "ur-Latn", "ur-Latn+en"] },
+    "hook_type": { "enum": ["question", "number", "contrast", "mistake", "outcome", "news", "direct"] },
+    "fact_ids": { "type": "array", "items": { "type": "string", "format": "uuid" }, "uniqueItems": true },
+    "source_ids": { "type": "array", "items": { "type": "string", "format": "uuid" }, "uniqueItems": true },
+    "asset_ids": { "type": "array", "items": { "type": "string", "format": "uuid" }, "uniqueItems": true, "maxItems": 10 },
+    "call_to_action": { "type": "string", "maxLength": 60 },
+    "expires_at": { "type": "string", "format": "date-time" },
+    "reason": { "type": "string", "maxLength": 300, "description": "Shown to the owner: why this, why now." }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "content_type": { "enum": ["news", "statistic"] } } },
+      "then": { "required": ["source_ids"], "properties": { "source_ids": { "minItems": 1 } } }
+    },
+    {
+      "if": { "properties": { "content_type": { "const": "news" } } },
+      "then": { "required": ["expires_at"] }
+    },
+    {
+      "if": { "properties": { "content_type": { "enum": ["offer", "listing", "testimonial", "before_after", "case_study", "event"] } } },
+      "then": { "required": ["fact_ids"], "properties": { "fact_ids": { "minItems": 1 } } }
+    }
+  ]
+}

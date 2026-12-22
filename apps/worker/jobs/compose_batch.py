@@ -43,6 +43,17 @@ PLATFORM_FORMATS: dict[str, list[str]] = {
 
 VIDEO_FORMATS = {"video", "short", "reel"}
 
+# Must match TEMPLATE_REGISTRY in apps/dashboard/components/templates/registry.ts
+# (tests/test_template_props.py checks). Other templates exist only as videos.
+STILL_TEMPLATES = {
+    "hero", "price-card", "set-breakdown", "quote", "before-after", "carousel-slide",
+    "bold-headline", "exclusive-badge", "light-circle-frame", "sweet-dreams",
+}
+
+# These need a real price or a second photo, which nothing records yet. The old
+# code filled the gap with a colour name or the headline. Off until facts exist.
+NEEDS_FACTS = {"price-card", "set-breakdown", "before-after"}
+
 
 def _choose_format(platform: str) -> str:
     """Pick a format for `platform`. Platforms with only one supported
@@ -77,6 +88,7 @@ async def _pick_distinct_images(primary_asset: Asset, count: int) -> list[str]:
                 .where(
                     Asset.id != primary_asset.id,
                     Asset.reject_reason.is_(None),
+                    Asset.kind != "clip",
                 )
                 .order_by(Asset.times_used.asc(), func.random())
                 .limit(count - 1)
@@ -164,37 +176,14 @@ def _build_image_props(template_slug: str, image_url: str, caption_text: str, he
     """Mirrors _build_video_props below — was sending {"caption": ..., "assetImageUrl": ...}
     unconditionally, which matches none of registry.ts's actual requiredProps for any
     template, so every still-image render 400'd on validateTemplateProps before this fix.
-    Maps to each template's real required props (registry.ts); templates needing
-    structured data this single-asset pipeline doesn't have (price-card's tier/price,
-    set-breakdown's per-piece prices, before-after's second image) get an honest
-    best-effort value rather than crashing — same acknowledged gap as SetReveal's
-    bundlePrice below.
+    Maps to each template's real required props (registry.ts). Templates that need
+    facts we do not have (NEEDS_FACTS) are refused, never given invented values.
 
     `headline` is the caption agent's dedicated 2-5 word overlay text
     (brain/composer.py's write_caption) — was `caption_text.splitlines()[0][:80]`,
     a truncated sentence fragment of the full caption rather than a real headline."""
-    if template_slug == "price-card":
-        # Use asset.tier for tier label (e.g., "Premium", "Standard") and
-        # asset.variant for pricing message (e.g., "Save 40%", "Lowest Price").
-        # Falls back to empty strings if not set.
-        return {
-            "productName": headline,
-            "tierLabel": asset.tier or "",
-            "price": asset.variant or "",
-        }
-    if template_slug == "set-breakdown":
-        # For set breakdown, we could create pieces from asset.variant if it
-        # contains pricing info like "Chair: PKR 15000, Table: PKR 25000".
-        # For now, use the tier as a placeholder and show bundle savings.
-        # imageUrl is optional on this template specifically so it isn't
-        # left rendering as mostly blank space when there's no real
-        # per-piece data (pieces=[] is the common case here).
-        return {
-            "setName": headline,
-            "pieces": [],  # Could parse from asset.variant in future
-            "bundlePrice": f"Save {asset.variant or '40%'}" if asset.variant else "",
-            "imageUrl": image_url,
-        }
+    if template_slug in NEEDS_FACTS:
+        raise ValueError(f"{template_slug} needs facts this pipeline does not have")
     if template_slug == "quote":
         # The quote template renders a short quote as image text — use
         # the headline (2-8 words), NOT the full caption (which includes
@@ -223,7 +212,7 @@ def _build_video_props(composition_id: str, image_url: str, headline: str, extra
     if composition_id == "HeroReveal":
         props["headline"] = headline
     elif composition_id == "PriceReveal":
-        props["price"] = headline
+        raise ValueError("PriceReveal needs a real price")
     elif composition_id == "FabricDetail":
         props["qualityClaim"] = headline
     elif composition_id == "SetReveal":
@@ -293,8 +282,8 @@ async def _get_target_platforms() -> list[str]:
 
 async def _pick_candidates() -> list[tuple[Asset, Template]]:
     """Return up to MAX_ASSET_TEMPLATE_COMBOS (asset, template) pairs that pass the
-    anti-repeat checks, preferring assets with fewer prior uses and templates in
-    creation order.
+    anti-repeat checks, preferring assets with fewer prior uses and templates
+    that can make a still.
 
     Interleaves assets and templates round-robin (asset i%n_assets paired with
     template i%n_templates) rather than exhausting every template against the
@@ -320,7 +309,7 @@ async def _pick_candidates() -> list[tuple[Asset, Template]]:
         assets = (
             await session.execute(
                 select(Asset)
-                .where(Asset.reject_reason.is_(None))
+                .where(Asset.reject_reason.is_(None), Asset.kind != "clip")
                 .order_by(Asset.times_used.asc(), func.random())
                 .limit(MAX_ASSET_TEMPLATE_COMBOS)
             )
@@ -328,23 +317,14 @@ async def _pick_candidates() -> list[tuple[Asset, Template]]:
 
         templates = (
             await session.execute(
-                select(Template)
-                .order_by(Template.created_at.asc())
-                .limit(TARGET_BATCH_SIZE * 4)  # Get more templates to filter from
+                select(Template).where(Template.slug.not_in(NEEDS_FACTS))
             )
         ).scalars().all()
 
-        # Separate price-focused templates from regular ones
-        price_templates = [t for t in templates if t.slug in ("price-card", "set-breakdown")]
-        regular_templates = [t for t in templates if t.slug not in ("price-card", "set-breakdown")]
-
-        # Use price templates less frequently (20% of the time)
-        # This ensures "Save 40%" messaging appears but doesn't dominate
-        import random
-        if random.random() < 0.2 and price_templates:
-            templates = regular_templates + price_templates
-        else:
-            templates = regular_templates
+    # Shuffled, so no template is permanently out of reach. Ones that can make a
+    # still come first, because most posts are stills.
+    templates = random.sample(templates, len(templates))
+    templates.sort(key=lambda t: t.slug not in STILL_TEMPLATES)
 
     if not assets or not templates:
         return []
@@ -508,6 +488,8 @@ async def compose_batch():
 
         platform = platforms[attempt % len(platforms)]
         fmt = _choose_format(platform)
+        if fmt == "image" and tmpl.slug not in STILL_TEMPLATES:
+            fmt = "video"  # this template only exists as a video
         is_video = fmt in VIDEO_FORMATS
 
         # Intra-batch anti-repeat: prevent reuse within this run since

@@ -3,6 +3,7 @@
 Verifies a successful post writes a metrics row for both windows, a draft-only post
 is skipped without raising, and missing yt-analytics scope is handled gracefully.
 """
+from datetime import datetime, timedelta, timezone
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -14,15 +15,17 @@ def _make_scalar_result(rows):
     scalar.all.return_value = rows
     result = MagicMock()
     result.scalars.return_value = scalar
+    result.all.return_value = []  # no measurements stored yet
     return result
 
 
 def _make_post(id_str, platform="facebook", state="published", external_id="ext-1"):
-    post = MagicMock(spec=["id", "platform", "state", "external_id"])
+    post = MagicMock(spec=["id", "platform", "state", "external_id", "published_at"])
     post.id = id_str
     post.platform = platform
     post.state = state
     post.external_id = external_id
+    post.published_at = datetime.now(timezone.utc) - timedelta(hours=25)
     return post
 
 
@@ -37,7 +40,7 @@ def mock_deps():
 
 @pytest.mark.asyncio
 async def test_collect_metrics_writes_rows(mock_deps):
-    """A successful Facebook post with an external_id writes metrics rows for both windows."""
+    """A successful Facebook post with an external_id writes the measurement its age allows."""
     from jobs.collect_metrics import collect_metrics
 
     mock_post = _make_post("post-1", platform="facebook")
@@ -63,7 +66,9 @@ async def test_collect_metrics_writes_rows(mock_deps):
     with patch("jobs.collect_metrics._fetch_page_insights", new_callable=AsyncMock) as mock_fetch:
         mock_fetch.return_value = {"reach": 100, "likes": 10, "saves": 5, "comments": 2, "shares": 3}
         await collect_metrics()
-        assert mock_fetch.call_count == 2  # called for 24h and 7d windows
+        assert mock_fetch.call_count == 1  # 25 hours old: only the 24h measurement is due
+        written = [c.args[0] for c in mock_session.add.call_args_list if hasattr(c.args[0], "window")]
+        assert [(m.window, m.reach) for m in written] == [("24h", 100)]
 
 
 @pytest.mark.asyncio

@@ -7,7 +7,7 @@
 // eligible to be duplicated onto <platform> (cross-publish path): same exclusions,
 // plus restricted to posts whose format the target platform actually supports.
 import { NextRequest, NextResponse } from 'next/server';
-import { and, desc, eq, gte, inArray, lt, ne, or } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, lt, ne, notInArray, or } from 'drizzle-orm';
 import { db } from '@/lib/db/client';
 import { posts, templates } from '@/lib/db/schema';
 import { getDailyCap } from '@/lib/cap-limits';
@@ -31,7 +31,7 @@ const PLATFORMS = ['facebook', 'instagram', 'youtube_shorts', 'tiktok'];
 // did (published) — matches what publish_due.py's _check_platform_cap()
 // actually counts (today's published rows) instead of only showing queue
 // depth and silently excluding posts that already went out.
-const ACTIVE_STATES = ['review', 'approved', 'tiktok_ready', 'published'];
+const ACTIVE_STATES = ['review', 'approved', 'publishing', 'publish_unknown', 'tiktok_ready', 'published'];
 
 function mondayOf(date: Date): Date {
   const d = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
@@ -49,7 +49,7 @@ export async function GET(request: NextRequest) {
   if (schedulable) {
     const platformFilter = request.nextUrl.searchParams.get('platform');
     const crossPublishTo = request.nextUrl.searchParams.get('crossPublishTo');
-    const conditions = [ne(posts.state, 'published'), ne(posts.state, 'failed')];
+    const conditions = [notInArray(posts.state, ['published', 'failed', 'publishing', 'publish_unknown'])];
     if (crossPublishTo) {
       const compatibleFormats = PLATFORM_FORMATS[crossPublishTo] ?? [];
       if (compatibleFormats.length === 0) {

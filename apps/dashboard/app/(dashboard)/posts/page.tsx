@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { canMove, STATE_LABELS } from "@/lib/post-states";
 
 interface Post {
   id: string;
@@ -19,7 +20,7 @@ interface Post {
   templateDisplayName: string | null;
 }
 
-const STATES = ["draft", "render", "review", "approved", "publish", "failed"];
+const STATES = Object.keys(STATE_LABELS);
 const PLATFORMS = ["facebook", "instagram", "youtube_shorts", "tiktok"];
 const VIDEO_FORMATS = new Set(["reel", "short", "video"]);
 
@@ -29,7 +30,10 @@ function stateColor(state: string): string {
     render: "bg-blue-100 text-blue-700",
     review: "bg-yellow-100 text-yellow-700",
     approved: "bg-green-100 text-green-700",
-    publish: "bg-emerald-100 text-emerald-700",
+    publishing: "bg-blue-100 text-blue-700",
+    published: "bg-emerald-100 text-emerald-700",
+    tiktok_ready: "bg-yellow-100 text-yellow-700",
+    publish_unknown: "bg-red-100 text-red-700",
     failed: "bg-red-100 text-red-700",
   };
   return map[state] || "bg-dark/10 text-dark";
@@ -85,7 +89,7 @@ function PostDetailModal({ post, onClose, onDelete }: { post: Post; onClose: () 
             )
           ) : (
             <div className="flex aspect-square w-full items-center justify-center rounded bg-dark/5 font-body text-sm text-muted">
-              No render yet ({post.state})
+              No render yet ({STATE_LABELS[post.state] ?? post.state})
             </div>
           )}
         </div>
@@ -93,7 +97,7 @@ function PostDetailModal({ post, onClose, onDelete }: { post: Post; onClose: () 
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <span className="font-body text-sm font-medium capitalize">{post.platform.replace("_", " ")}</span>
-              <span className={`rounded px-2 py-0.5 text-xs font-medium ${stateColor(post.state)}`}>{post.state}</span>
+              <span className={`rounded px-2 py-0.5 text-xs font-medium ${stateColor(post.state)}`}>{STATE_LABELS[post.state] ?? post.state}</span>
               {post.templateDisplayName && (
                 <span className="rounded bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
                   {post.templateDisplayName}
@@ -371,7 +375,7 @@ export default function PostsPage() {
               filter === s ? "bg-primary text-white" : "bg-dark/10 text-dark hover:bg-dark/20"
             }`}
           >
-            {s}
+            {STATE_LABELS[s]}
           </button>
         ))}
 
@@ -461,7 +465,7 @@ export default function PostsPage() {
                 <div className="flex items-center gap-2">
                   <span className="font-body text-sm font-medium capitalize">{post.platform.replace("_", " ")}</span>
                   <span className={`rounded px-2 py-0.5 text-xs font-medium ${stateColor(post.state)}`}>
-                    {post.state}
+                    {STATE_LABELS[post.state] ?? post.state}
                   </span>
                 </div>
                 {post.caption && (
@@ -481,15 +485,23 @@ export default function PostsPage() {
                     rejection, a render hiccup, a manual reject) had no way
                     back to approved from here at all before; the operator
                     should always be able to push a post through by hand. */}
-                {post.state !== "approved" && post.state !== "publish" && (
+                {canMove(post.state, "approved") && (
                   <button
                     onClick={() => updatePostState(post.id, "approved")}
                     className="rounded bg-green-600 px-2 py-1 font-body text-xs text-white hover:bg-green-700"
                   >
-                    Approve
+                    {post.state === "publish_unknown" ? "Not live, send again" : "Approve"}
                   </button>
                 )}
-                {post.state !== "failed" && post.state !== "publish" && (
+                {canMove(post.state, "published") && (
+                  <button
+                    onClick={() => updatePostState(post.id, "published")}
+                    className="rounded bg-primary px-2 py-1 font-body text-xs text-light hover:bg-primary/90"
+                  >
+                    It is live
+                  </button>
+                )}
+                {canMove(post.state, "failed") && (
                   <button
                     onClick={() => updatePostState(post.id, "failed")}
                     className="rounded bg-red-600 px-2 py-1 font-body text-xs text-white hover:bg-red-700"

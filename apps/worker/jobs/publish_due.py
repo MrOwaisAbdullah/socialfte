@@ -2,18 +2,23 @@
 
 Runs every 15 minutes (§9). Queries posts WHERE state='approved' AND scheduled_at <= now().
 Applies per-platform daily cap check. For each eligible post, calls the right publisher.
-On success: updates post state='published', writes audit_log.
-On failure: updates post state='failed', notifies Discord, writes audit_log.
+Each post is claimed (state='publishing') before anything is sent, so overlapping
+runs cannot both send it. Then: 'published', 'tiktok_ready' (handed over),
+'failed' (clearly refused) or 'publish_unknown' (may be live, a person decides).
 """
+import json
 import logging
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Optional
+from zoneinfo import ZoneInfo
 
-from sqlalchemy import or_, select, func
+import httpx
+from sqlalchemy import and_, or_, select, func, update
 
 from audit import write_audit
 from config import settings
-from db.models import Asset, Post
+from db.credentials import get_token
+from db.models import Asset, Post, Publication
 from db.session import SessionLocal
 from notify.discord import send
 
@@ -74,20 +79,134 @@ async def _check_platform_cap(platform: str, format_type: str) -> bool:
             return True
         cap = getattr(settings, cap_var, 2)
     
+    # "Today" is the brand's day, not the UTC day.
+    today_start = datetime.now(ZoneInfo(settings.SCHEDULER_TIMEZONE)).replace(
+        hour=0, minute=0, second=0, microsecond=0
+    )
+    same_kind = Post.format == "story" if format_type == "story" else Post.format != "story"
+
     async with SessionLocal() as session:
-        # Count published posts for this platform today
-        today_start = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
-        
         result = await session.execute(
             select(func.count(Post.id)).where(
                 Post.platform == platform,
-                Post.state == "published",
-                Post.published_at >= today_start,
+                same_kind,
+                or_(
+                    and_(Post.state == "published", Post.published_at >= today_start),
+                    # In flight, possibly live, or handed over: all use up a slot.
+                    and_(
+                        Post.state.in_(["publishing", "publish_unknown", "tiktok_ready"]),
+                        Post.updated_at >= today_start,
+                    ),
+                ),
             )
         )
         count = result.scalar() or 0
-        
+
         return count < cap
+
+
+STUCK_AFTER = timedelta(hours=1)
+
+
+async def _claim(post: Post):
+    """Take the post for sending. Returns the publication id, or None if another
+    run got there first or the approval was withdrawn. One conditional UPDATE,
+    so two overlapping runs cannot both win."""
+    async with SessionLocal() as session:
+        claimed = await session.execute(
+            update(Post)
+            .where(Post.id == post.id, Post.state == "approved")
+            .values(state="publishing", error=None, updated_at=datetime.now(timezone.utc))
+            .returning(Post.id)
+        )
+        if claimed.scalar_one_or_none() is None:
+            await session.rollback()
+            return None
+        publication = Publication(post_id=post.id, platform=post.platform, status="sending")
+        session.add(publication)
+        await session.commit()
+        return publication.id
+
+
+async def _finish(post_id, publication_id, *, state: str, status: str,
+                  external_id: str | None = None, error: str | None = None) -> None:
+    now = datetime.now(timezone.utc)
+    values = {"state": state, "error": error, "updated_at": now}
+    if state == "published":
+        values |= {"published_at": now, "external_id": external_id}
+    async with SessionLocal() as session:
+        await session.execute(update(Post).where(Post.id == post_id).values(**values))
+        await session.execute(
+            update(Publication)
+            .where(Publication.id == publication_id)
+            .values(status=status, external_id=external_id, error=error, finished_at=now)
+        )
+        await session.commit()
+
+
+def _definitely_not_sent(exc: Exception) -> bool:
+    """True only when the platform clearly refused, or was never reached.
+    Everything else (timeouts, 5xx, an unreadable reply, our own crash after
+    the call) may already be live, and must not be retried automatically."""
+    if isinstance(exc, httpx.HTTPStatusError):
+        return 400 <= exc.response.status_code < 500
+    if isinstance(exc, (httpx.ConnectError, httpx.ConnectTimeout)):
+        # No connection means that step never arrived, and the step that makes
+        # a post public is always the last one that can raise this.
+        return True
+    if isinstance(exc, json.JSONDecodeError):
+        return False
+    return isinstance(exc, (ValueError, FileNotFoundError))
+
+
+async def _hold_reason(platform: str) -> str | None:
+    """Why this platform must not publish now, or None."""
+    if platform in ("facebook", "instagram"):
+        if settings.META_PAGE_TOKEN:
+            # Meta publishing uses this token, not the stored one, and its expiry
+            # is not recorded anywhere we can read.
+            logger.warning("META_PAGE_TOKEN is set, so its expiry cannot be checked")
+            return None
+        cred = await get_token("facebook")
+    elif platform == "tiktok" and settings.TIKTOK_MODE != "direct_post":
+        return None  # handed over by hand, no credential involved
+    else:
+        cred = await get_token(platform)
+    expires_at = cred.get("expires_at") if cred else None
+    if expires_at and expires_at <= datetime.now(timezone.utc) + timedelta(days=7):
+        return f"Held: the {platform} login expires on {expires_at:%d %b %Y}. Renew it to publish."
+    return None
+
+
+async def _notify(message: str) -> None:
+    try:
+        await send(message)
+    except Exception as e:
+        logger.error("Failed to send notification: %s", e)
+
+
+async def _flag_stuck() -> None:
+    """A run that died while sending leaves its post in 'publishing'. It may be
+    live, so it goes to a person, never back into the queue."""
+    async with SessionLocal() as session:
+        result = await session.execute(
+            update(Post)
+            .where(Post.state == "publishing", Post.updated_at < datetime.now(timezone.utc) - STUCK_AFTER)
+            .values(state="publish_unknown", error="The worker stopped while sending. Check the platform.",
+                    updated_at=datetime.now(timezone.utc))
+            .returning(Post.id)
+        )
+        stuck = list(result.scalars().all())
+        if stuck:
+            await session.execute(
+                update(Publication)
+                .where(Publication.post_id.in_(stuck), Publication.status == "sending")
+                .values(status="unknown", finished_at=datetime.now(timezone.utc))
+            )
+        await session.commit()
+    for post_id in stuck:
+        await _write_audit("publish_due", "publish_unknown", str(post_id), {"reason": "worker stopped while sending"})
+        await _notify(f"**Check this post.** `{post_id}` may or may not be live. It will not be sent again by itself.")
 
 
 async def _dispatch_publisher(post: Post) -> str:
@@ -173,20 +292,15 @@ async def _dispatch_publisher(post: Post) -> str:
 async def publish_due():
     """Publish approved posts past their scheduled_at.
     
-    Logic:
-    - Query posts WHERE state='approved' AND scheduled_at <= now()
-    - Apply per-platform daily cap check (read CAP_* env vars)
-    - For each eligible post:
-        try:
-            call the right publisher based on post.platform + post.format
-            update post: state='published', published_at=now(), external_id=...
-            write audit_log
-        except:
-            update post: state='failed', error=str(e)
-            notify(f"Publish failed: {post.id} on {post.platform} — {e}")
-            write audit_log
+    See the module docstring for the outcomes.
     """
     logger.info("Starting publish_due job")
+
+    if settings.PUBLISH_PAUSED:
+        logger.warning("PUBLISH_PAUSED is on. Nothing will be published.")
+        return
+
+    await _flag_stuck()
     
     now = datetime.now(timezone.utc)
     
@@ -232,71 +346,71 @@ async def publish_due():
             skipped_count += 1
             continue
         
-        try:
-            # Dispatch to the appropriate publisher
-            external_id = await _dispatch_publisher(post)
+        reason = await _hold_reason(post.platform)
+        if reason:
+            skipped_count += 1
+            if post.error != reason:  # say it once, not every 15 minutes
+                async with SessionLocal() as session:
+                    await session.execute(
+                        update(Post).where(Post.id == post.id, Post.state == "approved").values(error=reason)
+                    )
+                    await session.commit()
+                await _write_audit("publish_due", "publish_held", str(post.id), {"reason": reason})
+                await _notify(reason)
+            continue
 
-            # Update post state — re-attach the already-fetched post (it detached
-            # when the query's session block above closed) rather than a redundant
-            # re-fetch by id.
-            post.state = "published"
-            post.published_at = now
-            post.external_id = external_id
-            post.updated_at = now
-            async with SessionLocal() as session:
-                session.add(post)
-                await session.commit()
-            
-            # Write audit log
-            await _write_audit(
-                actor="publish_due",
-                action="publish_success",
-                subject_id=str(post.id),
-                payload={
-                    "platform": post.platform,
-                    "format": post.format,
-                    "external_id": external_id,
-                },
-            )
-            
-            published_count += 1
-            logger.info("Published post %s to %s: %s", post.id, post.platform, external_id)
-        
+        publication_id = await _claim(post)
+        if publication_id is None:
+            logger.info("Post %s is already being handled, skipping", post.id)
+            skipped_count += 1
+            continue
+
+        try:
+            external_id = await _dispatch_publisher(post)
         except Exception as e:
-            # Update post state to failed
-            post.state = "failed"
-            post.error = str(e)
-            post.updated_at = now
-            async with SessionLocal() as session:
-                session.add(post)
-                await session.commit()
-            
-            # Write audit log
+            not_sent = _definitely_not_sent(e)
+            error = str(e) or type(e).__name__
+            await _finish(
+                post.id, publication_id,
+                state="failed" if not_sent else "publish_unknown",
+                status="failed" if not_sent else "unknown",
+                error=error,
+            )
             await _write_audit(
-                actor="publish_due",
-                action="publish_failed",
-                subject_id=str(post.id),
-                payload={
-                    "platform": post.platform,
-                    "format": post.format,
-                    "error": str(e),
-                },
+                "publish_due",
+                "publish_failed" if not_sent else "publish_unknown",
+                str(post.id),
+                {"platform": post.platform, "format": post.format, "error": error},
             )
-            
-            # Notify Discord
-            error_msg = (
-                f"**Publish Failed** ❌\n\n"
-                f"Post `{post.id}` on **{post.platform}** failed:\n"
-                f"`{str(e)[:500]}`"
-            )
-            try:
-                await send(error_msg)
-            except Exception as notify_error:
-                logger.error("Failed to send error notification: %s", notify_error)
-            
+            if not_sent:
+                await _notify(f"**Publish Failed**\n\nPost `{post.id}` on **{post.platform}** failed:\n`{error[:500]}`")
+            else:
+                await _notify(
+                    f"**Check this post.** `{post.id}` on **{post.platform}** gave no clear answer, so it may be live. "
+                    f"It will not be sent again by itself.\n`{error[:500]}`"
+                )
             failed_count += 1
-            logger.error("Failed to publish post %s to %s: %s", post.id, post.platform, e)
-    
+            logger.error("Publishing post %s to %s: %s (%s)", post.id, post.platform, error,
+                         "not sent" if not_sent else "outcome unknown")
+            continue
+
+        # TikTok draft mode returns no id: the file was handed over, not posted.
+        handed_over = post.platform == "tiktok" and external_id is None
+        await _finish(
+            post.id, publication_id,
+            state="tiktok_ready" if handed_over else "published",
+            status="delivered_as_draft" if handed_over else "published",
+            external_id=external_id,
+        )
+        await _write_audit(
+            "publish_due",
+            "delivered_as_draft" if handed_over else "publish_success",
+            str(post.id),
+            {"platform": post.platform, "format": post.format, "external_id": external_id},
+        )
+        published_count += 1
+        logger.info("Sent post %s to %s: %s", post.id, post.platform, external_id or "draft")
+
     logger.info(
         "Publish due job complete: %d published, %d failed, %d skipped out of %d posts",
         published_count,

@@ -1,0 +1,30 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { canMove, POST_TRANSITIONS, STATE_LABELS } from '../lib/post-states.ts';
+import { checkUpload, detectFile } from '../lib/upload.ts';
+
+const pad = (...parts) => Buffer.concat([...parts.map((p) => (typeof p === 'string' ? Buffer.from(p, 'latin1') : Buffer.from(p))), Buffer.alloc(16)]);
+
+test('files are identified by content, not by name', () => {
+  assert.equal(detectFile(pad([0xff, 0xd8, 0xff, 0xe0])).ext, 'jpg');
+  assert.equal(detectFile(pad([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])).ext, 'png');
+  assert.equal(detectFile(pad('RIFF', [0, 0, 0, 0], 'WEBP')).ext, 'webp');
+  assert.equal(detectFile(pad([0, 0, 0, 24], 'ftypisom')).kind, 'clip');
+  assert.equal(detectFile(pad([0, 0, 0, 24], 'ftypqt  ')).ext, 'mov');
+  assert.equal(detectFile(pad([0x1a, 0x45, 0xdf, 0xa3])).ext, 'webm');
+  for (const bad of ['<svg onload=alert(1)>', '<!doctype html><script>', 'MZ', '']) {
+    assert.ok('error' in checkUpload(pad(bad)), bad);
+  }
+  assert.ok('error' in checkUpload(pad([0, 0, 0, 24], 'ftypheic')));
+});
+
+test('a sent post can never be approved again', () => {
+  for (const state of ['published', 'publishing', 'tiktok_ready']) assert.equal(canMove(state, 'approved'), false);
+  assert.equal(canMove('review', 'approved'), true);
+  assert.equal(canMove('review', 'published'), false);
+  assert.equal(canMove('nonsense', 'approved'), false);
+});
+
+test('every status has a label', () => {
+  for (const state of Object.keys(POST_TRANSITIONS)) assert.ok(STATE_LABELS[state], state);
+});

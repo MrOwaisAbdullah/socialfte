@@ -43,7 +43,7 @@ async def _fetch_page_insights(post: Post, access_token: str) -> dict | None:
         url = f"https://graph.facebook.com/{settings.META_GRAPH_VERSION}/"
         params = {
             "ids": post.external_id,
-            "fields": "insights.metric(post_reactions_like_total,post_impressions,post_saves,post_shares,post_comments),like_count,comments_count",
+            "fields": "insights.metric(post_total_media_view_unique,post_reactions_like_total),shares,comments.limit(0).summary(true)",
             "access_token": access_token,
         }
         resp = await client.post(url, params=params, timeout=15.0)
@@ -53,11 +53,11 @@ async def _fetch_page_insights(post: Post, access_token: str) -> dict | None:
         data = resp.json()
         post_data = data.get(post.external_id, {})
         return {
-            "reach": _get_insight_value(post_data, "post_impressions"),
-            "likes": post_data.get("like_count") or _get_insight_value(post_data, "post_reactions_like_total"),
-            "comments": post_data.get("comments_count") or _get_insight_value(post_data, "post_comments"),
-            "saves": _get_insight_value(post_data, "post_saves"),
-            "shares": _get_insight_value(post_data, "post_shares"),
+            "reach": _get_insight_value(post_data, "post_total_media_view_unique"),
+            "likes": _get_insight_value(post_data, "post_reactions_like_total"),
+            "comments": post_data.get("comments", {}).get("summary", {}).get("total_count"),
+            "saves": None,  # Facebook does not report saves for Page posts
+            "shares": post_data.get("shares", {}).get("count"),
         }
 
 
@@ -91,7 +91,7 @@ async def _fetch_instagram_insights(post: Post, ig_user_id: str, access_token: s
         url = f"https://graph.facebook.com/{settings.META_GRAPH_VERSION}/"
         params = {
             "ids": post.external_id,
-            "fields": "insights.metric(impressions,reach,likes,saved,comments,shares)",
+            "fields": "insights.metric(reach,likes,saved,comments,shares)",
             "access_token": access_token,
         }
         resp = await client.post(url, params=params, timeout=15.0)
@@ -115,8 +115,6 @@ async def _fetch_instagram_insights(post: Post, ig_user_id: str, access_token: s
                 result["comments"] = value
             elif name == "shares":
                 result["shares"] = value
-            elif name == "impressions":
-                result.setdefault("reach", value)
         return result or None
 
 
@@ -164,28 +162,26 @@ async def _fetch_youtube_metrics(post: Post) -> dict | None:
 
     try:
         youtube_analytics = googleapiclient.discovery.build("youtubeAnalytics", "v2", credentials=creds)
-        now = datetime.now(timezone.utc)
-
-        for window_name, days_back in [("24h", 1), ("7d", 7)]:
-            start = (now - timedelta(days=days_back)).strftime("%Y-%m-%d")
-            end = now.strftime("%Y-%m-%d")
-            response = youtube_analytics.reports().query(
-                ids="channel==MINE",
-                startDate=start,
-                endDate=end,
-                metrics="views,likes,comments,shares",
-                dimensions="video",
-                filters=f"video=={post.external_id}",
-            ).execute()
-            rows = response.get("rows", [])
-            if rows:
-                return {
-                    "reach": rows[0][0],  # views
-                    "likes": rows[0][1],
-                    "comments": rows[0][2],
-                    "shares": rows[0][3],
-                }
-        return None
+        published = post.published_at or datetime.now(timezone.utc)
+        response = youtube_analytics.reports().query(
+            ids="channel==MINE",
+            startDate=published.strftime("%Y-%m-%d"),
+            endDate=datetime.now(timezone.utc).strftime("%Y-%m-%d"),
+            metrics="views,likes,comments,shares",
+            dimensions="video",
+            filters=f"video=={post.external_id}",
+        ).execute()
+        rows = response.get("rows") or []
+        if not rows:
+            return None
+        # Dimensions come before metrics, so read by header name, not position.
+        values = dict(zip((h["name"] for h in response["columnHeaders"]), rows[0]))
+        return {
+            "reach": values.get("views"),
+            "likes": values.get("likes"),
+            "comments": values.get("comments"),
+            "shares": values.get("shares"),
+        }
     except googleapiclient.errors.HttpError as e:
         if "accessNotConfigured" in str(e) or "yt-analytics" in str(e):
             logger.warning("YouTube analytics not configured for post %s — skipping", post.id)
@@ -244,52 +240,64 @@ async def collect_metrics():
         for c in rows:
             creds[c.platform] = c
 
+    async with SessionLocal() as session:
+        done = {
+            (post_id, window)
+            for post_id, window in (
+                await session.execute(select(Metric.post_id, Metric.window).where(Metric.error.is_(None)))
+            ).all()
+        }
+
     for post in published:
+        window = _due_window(post, done)
+        if window is None:
+            continue
         try:
-            await _collect_for_post(post, creds)
+            await _collect_for_post(post, creds, window)
         except Exception as e:
             logger.error("Failed to collect metrics for post %s: %s", post.id, e)
-            await _write_metric(post.id, "24h", None, error=str(e)[:500])
-            await _write_metric(post.id, "7d", None, error=str(e)[:500])
+            await _write_metric(post.id, window, None, error=str(e)[:500])
 
 
-async def _collect_for_post(post: Post, creds: dict):
+# window -> (earliest age, latest age). Platform totals are lifetime figures, so
+# a "24h" figure read on day 5 would be wrong. A missed window stays empty.
+WINDOWS = {
+    "24h": (timedelta(hours=24), timedelta(hours=48)),
+    "7d": (timedelta(days=7), timedelta(days=9)),
+}
+
+
+def _due_window(post: Post, done: set) -> str | None:
+    """The one measurement this post is old enough for and does not have yet."""
+    if not post.published_at:
+        return None
+    age = datetime.now(timezone.utc) - post.published_at
+    for window, (earliest, latest) in WINDOWS.items():
+        if earliest <= age < latest and (post.id, window) not in done:
+            return window
+    return None
+
+
+async def _collect_for_post(post: Post, creds: dict, window: str):
     platform = post.platform
-    metrics_24h = None
-    metrics_7d = None
+    metrics = None
 
-    if platform == "facebook" and "facebook" in creds:
-        token = creds["facebook"].access_token
-        metrics_24h = await _fetch_page_insights(post, token)
-        metrics_7d = await _fetch_page_insights(post, token)
-
-    elif platform == "instagram" and "instagram" in creds:
-        token = creds.get("instagram", creds.get("facebook", None))
-        if token:
-            token = token.access_token
-            ig_user_id = settings.META_IG_USER_ID
-            metrics_24h = await _fetch_instagram_insights(post, ig_user_id, token)
-            metrics_7d = await _fetch_instagram_insights(post, ig_user_id, token)
-
+    if platform in ("facebook", "instagram"):
+        cred = creds.get(platform) or creds.get("facebook")
+        if cred:
+            if platform == "facebook":
+                metrics = await _fetch_page_insights(post, cred.access_token)
+            else:
+                metrics = await _fetch_instagram_insights(post, settings.META_IG_USER_ID, cred.access_token)
     elif platform == "youtube_shorts":
-        # YouTube credentials live in a local token file (YOUTUBE_TOKEN_PATH), not
-        # the `credentials` DB table — _fetch_youtube_metrics reads that file
-        # directly and returns None (skip, not raise) for a missing/scopeless token.
-        metrics_24h = await _fetch_youtube_metrics(post)
-        metrics_7d = metrics_24h  # YouTube reports.query handles date range server-side
+        # Credentials live in YOUTUBE_TOKEN_PATH, not the credentials table.
+        metrics = await _fetch_youtube_metrics(post)
 
-    if metrics_24h is not None:
-        await _write_metric(post.id, "24h", metrics_24h)
-    if metrics_7d is not None:
-        await _write_metric(post.id, "7d", metrics_7d)
+    if metrics is not None:
+        await _write_metric(post.id, window, metrics)
 
     await _write_audit(
-        "metrics_collected",
+        "metrics_collected" if metrics is not None else "metrics_unavailable",
         str(post.id),
-        {
-            "platform": platform,
-            "window_24h": metrics_24h is not None,
-            "window_7d": metrics_7d is not None,
-        },
+        {"platform": platform, "window": window},
     )
-    logger.debug("Collected metrics for post %s (%s)", post.id, platform)

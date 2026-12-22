@@ -1,0 +1,158 @@
+# Tasks: Content Engine v2
+
+**Input**: spec.md, audit.md, research.md, data-model.md, plan.md, contracts/
+
+**Format**: `[ID] [P?] [Story] Description`. `[P]` means it can run in parallel with others
+in its phase. B-numbers refer to audit.md. Write the failing test first for every fix.
+
+## Phase 0: Safe and true
+
+- [x] T001 [US1] Add a test that calls every dashboard route without a session, and expects refusal except for a written allow-list
+- [x] T002 [US1] Close B01 in `apps/dashboard/proxy.ts`, `app/api/jobs/**`, `app/api/settings/route.ts`
+- [x] T003 [P] [US1] Close B02 in `app/api/internal/bootstrap/verify/route.ts`
+- [x] T004 [P] [US1] Close B03 in `apps/worker/main.py`. Start-up fails without a secret
+- [ ] T005 [P] [US1] Close B06 in `.github/workflows/render-video.yml`
+  - Status: Written. Not run on GitHub yet, and the callback certificate must be checked.
+- [x] T006 [P] [US1] Close B07 in `app/api/internal/assets/upload/route.ts`
+- [ ] T007 [US1] Fix B24 and B25. Add a CI job that loads `schema.sql` into an empty Postgres with pgvector
+  - Status: SQL parses and the CI job is written. Not loaded into a database yet.
+- [ ] T008 [US1] Add `publications` and atomic claims in `jobs/publish_due.py` (B04), with a test of overlapping runs and of a timeout after sending
+  - Status: Written with tests. The tests need TEST_DATABASE_URL and have not run yet.
+- [ ] T009 [US1] Add credential, pause and brand-time-zone checks at claim time (B05, B50)
+  - Status: Written as T008. Pause is the PUBLISH_PAUSED setting until brands exist. Expiry of META_PAGE_TOKEN cannot be checked.
+- [x] T010 [P] [US1] Fix day-of-week handling and existing saved schedules (B26)
+- [ ] T011 [P] [US1] Fix metrics: YouTube by header name, current Meta names, one row per age (B21, B22, B23). Check against live docs first
+  - Status: Written and unit-tested. Not tried against live accounts.
+- [ ] T012 [P] [US1] Produce JPEG delivery files (B20). Confirm on a private test account
+  - Status: Renders are JPEG. Not confirmed on an Instagram account.
+- [ ] T013 [P] [US1] Fix TikTok privacy and draft status (B30, B31)
+  - Status: Written. TIKTOK_PRIVACY_LEVEL is required for direct posting until review asks for it.
+- [x] T014 [US3] Add a test that builds props for every template and renders it. Fix B10, B11, B12 until it passes
+- [ ] T015 [P] [US6] Fix the `publish` and `published` mismatch and previous-state checks (B40, B41)
+  - Status: Written, transition rules tested. Reject is still stored as failed.
+- [ ] T016 [US1] Check B19, B51 and B52 inside the built images. Fix what is real
+  - Status: Prompts, fonts and browser profile fixed in the Dockerfiles. Images not built yet.
+
+**Checkpoint**: all P0 items closed. Safe to run as it is today.
+
+## Phase 1: New base
+
+- [ ] T020 [US1] Add a migration runner and the new tables from data-model.md
+- [ ] T028 [US8] Add `brands`, `social_accounts`, `brand_schedules` and `agent_keys`, with paired brand links (B32)
+- [ ] T029 [US8] Encrypt credentials, move the existing ones, and separate login from the signing key (B33, B34)
+- [ ] T017 [US8] Pass the brand through every job, publisher, query and storage path. Add cross-brand tests for SC-014
+- [ ] T018 [US8] Brand dispatcher: turns, per-brand errors, budgets and pause
+- [ ] T019 [US8] Agent keys and limited agent routes, with tests that approve and publish are refused
+- [ ] T021 [US1] Write the data migration, and test it on a copy with before and after counts
+- [ ] T022 [P] [US3] Create `packages/templates/registry.json`, read by dashboard, worker and Remotion, with a contract test (B13, B14)
+- [ ] T023 [P] [US2] Extend the brand profile and remove furniture facts from prompts (B62, B63)
+- [ ] T024 [P] [US2] Move prompts into `apps/worker/prompts/`. Missing files stop start-up (B19)
+- [ ] T025 [P] [US2] Record model cost per stage and enforce the monthly limit
+- [ ] T026 [P] [US1] Fix document conflicts B60, B61, B64 and remove the stubs in B65 and B67
+- [ ] T027 [US1] Add `ENGINE` setting and shadow mode
+
+## Phase 2: Better stills
+
+- [ ] T030 [US3] Build the 60-brief test set and the blind scoring sheet
+- [ ] T031 [US2] Fact library: create, confirm, expire
+- [ ] T032 [P] [US2] General media description, focus point, clear areas, consent (`media/describe.py`)
+- [ ] T033 [US2] Planner with pillars, occasions, repeat limits and queue limit (replaces B16, B18)
+- [ ] T034 [US2] Grounding: attach facts and media, or choose a photo-free layout. Only photos fill photo slots, and use counts rise only on success (B54, B55)
+- [ ] T035 [US2] Structured writer with per-layout length limits (B17)
+- [ ] T036 [US2] Guard: claims, language, banned phrases, punctuation, with safe and unsafe examples
+- [ ] T037 [US3] Token system: colour roles, contrast fallback, font pairs, Urdu font
+- [ ] T038 [P] [US3] Families 1 to 3 and 10 to 11 (photo and product)
+- [ ] T039 [P] [US3] Families 4 to 9 (type, number, myth, steps, comparison, news)
+- [ ] T040 [P] [US3] Families 12 to 14 (person, screen, carousel)
+- [ ] T048 [US3] Test FLUX.2 klein 4B and one paid OpenRouter image model on 20 real briefs. Check hosted terms. Owner scores blind
+- [ ] T062 [P] [US3] Test cut-out, text-detection and Desert Ant Eye on 50 real photos: accuracy, time, and memory in the 1 GB container
+- [ ] T063 [US3] Model router: free first, daily allowance, reserve, budget, resting failed providers, license record
+- [ ] T064 [US3] Protected map per image, built on upload and for existing photos
+- [ ] T065 [US3] Art director choices from fixed lists, with `must_stay_visible` taken from the brief
+- [ ] T066 [US3] Placement search with hard rules and scoring. Write the section 9 cases as tests first
+- [ ] T067 [P] [US3] Icon concept list, shared Lucide set for dashboard and Remotion, icon slots in layouts
+- [ ] T068 [US3] Owner reference board, and tuning of scores against owner choices
+- [ ] T049 [US3] AI image step: text-free scenes, real product cut-outs, checks, labels, cost record
+- [ ] T041 [US3] Layout scoring and choice, with stored scores and seed (B15)
+- [ ] T042 [US3] Shared browser renderer, multiple outputs, idempotent requests (B51)
+- [ ] T043 [US3] Measured checks, vision review, repair loop
+- [ ] T044 [US3] Carousel publishing for Instagram and Facebook
+- [ ] T045 [US4] Retail pack, moving existing furniture knowledge into it
+- [ ] T046 [US3] Score the retail part of the test set. Fix layouts until SC-004 passes
+
+**Checkpoint**: owner compares ten v1 and ten v2 drafts, unlabelled.
+
+## Phase 3: Review app
+
+- [ ] T050 [US6] App frame: five places, phone bar, neutral theme, shared components, active state (B47)
+- [ ] T061 [US8] Brand switcher, all-brands queue, add-brand setup, account connection
+- [ ] T051 [US6] Review queue and draft view with reason, claims and sources, large previews and correct counts (B42, B48)
+- [ ] T052 [US6] Edit, regenerate, swap layout and photo, version history
+- [ ] T053 [US6] Approve with time and platform options, reject with reason, undo. "Publish now" and "Schedule" are separate choices (B43, B49)
+- [ ] T054 [P] [US6] Platform previews with safe areas and grid crop
+- [ ] T055 [P] [US6] Plan screen in brand time zone, with non-drag rescheduling (B44)
+- [ ] T056 [P] [US6] Library: media, facts, sources
+- [ ] T057 [P] [US6] Settings and setup covering the full brand profile, with live samples (B45, B46)
+- [ ] T058 [P] [US1] Health panel, unknown-publication resolver, pause button
+- [ ] T059 [US6] Discord approval uses the same version check
+- [ ] T060 [US6] Accessibility check, and a timed phone review with a real user
+
+## Phase 4: Verticals
+
+- [ ] T070 [US4] Pack loader, validation, mixing rule
+- [ ] T071 [US4] Source fetching with network limits, excerpts, and hostile-text tests
+- [ ] T072 [US4] News flow: two sources or one primary, expiry, re-check when due
+- [ ] T073 [P] [US4] Packs: digital services, SaaS
+- [ ] T074 [P] [US4] Packs: news, facts and education
+- [ ] T075 [P] [US4] Packs: beauty, health, after local rules are checked
+- [ ] T076 [P] [US4] Packs: institutes, real estate, after local rules are checked
+- [ ] T077 [US4] Run each pack's acceptance list and record the field reader
+
+## Phase 5: Reels
+
+- [ ] T080 [US5] Owner picks voices from samples, one per brand and language
+- [ ] T081 [US5] `SceneReel` composition with brand input and content-driven length (B28, B29)
+- [ ] T082 [US5] Script writer with seven story shapes
+- [ ] T083 [P] [US5] Voice adapter, Urdu script handling, word timings
+- [ ] T084 [P] [US5] Captions, music ducking, loudness
+- [ ] T085 [P] [US5] Cover image from the still system
+- [ ] T086 [US5] Render tracking: deadline, retry, callback checks (B53)
+- [ ] T087 [US5] Reel checks, then 40 test renders for SC-010
+
+## Phase 6: Learning
+
+- [ ] T090 [US7] Results screen with plain explanations and "not enough data" state
+- [ ] T091 [US7] Reasons and edits become writer and layout preferences. This replaces the unread `MEMORY.md` digest (B66)
+- [ ] T092 [US7] Plan adjustment with 20% exploration and owner control
+- [ ] T093 [US7] Replay test on past posts
+
+## Finish
+
+- [ ] T100 Run SC-001 to SC-016 and record the evidence
+- [ ] T101 Update `docs/how-it-works.md`, `docs/client-provisioning.md`, `CLAUDE.md`
+- [ ] T102 Remove v1 code and old columns, one release after v2 is on
+
+## Requirement coverage
+
+| Requirements | Tasks |
+|---|---|
+| FR-001 to FR-002 | T001 to T006 |
+| FR-003 to FR-009 | T008, T009, T012, T013, T053, T058, T059 |
+| FR-010 to FR-012 | T007, T011, T020, T021 (each new action writes to the audit log) |
+| FR-013 to FR-017 | T033, T055 |
+| FR-018 to FR-023 | T031, T034 to T036, T071, T072 |
+| FR-024 to FR-031 | T022, T037 to T044 |
+| FR-032 to FR-034 | T006, T032 |
+| FR-035 to FR-038 | T081 to T087 |
+| FR-039 to FR-041 | T045, T070 to T077 |
+| FR-042 to FR-049 | T050 to T060 |
+| FR-052 to FR-054 | T048, T049 |
+| FR-061 to FR-065 | T043, T064 to T067 |
+| FR-066 to FR-068 | T048, T062, T063 |
+| FR-055 to FR-060 | T017 to T019, T028, T029, T061 |
+| FR-050 to FR-051 | T025, T090 to T093 |
+
+## Order
+
+Phase 0 first. Phase 1 blocks 2 to 6. After phase 2, phases 3, 4 and 5 can run side by side.
+Phase 6 needs correct metrics from T011 and about 20 published posts.

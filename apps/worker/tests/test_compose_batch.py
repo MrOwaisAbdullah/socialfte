@@ -322,7 +322,7 @@ async def test_render_props_include_asset_image_url(mock_deps):
     mock_asset = MagicMock(id="asset-3", r2_key="photos/chair.jpg", piece="chair", tier="tier1",
                            variant="standard", times_used=0, reject_reason=None,
                            created_at=MagicMock())
-    mock_template = MagicMock(id="tmpl-3", slug="story", display_name="Story", created_at=MagicMock())
+    mock_template = MagicMock(id="tmpl-3", slug="hero", display_name="Hero", created_at=MagicMock())
 
     mock_session = mock_deps["session"]
     call_count = 0
@@ -366,7 +366,7 @@ async def test_render_props_include_asset_image_url(mock_deps):
 
         # Verify render was called with the asset's R2 image URL in props, under
         # the key the actual template registry requires (registry.ts) — the
-        # unregistered "story" slug falls back to hero/carousel-slide's shape.
+        # hero and carousel-slide share this shape.
         post_call = mock_httpx_instance.post
         call_kwargs = post_call.call_args
         json_data = call_kwargs.kwargs["json"]

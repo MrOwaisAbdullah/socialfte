@@ -5,11 +5,16 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { sql } from 'drizzle-orm';
 import { db } from '@/lib/db/client';
+import { SESSION_COOKIE, verifySessionToken } from '@/lib/session';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 export async function POST(request: NextRequest) {
+  // proxy.ts lets /api/internal/* through, and this one overwrites the brand.
+  if (!verifySessionToken(request.cookies.get(SESSION_COOKIE)?.value)) {
+    return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
+  }
   const results: { test: string; passed: boolean; detail: string }[] = [];
   const body = await request.json().catch(() => ({}) as Record<string, unknown>);
 

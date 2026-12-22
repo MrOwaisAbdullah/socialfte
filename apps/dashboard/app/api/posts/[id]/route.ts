@@ -3,8 +3,9 @@ import { and, eq, gte, lt } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { posts, auditLog, concepts } from "@/lib/db/schema";
 import { getDailyCap } from "@/lib/cap-limits";
+import { canMove, STATE_LABELS } from "@/lib/post-states";
 
-const ACTIVE_STATES = ["review", "approved", "tiktok_ready"];
+const ACTIVE_STATES = ["review", "approved", "publishing", "publish_unknown", "tiktok_ready"];
 
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -23,14 +24,30 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
 
   // State change (approve / reject / skip)
   if (body.state) {
-    const validStates = ["approved", "failed", "skipped"];
-    if (!validStates.includes(body.state)) {
-      return NextResponse.json({ error: `state must be one of: ${validStates.join(", ")}` }, { status: 400 });
+    if (!canMove(existing.state, body.state)) {
+      return NextResponse.json(
+        { error: `This post is "${STATE_LABELS[existing.state] ?? existing.state}" and cannot be changed to that.` },
+        { status: 409 }
+      );
     }
-    await db
+    if (body.state === "approved" && !existing.renderUrl) {
+      return NextResponse.json({ error: "This post has no image or video yet." }, { status: 409 });
+    }
+    // Conditional on the state we just read: if the worker claimed the post in
+    // between, nothing changes and the person is told.
+    const changed = await db
       .update(posts)
-      .set({ state: body.state, updatedAt: new Date() })
-      .where(eq(posts.id, id));
+      .set({
+        state: body.state,
+        error: null,
+        updatedAt: new Date(),
+        ...(body.state === "published" ? { publishedAt: new Date() } : {}),
+      })
+      .where(and(eq(posts.id, id), eq(posts.state, existing.state)))
+      .returning({ id: posts.id });
+    if (changed.length === 0) {
+      return NextResponse.json({ error: "This post just changed. Refresh and try again." }, { status: 409 });
+    }
 
     await db.insert(auditLog).values({
       actor: "dashboard",
@@ -61,6 +78,10 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     }
 
     return NextResponse.json({ id, state: body.state });
+  }
+
+  if (["publishing", "published", "publish_unknown"].includes(existing.state)) {
+    return NextResponse.json({ error: "This post has already been sent." }, { status: 409 });
   }
 
   // Reschedule

@@ -5,6 +5,46 @@ UI choice).
 """
 from apscheduler.triggers.cron import CronTrigger
 
+# Standard cron numbers weekdays from Sunday=0. APScheduler numbers them from
+# Monday=0, so a bare "0" ran Sunday jobs on Monday. Names mean the same in both.
+_DOW_NAMES = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"]
+
+
+def _expand_dow(field: str) -> str:
+    """Rewrite a standard-cron day-of-week field using names only."""
+    if field == "*":
+        return field
+
+    def number(token: str) -> int:
+        token = token.lower()
+        return _DOW_NAMES.index(token) if token in _DOW_NAMES else int(token)
+
+    days: set[int] = set()
+    for part in field.split(","):
+        span, _, step = part.partition("/")
+        if span == "*":
+            first, last = 0, 6
+        elif "-" in span:
+            first, last = (number(t) for t in span.split("-", 1))
+        else:
+            first = number(span)
+            last = 6 if step else first
+        if last < first:  # e.g. fri-mon
+            last += 7
+        days.update(d % 7 for d in range(first, last + 1, int(step or 1)))
+    return ",".join(_DOW_NAMES[d] for d in sorted(days))
+
+
+def cron_to_trigger(cron: str, timezone: str) -> CronTrigger:
+    """Build a trigger from standard cron text. Use this, never
+    CronTrigger.from_crontab: that one misreads weekday numbers and, without a
+    timezone, silently uses the machine's own instead of the scheduler's."""
+    fields = cron.split()
+    if len(fields) == 5:
+        fields[4] = _expand_dow(fields[4])
+    return CronTrigger.from_crontab(" ".join(fields), timezone=timezone)
+
+
 CRON_FIELD_ORDER = ["minute", "hour", "day", "month", "day_of_week"]
 WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
 
@@ -16,6 +56,9 @@ def trigger_to_cron(trigger: CronTrigger) -> str:
     usable cron expression — this is what the dashboard's Jobs page actually
     needs to show something readable."""
     fields = {f.name: str(f) for f in trigger.fields}
+    dow = fields.get("day_of_week", "*")
+    if any(name in dow for name in _DOW_NAMES):
+        fields["day_of_week"] = ",".join(str(_DOW_NAMES.index(d)) for d in dow.split(","))
     return " ".join(fields.get(name, "*") for name in CRON_FIELD_ORDER)
 
 

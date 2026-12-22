@@ -5,7 +5,8 @@ import { SESSION_COOKIE, verifySessionToken } from '@/lib/session';
 // Next.js 16's rename — the `edge` runtime is not supported here, but this
 // gate doesn't need it (plain cookie read + HMAC verify). Excludes:
 // - /login: where the operator enters SESSION_SECRET
-// - /api/internal/*: authenticated separately via RENDER_INTERNAL_SECRET (Story 5)
+// - /api/internal/*: authenticated separately via RENDER_INTERNAL_SECRET (Story 5),
+//   except bootstrap/verify, which checks the session itself
 // - /api/webhooks/*: authenticated separately via provider signature (e.g. Discord's
 //   Ed25519 header) — these are server-to-server callbacks with no session cookie;
 //   without this exclusion the gate redirected every interaction to /login instead
@@ -21,11 +22,15 @@ export function proxy(request: NextRequest) {
   if (verifySessionToken(token)) {
     return NextResponse.next();
   }
+  // API callers need a status they can read, not the login page's HTML.
+  if (request.nextUrl.pathname.startsWith('/api/')) {
+    return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
+  }
   return NextResponse.redirect(new URL('/login', request.url));
 }
 
 export const config = {
   matcher: [
-    '/((?!login|api/internal|api/webhooks|api/render-complete|render-preview|api/jobs|api/settings|_next/static|_next/image|favicon.ico).*)',
+    '/((?!login|api/internal/|api/webhooks/|api/render-complete|render-preview|_next/static|_next/image|favicon.ico).*)',
   ],
 };
