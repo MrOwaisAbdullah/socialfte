@@ -79,7 +79,9 @@ in its phase. B-numbers refer to audit.md. Write the failing test first for ever
 - [x] T036 [US2] Guard: claims, language, banned phrases, punctuation, with safe and unsafe examples
   - Status: Done as a module with safe and unsafe examples. Not wired in until the new writer exists.
 - [ ] T037 [US3] Token system: colour roles, contrast fallback, font pairs, Urdu font
-- [ ] T038 [P] [US3] Families 1 to 3 and 10 to 11 (photo and product)
+  - Status: Colour roles, contrast fallback and the Urdu font are done. Choosable font pairs are not.
+- [x] T038 [P] [US3] Families 1 to 3 and 10 to 11 (photo and product)
+  - Status: Done. Measured in feed, square and story shapes with longest, shortest and Urdu copy. Seen only with a placeholder photo. The writer does not yet read each layout's limits (T041).
 - [ ] T039 [P] [US3] Families 4 to 9 (type, number, myth, steps, comparison, news)
 - [ ] T040 [P] [US3] Families 12 to 14 (person, screen, carousel)
 - [ ] T048 [US3] Test FLUX.2 klein 4B and one paid OpenRouter image model on 20 real briefs. Check hosted terms. Owner scores blind

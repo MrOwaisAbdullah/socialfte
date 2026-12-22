@@ -4,6 +4,7 @@ import { canMove, POST_TRANSITIONS, STATE_LABELS } from '../lib/post-states.ts';
 import { checkUpload, detectFile } from '../lib/upload.ts';
 import { parseBrandUpdate, slugFor } from '../lib/brand-fields.ts';
 import { parseFact } from '../lib/fact-fields.ts';
+import { contrast, roles } from '../lib/design/tokens.ts';
 import { AGENT_SCOPES, allows, hashKey, newKey } from '../lib/agent-keys.ts';
 
 const pad = (...parts) => Buffer.concat([...parts.map((p) => (typeof p === 'string' ? Buffer.from(p, 'latin1') : Buffer.from(p))), Buffer.alloc(16)]);
@@ -77,5 +78,23 @@ test('facts need a kind, words, sensible dates and permission where it is owed',
     { kind: 'testimonial', statement: 'Loved it' },
   ]) {
     assert.ok('error' in parseFact(bad), JSON.stringify(bad));
+  }
+});
+
+test('every colour role stays readable, whatever the brand palette', () => {
+  const palettes = [
+    { primary: '#1B4332', accent: '#C9A227', light: '#F5F0E8', dark: '#1A1A1A' },
+    { primary: '#ffee00', accent: '#fff5cc', light: '#ffffff', dark: '#202020' },
+    { primary: '#0055ff', accent: '#0044cc', light: '#cccccc', dark: '#111122' },
+  ];
+  for (const palette of palettes) {
+    for (const surface of ['light', 'dark', 'brand']) {
+      const r = roles(palette, surface);
+      const where = `${surface} ${JSON.stringify(palette)}`;
+      assert.ok(contrast(r.text, r.surface) >= 4.5, `text on ${where}`);
+      assert.ok(contrast(r.emphasis, r.surface) >= 3, `emphasis on ${where}`);
+      assert.ok(contrast(r.button, r.surface) >= 3, `button on ${where}`);
+      assert.ok(contrast(r.buttonText, r.button) >= 4.5, `button label on ${where}`);
+    }
   }
 });

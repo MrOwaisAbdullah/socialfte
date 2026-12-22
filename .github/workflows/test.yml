@@ -50,6 +50,8 @@ jobs:
       - run: npm run build
       - run: npm run typecheck
       - name: Test
+        env:
+          PUPPETEER_EXECUTABLE_PATH: /usr/bin/google-chrome  # preinstalled on the runner
         run: |
           npm start &
           timeout 60 sh -c 'until curl -s -o /dev/null localhost:3000/login; do sleep 1; done'

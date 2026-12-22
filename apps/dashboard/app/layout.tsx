@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { Instrument_Serif, Archivo } from 'next/font/google';
+import { Instrument_Serif, Archivo, Noto_Nastaliq_Urdu } from 'next/font/google';
 import './globals.css';
 
 // Brand fonts (BRAND.md). Only the weights actually used — Instrument Serif
@@ -14,6 +14,14 @@ const body = Archivo({
   subsets: ['latin'],
   weight: ['400', '500', '600'],
   variable: '--font-body',
+});
+
+// Only downloaded by a page that sets Urdu text.
+const urdu = Noto_Nastaliq_Urdu({
+  subsets: ['arabic'],
+  weight: ['400', '600'],
+  variable: '--font-urdu',
+  preload: false,
 });
 
 // Per-client display name (FR-016) — an unconfigured deployment still
@@ -33,7 +41,7 @@ export const metadata: Metadata = {
 // (FR-015).
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${heading.variable} ${body.variable}`}>
+    <html lang="en" className={`${heading.variable} ${body.variable} ${urdu.variable}`}>
       <body className="min-h-dvh bg-light font-body text-dark antialiased">
         {children}
       </body>

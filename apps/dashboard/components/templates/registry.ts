@@ -16,6 +16,7 @@ import ExclusiveBadge from './exclusive-badge';
 import LightCircleFrame from './light-circle-frame';
 import SweetDreams from './sweet-dreams';
 import type { Aspect, BrandTokens } from './aspect';
+import { FAMILY_REGISTRY } from '../families/registry';
 
 type TemplateProps = Record<string, unknown> & { aspect?: Aspect; brand: BrandTokens };
 
@@ -65,7 +66,19 @@ export const TEMPLATE_REGISTRY: Record<
 };
 
 export function validateTemplateProps(templateId: string, props: Record<string, unknown>): string[] {
-  const entry = TEMPLATE_REGISTRY[templateId];
+  const entry = templateEntry(templateId);
   if (!entry) return [`unknown templateId: ${templateId}`];
   return entry.requiredProps.filter((key) => props[key] === undefined || props[key] === null);
+}
+
+/** An existing template or one of the new layout families. */
+export function templateEntry(
+  id: string,
+): { Component: ComponentType<TemplateProps>; requiredProps: string[] } | undefined {
+  if (Object.hasOwn(TEMPLATE_REGISTRY, id)) return TEMPLATE_REGISTRY[id];
+  if (Object.hasOwn(FAMILY_REGISTRY, id)) {
+    const { Component, requiredProps } = FAMILY_REGISTRY[id];
+    return { Component: Component as unknown as ComponentType<TemplateProps>, requiredProps };
+  }
+  return undefined;
 }

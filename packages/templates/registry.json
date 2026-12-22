@@ -21,5 +21,12 @@
     {"slug": "card-converge", "name": "Card Converge", "still": false, "video": "CardConverge"},
     {"slug": "before-after", "name": "Before After", "still": true, "video": "FabricDetail"}
   ],
-  "otherCompositions": ["BrandProof"]
+  "otherCompositions": ["BrandProof"],
+  "families": {
+    "photo_hero": {"limits": {"headline": 42, "support": 90, "cta": 24}, "limitsUr": {"headline": 36, "support": 60, "cta": 18}},
+    "framed_product": {"limits": {"headline": 42, "support": 90, "cta": 24}, "limitsUr": {"headline": 26, "support": 45, "cta": 18}},
+    "shape_window": {"limits": {"headline": 36, "support": 80, "cta": 24}, "limitsUr": {"headline": 24, "support": 40, "cta": 18}},
+    "price_plate": {"limits": {"headline": 30, "support": 60, "cta": 20, "price": 14, "validity": 30}, "limitsUr": {"headline": 16, "support": 30, "cta": 16, "price": 14, "validity": 24}},
+    "spec_grid": {"limits": {"headline": 30, "cta": 24, "point": 34}, "limitsUr": {"headline": 16, "cta": 18, "point": 22}}
+  }
 }

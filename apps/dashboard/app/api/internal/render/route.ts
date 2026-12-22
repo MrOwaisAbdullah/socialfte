@@ -4,7 +4,7 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import puppeteer, { type Browser } from 'puppeteer';
 import { NextRequest, NextResponse } from 'next/server';
-import { TEMPLATE_REGISTRY, validateTemplateProps } from '@/components/templates/registry';
+import { templateEntry, validateTemplateProps } from '@/components/templates/registry';
 import { resolveAspect, type Aspect } from '@/components/templates/aspect';
 import { uploadBuffer, getPublicUrl } from '@/lib/r2';
 import { FIRST_BRAND, isUuid } from '@/lib/brand-id';
@@ -30,7 +30,7 @@ export async function POST(request: NextRequest) {
   };
 
   // 2. Validate templateId + props (FR-014) — reject before rendering.
-  if (!templateId || !TEMPLATE_REGISTRY[templateId]) {
+  if (!templateId || !templateEntry(templateId)) {
     return NextResponse.json({ error: `unknown templateId: ${templateId}` }, { status: 400 });
   }
   const missing = validateTemplateProps(templateId, props ?? {});

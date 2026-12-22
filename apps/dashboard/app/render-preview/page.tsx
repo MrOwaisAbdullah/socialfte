@@ -1,5 +1,5 @@
 import { notFound } from 'next/navigation';
-import { TEMPLATE_REGISTRY } from '@/components/templates/registry';
+import { templateEntry } from '@/components/templates/registry';
 import type { Aspect } from '@/components/templates/aspect';
 
 // Headless render target for Puppeteer (Story 5, FR-015). No nav, no app
@@ -12,7 +12,7 @@ export default async function RenderPreviewPage({
 }) {
   const { templateId, props: propsJson, aspect, brand: brandJson } = await searchParams;
 
-  const entry = templateId ? TEMPLATE_REGISTRY[templateId] : undefined;
+  const entry = templateId ? templateEntry(templateId) : undefined;
   if (!entry || !propsJson || !brandJson) {
     notFound();
   }
