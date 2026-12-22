@@ -234,6 +234,7 @@ export const brands = pgTable('brands', {
   mutedColor: text('muted_color'),
   secondaryColor: text('secondary_color'),
   inkColor: text('ink_color'),
+  aiImages: boolean('ai_images').notNull().default(false),
   fontHeading: text('font_heading'),
   fontBody: text('font_body'),
   logoUrl: text('logo_url'),

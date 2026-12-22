@@ -13,7 +13,7 @@ from audit import write_audit
 from config import settings
 from db.models import Asset, Brand, Brief, DraftVersion, Fact, Post, Rendition
 from db.session import SessionLocal
-from engine import designer, ground, review, writer
+from engine import designer, ground, review, scenes, writer
 from engine.packs import pack_for
 from jobs.compose_batch import _build_brand_tokens
 from templates import FAMILIES
@@ -61,6 +61,9 @@ async def draft_brief(brand: Brand, brief_id: uuid.UUID, seed: int | None = None
     used = [r.content.get("asset_id") for r in recent if r.content.get("asset_id")]
     photo = ground.pick_photo(assets, topic, used)
     surfaces = [(r.tokens or {}).get("surface") for r in recent]
+    scene = None
+    if photo is None and getattr(brand, "ai_images", False) is True and brief.content_type in scenes.SCENE_TYPES:
+        photo = scene = await scenes.make(brand, topic)
     tokens = await _build_brand_tokens(brand)
     brand_tokens = {k: v for k, v in tokens.items() if k not in ("id", "profile") and v is not None}
 
@@ -107,7 +110,7 @@ async def draft_brief(brand: Brand, brief_id: uuid.UUID, seed: int | None = None
         checks["vision"] = {"score": first.score, "note": first.note, "repairs": first.repairs}
         if first.score < review.GOOD and first.repairs:
             other_photo = ground.pick_photo(assets, topic, [*used, str(draft["shown"].id)]) \
-                if "change_photo" in first.repairs and draft["shown"] else photo
+                if "change_photo" in first.repairs and draft["shown"] and draft["shown"] is not scene else photo
             keep = not {"change_variant", "change_crop", "change_photo"} & set(first.repairs)
             again = await attempt(
                 number + 1, failed if keep else failed | {draft["family"]},
@@ -128,7 +131,9 @@ async def draft_brief(brand: Brand, brief_id: uuid.UUID, seed: int | None = None
     message, props, urls, seed = draft["message"], draft["props"], draft["urls"], draft["seed"]
     carousel = family == designer.CAROUSEL
     caption = "\n\n".join(filter(None, [message.caption.instagram, " ".join(message.hashtags)]))
-    content = {**message.model_dump(), "asset_id": str(shown.id) if shown else None, "brief_id": str(brief.id)}
+    content = {**message.model_dump(), "asset_id": str(shown.id) if shown and shown.id else None, "brief_id": str(brief.id)}
+    if scene is not None and shown is scene:
+        content["ai_image"] = True  # shown to the reviewer; set the platform's AI label when posting
     async with SessionLocal() as session:
         post = Post(brand_id=brand.id, platform="instagram", format="carousel" if carousel else "image", state="review", is_test=True,
                     caption=caption, render_url=urls[0], asset_id=shown.id if shown else None)
@@ -147,6 +152,7 @@ async def draft_brief(brand: Brand, brief_id: uuid.UUID, seed: int | None = None
                 position=position, url=url, mime="image/jpeg", width=WIDTH, height=HEIGHT, status="ready",
                 checks=checks if position == 0 else None,
             ))
+        await ground.mark_used(session, [shown.id] if shown and shown.id else [])
         (await session.get(Brief, brief.id)).status = "drafted"
         await session.commit()
         post_id = post.id

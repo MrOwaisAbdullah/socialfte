@@ -6,3 +6,5 @@ ALTER TABLE assets ADD COLUMN has_people BOOLEAN;
 ALTER TABLE assets ADD COLUMN has_text BOOLEAN;
 -- A photo showing people is used only once the owner says they agreed.
 ALTER TABLE assets ADD COLUMN consent BOOLEAN NOT NULL DEFAULT false;
+-- AI-made background scenes are a choice each brand makes (FR-052).
+ALTER TABLE brands ADD COLUMN ai_images BOOLEAN NOT NULL DEFAULT false;

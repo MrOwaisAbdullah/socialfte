@@ -55,3 +55,14 @@ Posts marked "Test draft". They cannot be approved or published.
 - Check metrics come back from YouTube and Meta (T011).
 - Try one TikTok upload (T013).
 - Confirm one video render calls back successfully.
+
+## AI background images (optional)
+
+Set on the **worker**, then tick "Make AI background images" on the Brands page.
+
+| Name | Value |
+|---|---|
+| `CLOUDFLARE_ACCOUNT_ID` | From the Cloudflare dashboard |
+| `CLOUDFLARE_AI_TOKEN` | An API token with Workers AI permission |
+| `CLOUDFLARE_IMAGES_PER_DAY` | Default 40. 20% is kept back |
+| `IMAGE_FALLBACK_MODEL` | Empty means never pay. An OpenRouter image model to use when the free one cannot |

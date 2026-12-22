@@ -75,12 +75,15 @@ export default function BrandsPage() {
     event.preventDefault();
     if (!brand) return;
     const form = new FormData(event.currentTarget);
-    const changes: Record<string, string> = {};
+    const changes: Record<string, string | boolean> = {};
     for (const [key, value] of form.entries()) {
       const before = key === 'guide' ? (brand.voice?.guide ?? '')
         : key === 'fontPair' ? pairOf(brand.fontHeading) : String(brand[key] ?? '');
       if (String(value) !== before) changes[key] = String(value);
     }
+    const aiImages = form.has('aiImages');
+    delete changes.aiImages;
+    if (aiImages !== Boolean(brand.aiImages)) changes.aiImages = aiImages;
     if (Object.keys(changes).length === 0) return setMessage('Nothing changed.');
     await run(`/api/brands/${brand.id}`, 'PATCH', changes, 'Saved.');
   }
@@ -125,6 +128,10 @@ export default function BrandsPage() {
                 <option value="">Default</option>
                 {Object.entries(FONT_PAIRS).map(([key, pair]) => <option key={key} value={key}>{pair.label}</option>)}
               </select>
+            </label>
+            <label className="flex min-h-11 items-center gap-2 font-body text-sm text-dark sm:col-span-2">
+              <input type="checkbox" name="aiImages" className="h-4 w-4" defaultChecked={Boolean(brand.aiImages)} />
+              Make AI background images for announcement, service and event posts that have no photo
             </label>
             <label className="flex flex-col gap-1 font-body text-sm text-dark">
               Caption language

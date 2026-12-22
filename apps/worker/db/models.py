@@ -242,6 +242,7 @@ class Brand(Base):
     phone: Mapped[str | None] = mapped_column(Text)
     website: Mapped[str | None] = mapped_column(Text)
     show_brand_mark: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="true")
+    ai_images: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
     caption_language: Mapped[str | None] = mapped_column(Text)
     target_platforms: Mapped[list[str] | None] = mapped_column(ARRAY(Text))
     setup_complete: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")

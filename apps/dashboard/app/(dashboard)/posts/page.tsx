@@ -18,6 +18,7 @@ interface Post {
   assetId: string | null;
   isTest?: boolean;
   slides?: string[];
+  aiImage?: boolean;
   templateSlug: string | null;
   templateDisplayName: string | null;
 }
@@ -101,7 +102,7 @@ function PostDetailModal({ post, onClose, onDelete }: { post: Post; onClose: () 
             <div className="flex items-center gap-2">
               <span className="font-body text-sm font-medium capitalize">{post.platform.replace("_", " ")}</span>
               <span className={`rounded px-2 py-0.5 text-xs font-medium ${stateColor(post.state)}`}>{STATE_LABELS[post.state] ?? post.state}</span>
-              {post.isTest && <span className="rounded bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800">Test draft</span>}
+              {post.isTest && <span className="rounded bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800">Test draft</span>}{post.aiImage && <span className="rounded bg-violet-100 px-2 py-0.5 text-xs font-medium text-violet-800">AI image</span>}
               {post.templateDisplayName && (
                 <span className="rounded bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
                   {post.templateDisplayName}
@@ -480,7 +481,7 @@ export default function PostsPage() {
                   <span className={`rounded px-2 py-0.5 text-xs font-medium ${stateColor(post.state)}`}>
                     {STATE_LABELS[post.state] ?? post.state}
                   </span>
-                  {post.isTest && <span className="rounded bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800">Test draft</span>}
+                  {post.isTest && <span className="rounded bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800">Test draft</span>}{post.aiImage && <span className="rounded bg-violet-100 px-2 py-0.5 text-xs font-medium text-violet-800">AI image</span>}
                 </div>
                 {post.caption && (
                   <p className="mt-1 font-body text-sm text-dark line-clamp-2">{post.caption}</p>

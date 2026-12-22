@@ -163,6 +163,12 @@ class Settings(BaseSettings):
     ENGINE: Literal["v1"] = Field(default="v1")
     # Ceiling across all brands. Unset means only each brand's own limit applies.
     MONTHLY_BUDGET_USD: float | None = Field(default=None)
+    # AI background scenes. Without the Cloudflare pair and a fallback model none are made.
+    CLOUDFLARE_ACCOUNT_ID: str = Field(default="")
+    CLOUDFLARE_AI_TOKEN: str = Field(default="")
+    CLOUDFLARE_IMAGE_MODEL: str = Field(default="@cf/black-forest-labs/flux-2-klein-4b")
+    CLOUDFLARE_IMAGES_PER_DAY: int = Field(default=40)  # within the free daily allowance
+    IMAGE_FALLBACK_MODEL: str = Field(default="")  # a paid OpenRouter image model, off when empty
     PUBLISH_PAUSED: bool = Field(default=False)  # stop all publishing without stopping the worker
     CAP_TIKTOK_PER_DAY: int = Field(default=3)
     CAP_INSTAGRAM_PER_DAY: int = Field(default=2)

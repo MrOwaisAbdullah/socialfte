@@ -107,6 +107,8 @@ export async function GET(request: NextRequest) {
         templateId: posts.templateId,
         assetId: posts.assetId,
         isTest: posts.isTest,
+        aiImage: sql<boolean>`EXISTS (SELECT 1 FROM draft_versions v
+          WHERE v.post_id = posts.id AND v.content->>'ai_image' = 'true')`,
         // Every slide must be visible before a carousel is approved.
         slides: sql<string[]>`(SELECT coalesce(json_agg(r.url ORDER BY r.position), '[]') FROM renditions r
           WHERE r.role = 'slide' AND r.draft_version_id = (SELECT v.id FROM draft_versions v
@@ -139,6 +141,8 @@ export async function GET(request: NextRequest) {
         templateId: posts.templateId,
         assetId: posts.assetId,
         isTest: posts.isTest,
+        aiImage: sql<boolean>`EXISTS (SELECT 1 FROM draft_versions v
+          WHERE v.post_id = posts.id AND v.content->>'ai_image' = 'true')`,
         // Every slide must be visible before a carousel is approved.
         slides: sql<string[]>`(SELECT coalesce(json_agg(r.url ORDER BY r.position), '[]') FROM renditions r
           WHERE r.role = 'slide' AND r.draft_version_id = (SELECT v.id FROM draft_versions v
