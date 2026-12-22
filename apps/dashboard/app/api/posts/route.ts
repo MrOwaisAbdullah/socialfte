@@ -49,7 +49,7 @@ export async function GET(request: NextRequest) {
   if (schedulable) {
     const platformFilter = request.nextUrl.searchParams.get('platform');
     const crossPublishTo = request.nextUrl.searchParams.get('crossPublishTo');
-    const conditions = [notInArray(posts.state, ['published', 'failed', 'publishing', 'publish_unknown'])];
+    const conditions = [notInArray(posts.state, ['published', 'failed', 'rejected', 'publishing', 'publish_unknown'])];
     if (crossPublishTo) {
       const compatibleFormats = PLATFORM_FORMATS[crossPublishTo] ?? [];
       if (compatibleFormats.length === 0) {

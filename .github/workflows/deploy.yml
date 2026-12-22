@@ -15,7 +15,11 @@ env:
   IMAGE_WORKER: ghcr.io/mrowaisabdullah/socialfte-worker
 
 jobs:
+  test:
+    uses: ./.github/workflows/test.yml
+
   build:
+    needs: test
     runs-on: ubuntu-latest
     permissions:
       contents: read

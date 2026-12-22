@@ -21,6 +21,8 @@ test('files are identified by content, not by name', () => {
 test('a sent post can never be approved again', () => {
   for (const state of ['published', 'publishing', 'tiktok_ready']) assert.equal(canMove(state, 'approved'), false);
   assert.equal(canMove('review', 'approved'), true);
+  assert.equal(canMove('review', 'rejected'), true);
+  assert.equal(canMove('review', 'failed'), false, 'failed is for faults, not for a person saying no');
   assert.equal(canMove('review', 'published'), false);
   assert.equal(canMove('nonsense', 'approved'), false);
 });

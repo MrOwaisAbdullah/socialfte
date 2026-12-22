@@ -2,8 +2,7 @@ name: Tests
 
 on:
   pull_request:
-  push:
-    branches: [master]
+  workflow_call:  # deploy.yml runs these first and deploys only if they pass
 
 permissions:
   contents: read

@@ -43,6 +43,7 @@ const STATE_COLORS: Record<string, string> = {
   approved: 'bg-primary/15 text-primary',
   published: 'bg-primary text-light',
   failed: 'bg-red-600/15 text-red-700',
+  rejected: 'bg-dark/10 text-muted',
   tiktok_ready: 'bg-accent/20 text-dark',
   skipped: 'bg-dark/10 text-muted',
 };

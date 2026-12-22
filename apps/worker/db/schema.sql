@@ -92,6 +92,7 @@ CREATE TABLE posts (
   format        TEXT NOT NULL,            -- image | reel | story | carousel | short
   state         TEXT NOT NULL,            -- draft | render | review | approved | published | failed | tiktok_ready | skipped
                                           -- | publishing (claimed by publish_due) | publish_unknown (check the platform)
+                                          -- | rejected (a person said no)
   template_id   UUID REFERENCES templates(id),
   asset_id      UUID REFERENCES assets(id),
   concept_id    UUID REFERENCES concepts(id),  -- set when composed from an approved concept (null = AI-generated fresh);

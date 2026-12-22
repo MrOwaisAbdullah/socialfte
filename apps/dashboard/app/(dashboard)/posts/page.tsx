@@ -35,6 +35,7 @@ function stateColor(state: string): string {
     tiktok_ready: "bg-yellow-100 text-yellow-700",
     publish_unknown: "bg-red-100 text-red-700",
     failed: "bg-red-100 text-red-700",
+    rejected: "bg-dark/10 text-muted",
   };
   return map[state] || "bg-dark/10 text-dark";
 }
@@ -156,7 +157,7 @@ export default function PostsPage() {
   const [selectedPost, setSelectedPost] = useState<Post | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [bulkDeleting, setBulkDeleting] = useState(false);
-  const [bulkUpdating, setBulkUpdating] = useState<"approved" | "failed" | null>(null);
+  const [bulkUpdating, setBulkUpdating] = useState<"approved" | "rejected" | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [composing, setComposing] = useState(false);
   const [composeError, setComposeError] = useState<string | null>(null);
@@ -252,7 +253,7 @@ export default function PostsPage() {
   // (parallel calls, not a dedicated bulk-state endpoint) so bulk approval
   // gets the concept-retirement side effect (see /api/posts/[id]) for free
   // instead of duplicating that logic in a second code path.
-  const bulkUpdateState = useCallback(async (state: "approved" | "failed") => {
+  const bulkUpdateState = useCallback(async (state: "approved" | "rejected") => {
     const ids = Array.from(selected);
     if (!ids.length) return;
     setBulkUpdating(state);
@@ -412,11 +413,11 @@ export default function PostsPage() {
               {bulkUpdating === "approved" ? "Approving..." : "Approve selected"}
             </button>
             <button
-              onClick={() => bulkUpdateState("failed")}
+              onClick={() => bulkUpdateState("rejected")}
               disabled={bulkUpdating !== null}
               className="rounded bg-dark/60 px-3 py-1 font-body text-sm text-white hover:bg-dark/70 disabled:opacity-50"
             >
-              {bulkUpdating === "failed" ? "Rejecting..." : "Reject selected"}
+              {bulkUpdating === "rejected" ? "Rejecting..." : "Reject selected"}
             </button>
             <button
               onClick={bulkDelete}
@@ -501,9 +502,9 @@ export default function PostsPage() {
                     It is live
                   </button>
                 )}
-                {canMove(post.state, "failed") && (
+                {canMove(post.state, "rejected") && (
                   <button
-                    onClick={() => updatePostState(post.id, "failed")}
+                    onClick={() => updatePostState(post.id, "rejected")}
                     className="rounded bg-red-600 px-2 py-1 font-body text-xs text-white hover:bg-red-700"
                   >
                     Reject

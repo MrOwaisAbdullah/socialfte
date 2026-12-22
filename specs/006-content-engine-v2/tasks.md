@@ -14,10 +14,10 @@ in its phase. B-numbers refer to audit.md. Write the failing test first for ever
 - [ ] T005 [P] [US1] Close B06 in `.github/workflows/render-video.yml`
   - Status: Written. Not run on GitHub yet, and the callback certificate must be checked.
 - [x] T006 [P] [US1] Close B07 in `app/api/internal/assets/upload/route.ts`
-- [ ] T007 [US1] Fix B24 and B25. Add a CI job that loads `schema.sql` into an empty Postgres with pgvector
-  - Status: SQL parses and the CI job is written. Not loaded into a database yet.
-- [ ] T008 [US1] Add `publications` and atomic claims in `jobs/publish_due.py` (B04), with a test of overlapping runs and of a timeout after sending
-  - Status: Written with tests. The tests need TEST_DATABASE_URL and have not run yet.
+- [x] T007 [US1] Fix B24 and B25. Add a CI job that loads `schema.sql` into an empty Postgres with pgvector
+  - Status: Done. Loads into an empty Postgres in CI, and tests pass.
+- [x] T008 [US1] Add `publications` and atomic claims in `jobs/publish_due.py` (B04), with a test of overlapping runs and of a timeout after sending
+  - Status: Done. Tested against Postgres in CI.
 - [ ] T009 [US1] Add credential, pause and brand-time-zone checks at claim time (B05, B50)
   - Status: Written as T008. Pause is the PUBLISH_PAUSED setting until brands exist. Expiry of META_PAGE_TOKEN cannot be checked.
 - [x] T010 [P] [US1] Fix day-of-week handling and existing saved schedules (B26)
@@ -28,8 +28,8 @@ in its phase. B-numbers refer to audit.md. Write the failing test first for ever
 - [ ] T013 [P] [US1] Fix TikTok privacy and draft status (B30, B31)
   - Status: Written. TIKTOK_PRIVACY_LEVEL is required for direct posting until review asks for it.
 - [x] T014 [US3] Add a test that builds props for every template and renders it. Fix B10, B11, B12 until it passes
-- [ ] T015 [P] [US6] Fix the `publish` and `published` mismatch and previous-state checks (B40, B41)
-  - Status: Written, transition rules tested. Reject is still stored as failed.
+- [x] T015 [P] [US6] Fix the `publish` and `published` mismatch and previous-state checks (B40, B41)
+  - Status: Done. Reject is stored as rejected, separate from faults.
 - [ ] T016 [US1] Check B19, B51 and B52 inside the built images. Fix what is real
   - Status: Prompts, fonts and browser profile fixed in the Dockerfiles. Images not built yet.
 
