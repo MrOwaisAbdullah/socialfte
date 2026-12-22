@@ -45,16 +45,17 @@ async def db():
 @pytest_asyncio.fixture
 async def publishing(db):
     """publish_due wired to the test database, with sending and messages faked."""
+    from db import brands
     from jobs import publish_due as job
 
     Session = async_sessionmaker(db, expire_on_commit=False)
     with patch.object(job, "SessionLocal", Session), \
+         patch.object(brands, "SessionLocal", Session), \
          patch.object(job, "write_audit", AsyncMock()), \
          patch.object(job, "send", AsyncMock()) as notify, \
-         patch.object(job, "get_token", AsyncMock(return_value=None)) as token, \
-         patch.object(job.settings, "META_PAGE_TOKEN", ""), \
+         patch.object(job, "get_account", AsyncMock(return_value=None)) as account, \
          patch.object(job, "_dispatch_publisher", AsyncMock(return_value="ext-1")) as dispatch:
-        yield {"job": job, "Session": Session, "dispatch": dispatch, "notify": notify, "token": token}
+        yield {"job": job, "Session": Session, "dispatch": dispatch, "notify": notify, "account": account}
 
 
 async def _add(Session, **values):
@@ -91,7 +92,7 @@ async def test_schema_matches_models(db):
 
 @pytest.mark.asyncio
 async def test_overlapping_runs_send_once(publishing):
-    async def slow(_post):
+    async def slow(*_):
         await asyncio.sleep(0.2)
         return "ext-1"
 
@@ -136,7 +137,11 @@ async def test_crash_while_sending_goes_to_a_person(publishing):
 
 @pytest.mark.asyncio
 async def test_expiring_login_holds_and_tells_once(publishing):
-    publishing["token"].return_value = {"expires_at": datetime.now(timezone.utc) + timedelta(days=3)}
+    from db.accounts import Account
+    from db.models import FIRST_BRAND
+
+    publishing["account"].return_value = Account(
+        FIRST_BRAND, "facebook", expires_at=datetime.now(timezone.utc) + timedelta(days=3))
     post_id = await _add(publishing["Session"])
     await publishing["job"].publish_due()
     await publishing["job"].publish_due()
@@ -166,6 +171,25 @@ async def test_daily_limit_and_pause(publishing):
     with patch.object(job.settings, "CAP_FACEBOOK_PER_DAY", 2):
         await job.publish_due()
     assert publishing["dispatch"].await_count == 2
+
+
+@pytest.mark.asyncio
+async def test_each_brand_has_its_own_limit_and_pause(publishing):
+    from db.models import Brand
+
+    Session = publishing["Session"]
+    async with Session() as s:
+        other = Brand(slug="other", status="active", caps={"facebook": 1})
+        paused = Brand(slug="resting", status="paused")
+        s.add_all([other, paused])
+        await s.commit()
+    for brand_id in (other.id, other.id, paused.id):
+        await _add(Session, brand_id=brand_id)
+    first = await _add(Session)
+    await publishing["job"].publish_due()
+    sent = {call.args[0].brand_id for call in publishing["dispatch"].await_args_list}
+    assert publishing["dispatch"].await_count == 2 and paused.id not in sent and other.id in sent
+    assert (await _read(Session, first))[0].state == "published"
 
 
 # ── Migrations ────────────────────────────────────────────────────────────────
@@ -230,11 +254,11 @@ async def test_upgrade_keeps_every_record(empty):
         INSERT INTO brand_config (key, brand_name, primary_color, setup_complete)
         VALUES ('default', 'Old Brand', '#123456', true);
         INSERT INTO assets (r2_key) VALUES ('a.jpg'), ('b.jpg');
-        INSERT INTO posts (platform, format, state, published_at, external_id) VALUES
-          ('facebook', 'image', 'published', now(), 'x1'),
-          ('tiktok', 'video', 'tiktok_ready', NULL, NULL),
-          ('instagram', 'image', 'approved', NULL, NULL),
-          ('instagram', 'image', 'approved', now() + interval '1 day', NULL);
+        INSERT INTO posts (platform, format, state, published_at, scheduled_at, external_id) VALUES
+          ('facebook', 'image', 'published', now(), NULL, 'x1'),
+          ('tiktok', 'video', 'tiktok_ready', NULL, NULL, NULL),
+          ('instagram', 'image', 'approved', NULL, NULL, NULL),
+          ('instagram', 'image', 'approved', NULL, now() + interval '1 day', NULL);
         INSERT INTO metrics (post_id, "window", reach) SELECT id, '24h', 5 FROM posts WHERE external_id = 'x1';
     """)
     count = "SELECT (SELECT count(*) FROM assets), (SELECT count(*) FROM posts), (SELECT count(*) FROM metrics)"
