@@ -11,6 +11,13 @@ code supports it" into "here's how you actually do it." The second-client
 simulation (`clients/test-client-2/`, US6) proved the isolation boundary
 works; this is the real-world version of that same process.
 
+## Adding a brand to an existing installation
+
+A second brand does not need its own services or database. With `CREDENTIAL_KEY` set on the
+worker, open **Brands**, add it, fill in what it sells, its line of business, colours and type
+style, and connect its accounts. Then add its facts (and sources, for news) under **Library**.
+The steps below are for a client that must be kept on separate infrastructure.
+
 ## Before you start
 
 - One Hetzner VPS (or equivalent) with Dokploy already running other clients'

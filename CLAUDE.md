@@ -74,6 +74,9 @@ uv run python main.py
 - Anti-repeat: no template repeat within 4 posts, no asset repeat within 10,
   no caption >0.85 cosine similarity within 30.
 - Token refresh: never publish with less than 7 days until credential expiry.
+- New columns go in both apps/worker/db/schema.sql (new databases) and a file in
+  apps/worker/db/migrations/ (existing ones), plus db/models.py and the Drizzle schema.
+- Industry rules are data in apps/worker/verticals/*.yaml. A pack may only add rules.
 - Schema source of truth: apps/worker/db/schema.sql. Drizzle schema at
   apps/dashboard/lib/db/schema.ts mirrors it.
 - Puppeteer: bundled Chromium locally; system Chromium in Docker via

@@ -1361,3 +1361,25 @@ succeed. Retries up to twice with a short backoff, but only for 5xx — a
 problem a retry won't fix, so those still raise immediately, same
 reasoning as the unknown-composition and missing-token checks that
 already fail fast rather than wasting a network round-trip.
+
+## Content engine v2 (spec 006)
+
+The new engine runs beside the old daily drafting. It makes **test drafts** only, when "Run now"
+is pressed on the Jobs page. A test draft can never be approved or published. Details and
+acceptance state: `specs/006-content-engine-v2/`.
+
+| Step | Code (`apps/worker`) | What it does |
+|---|---|---|
+| Plan | `engine/planner.py`, `engine/packs.py`, `verticals/*.yaml` | Picks dated topics by pillar share, facts and sources |
+| Ground | `engine/ground.py`, `engine/sources.py` | Attaches confirmed facts, approved photos and fetched pages |
+| Write | `engine/writer.py`, `engine/reels.py` | One structured message, checked by `engine/guard.py` |
+| Design and render | `engine/designer.py`, dashboard `/api/internal/render` | Chooses a layout and measures the picture for overflow, overlap, size and contrast |
+| Review | dashboard `/review` | Edit, schedule, reject with a reason, undo |
+| Reels | `SceneReel` in `packages/remotion`, `render-video.yml` | Rendered on GitHub, retried once if it never reports |
+| Learn | `engine/learning.py` | Reasons, edits and results adjust wording, layouts and the mix |
+
+Publishing is unchanged in one rule: nothing is sent without a person's approval. A news post is
+checked against its sources again just before sending, and goes back to review if a page changed.
+
+The database is built from `db/schema.sql`, and existing databases are upgraded by the files in
+`db/migrations/` when the worker starts.

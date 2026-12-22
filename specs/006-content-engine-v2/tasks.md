@@ -201,8 +201,11 @@ in its phase. B-numbers refer to audit.md. Write the failing test first for ever
 ## Finish
 
 - [ ] T100 Run SC-001 to SC-016 and record the evidence
-- [ ] T101 Update `docs/how-it-works.md`, `docs/client-provisioning.md`, `CLAUDE.md`
+  - Status: Recorded in evidence.md. Several criteria wait for real use.
+- [x] T101 Update `docs/how-it-works.md`, `docs/client-provisioning.md`, `CLAUDE.md`
+  - Status: Done.
 - [ ] T102 Remove v1 code and old columns, one release after v2 is on
+  - Status: Not due: the new engine has not been switched on.
 
 ## Requirement coverage
 
