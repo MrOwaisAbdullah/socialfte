@@ -43,16 +43,26 @@ in its phase. B-numbers refer to audit.md. Write the failing test first for ever
   - Status: Done. Schedules are used by T018, agent keys by T019.
 - [x] T029 [US8] Encrypt credentials, move the existing ones, and separate login from the signing key (B33, B34)
   - Status: Done in code. Needs CREDENTIAL_KEY and DASHBOARD_PASSWORD set on the server; old plaintext rows are removed by hand after checking.
-- [ ] T017 [US8] Pass the brand through every job, publisher, query and storage path. Add cross-brand tests for SC-014
-- [ ] T018 [US8] Brand dispatcher: turns, per-brand errors, budgets and pause
-- [ ] T019 [US8] Agent keys and limited agent routes, with tests that approve and publish are refused
+- [x] T017 [US8] Pass the brand through every job, publisher, query and storage path. Add cross-brand tests for SC-014
+  - Status: Done. Video is off for brands other than the first, because the compositions carry its identity. Dashboard isolation is not yet tested against a real database.
+- [x] T018 [US8] Brand dispatcher: turns, per-brand errors, budgets and pause
+  - Status: Done for composing, concepts, digest and publishing limits. Brands are composed one after another at 04:00 their own time.
+- [x] T019 [US8] Agent keys and limited agent routes, with tests that approve and publish are refused
+  - Status: Done. Keys are made on the Brands page.
 - [ ] T021 [US1] Write the data migration, and test it on a copy with before and after counts
-- [ ] T022 [P] [US3] Create `packages/templates/registry.json`, read by dashboard, worker and Remotion, with a contract test (B13, B14)
-- [ ] T023 [P] [US2] Extend the brand profile and remove furniture facts from prompts (B62, B63)
-- [ ] T024 [P] [US2] Move prompts into `apps/worker/prompts/`. Missing files stop start-up (B19)
-- [ ] T025 [P] [US2] Record model cost per stage and enforce the monthly limit
-- [ ] T026 [P] [US1] Fix document conflicts B60, B61, B64 and remove the stubs in B65 and B67
-- [ ] T027 [US1] Add `ENGINE` setting and shadow mode
+  - Status: Written and tested on a small fixture in CI. Not yet run on a copy of the live data. Moving old posts into versions and briefs waits for those phases.
+- [x] T022 [P] [US3] Create `packages/templates/registry.json`, read by dashboard, worker and Remotion, with a contract test (B13, B14)
+  - Status: Done. The worker reads the registry. The dashboard and Remotion are held to it by a contract test.
+- [x] T023 [P] [US2] Extend the brand profile and remove furniture facts from prompts (B62, B63)
+  - Status: Done.
+- [x] T024 [P] [US2] Move prompts into `apps/worker/prompts/`. Missing files stop start-up (B19)
+  - Status: Done.
+- [x] T025 [P] [US2] Record model cost per stage and enforce the monthly limit
+  - Status: Done for caption, review, vision and digest calls, with a limit per brand and overall. Embedding calls are not counted. The limit stops composing and concepts.
+- [x] T026 [P] [US1] Fix document conflicts B60, B61, B64 and remove the stubs in B65 and B67
+  - Status: Done.
+- [x] T027 [US1] Add `ENGINE` setting and shadow mode
+  - Status: Done: the setting and the block on approving or publishing test drafts. Only v1 is accepted until a v2 engine exists.
 
 ## Phase 2: Better stills
 

@@ -33,12 +33,11 @@ below).
 
 ## What requires human approval
 
-Everything requires human approval before publishing, with one exception:
-**story-format reposts** (resharing an existing approved post as a Story) may go out
-without a fresh approval, since the underlying content was already approved once.
+Everything requires human approval before publishing. No exceptions, including
+Story reposts.
 
-Every other post — new caption, new asset, new template, any edit to an already-
-approved post — resets to `review` and needs a human decision again.
+Any edit to an approved post resets it to `review` and needs a human decision
+again.
 
 ## What to do on failure
 

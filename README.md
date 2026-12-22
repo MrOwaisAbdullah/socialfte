@@ -1,7 +1,7 @@
 # SocialFTE — Autonomous AI Social Media Employee
 
 [![Frontend: Next.js 16](https://img.shields.io/badge/Frontend-Next.js%2016-black.svg?logo=next.js)](https://nextjs.org/)
-[![Worker: Python](https://img.shields.io/badge/Worker-Python%203.12+-blue.svg?logo=python)](https://python.org)
+[![Worker: Python](https://img.shields.io/badge/Worker-Python%203.13-blue.svg?logo=python)](https://python.org)
 [![Video Engine: Remotion](https://img.shields.io/badge/Video%20Engine-Remotion%20(TSX)-blueviolet.svg)](https://remotion.dev/)
 [![Approval: Discord & WhatsApp](https://img.shields.io/badge/Approval%20Gateways-Discord%20%7C%20WhatsApp-5865F2.svg)](./docs)
 [![License: CC BY-NC 4.0](https://img.shields.io/badge/License-CC%20BY--NC%204.0-orange.svg)](./LICENSE)
@@ -157,8 +157,8 @@ the post to `review` (or `failed`) — the rest of the lifecycle is identical. S
 | Cache | Upstash Redis | Free tier |
 | Render | Puppeteer (screenshots) | Free |
 | Video | Remotion on GitHub Actions | Free (≤3 employees) |
-| Worker | Python 3.12, OpenAI Agents SDK | Free |
-| LLM | OpenRouter (DeepSeek V4 Flash + Gemini 2.5 Flash) | ~$1-2/mo at 200 posts |
+| Worker | Python 3.13, OpenAI Agents SDK | Free |
+| LLM | OpenRouter (models per role in `apps/worker/config.py`) | ~$1-2/mo at 200 posts |
 | Media | ffmpeg, faster-whisper, RNNoise | Free |
 | Infra | Dokploy on Hetzner VPS, Cloudflare | Already paid |
 | **Total** | | **Under $5/client/month** |
@@ -196,10 +196,9 @@ npm run dev                  # -> http://localhost:3000
 
 # Worker (separate terminal) — needs ffmpeg/ffprobe on PATH, uses uv (not pip)
 cd apps/worker
-uv venv && source .venv/bin/activate   # .venv\Scripts\activate on Windows
-uv pip install -r requirements.txt
+uv sync
 cp .env.example .env         # same DATABASE_URL/R2_*/RENDER_INTERNAL_SECRET as the dashboard
-python main.py                                    # -> http://localhost:8000
+uv run python main.py                             # -> http://localhost:8000
 
 # One-time: guided brand/platform setup
 python -m worker bootstrap

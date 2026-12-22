@@ -79,7 +79,7 @@ class Settings(BaseSettings):
     # ─────────────────────────────────────────────
     # NOTIFICATION CHANNEL
     # ─────────────────────────────────────────────
-    NOTIFY_CHANNEL: str = Field(default="discord")  # discord | whatsapp | telegram
+    NOTIFY_CHANNEL: str = Field(default="discord")  # only discord is built
 
     # Discord
     DISCORD_BOT_TOKEN: str = Field(default="")

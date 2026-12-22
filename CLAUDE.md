@@ -36,9 +36,9 @@ AGENT_LOG.md          # running log of AI agent sessions - see Conventions below
 | DB | Neon Postgres + pgvector, Drizzle ORM |
 | Storage | Cloudflare R2 (S3-compatible) |
 | Render | Puppeteer (screenshots), bundled Chromium |
-| Worker | Python 3.12, uv (package manager, not pip), pg, R2 via boto3 |
+| Worker | Python 3.13, uv (package manager, not pip), pg, R2 via boto3 |
 | Infra | Docker, Dokploy on Hetzner VPS, Cloudflare |
-| LLM | OpenRouter (DeepSeek V4 Flash primary, Gemini 2.5 Flash vision) |
+| LLM | OpenRouter. Models per role are in apps/worker/config.py (MODEL_*) |
 
 ## Commands
 
@@ -55,9 +55,9 @@ $env:DATABASE_URL = "postgresql://..." ; npx drizzle-kit push
 
 # Worker (uv, not pip)
 cd apps/worker
-uv venv
-.venv\Scripts\activate  # .venv/bin/activate on macOS/Linux
-uv pip install -r requirements.txt
+uv sync
+uv run pytest -q
+uv run python main.py
 `
 
 ## Conventions
