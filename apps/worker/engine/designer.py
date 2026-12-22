@@ -15,12 +15,21 @@ CONTENT_FAMILIES = {
     "listing": ["photo_hero", "spec_grid", "magazine", "price_plate"],
     "service": _ABOUT, "announcement": _ABOUT, "event": _ABOUT, "behind_the_scenes": _ABOUT,
     "feature": [*_ABOUT, "screen_frame"],
-    "how_to": ["checklist", "type_led"], "checklist": ["checklist", "type_led"], "faq": ["type_led", "checklist"],
+    "how_to": ["carousel", "checklist", "type_led"], "checklist": ["carousel", "checklist", "type_led"],
+    "faq": ["type_led", "checklist"],
     "myth_fact": ["myth_fact"], "comparison": ["comparison"], "testimonial": ["quote_card"], "quote": ["quote_card"],
 }
 PHOTO_FAMILIES = {"photo_hero", "framed_product", "shape_window", "circle_window", "split_panel", "magazine",
                   "price_plate", "spec_grid", "screen_frame"}
 SURFACES = ["light", "tint", "sand", "brand", "deep", "dark", "accent", "bold"]
+# A carousel is several layouts in a row, so its limits are its own: the cover's
+# headline, one short line per middle slide, then a closing line and the button.
+CAROUSEL = "carousel"
+CAROUSEL_LIMITS = {
+    False: {"headline": 36, "eyebrow": 22, "point": 36, "support": 36, "cta": 24},
+    True: {"headline": 26, "eyebrow": 18, "point": 24, "support": 26, "cta": 18},
+}
+CAROUSEL_NEEDS = ["points", "support", "cta"]
 NO_LAYOUT_REPEAT = 4  # documented limit (FR-028)
 
 _PRICE = re.compile(r"(?:Rs\.?|PKR)\s?\d[\d,]*(?:\.\d+)?(?:\s?(?:lakh|lac|k)\b)?", re.I)
@@ -82,6 +91,21 @@ def style(recent_surfaces: list[str], seed: int, urdu: bool = False) -> dict:
     look["heading"] = "bold" if not urdu and rng.random() < 0.3 else "serif"
     look["highlight"] = "box" if rng.random() < 0.3 else "colour"
     return look
+
+
+def slides(message, look: dict, urdu: bool = False) -> list[tuple[str, dict]]:
+    """The carousel's (layout, what it shows), cover first."""
+    base = {**look, "emphasis": []}
+    if urdu:
+        base["language"] = "ur"
+    total = len(message.body_points) + 2
+    cover = {**base, "headline": message.headline, "emphasis": message.emphasis, "slide": f"1/{total}"}
+    if message.eyebrow:
+        cover["eyebrow"] = message.eyebrow
+    body = [("carousel_body", {**base, "headline": point, "number": str(n), "slide": f"{n + 1}/{total}"})
+            for n, point in enumerate(message.body_points, 1)]
+    end = {**base, "headline": message.support, "cta": message.cta}
+    return [("carousel_cover", cover), *body, ("carousel_end", end)]
 
 
 def props(family: str, message, facts: list, photo_url: str | None, limits: dict, look: dict,

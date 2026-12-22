@@ -379,6 +379,7 @@ class Rendition(Base):
     brand_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
     draft_version_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
     role: Mapped[str] = mapped_column(Text, nullable=False)
+    position: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     url: Mapped[str | None] = mapped_column(Text)
     mime: Mapped[str | None] = mapped_column(Text)
     width: Mapped[int | None] = mapped_column(Integer)

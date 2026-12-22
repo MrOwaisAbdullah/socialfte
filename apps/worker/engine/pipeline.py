@@ -67,18 +67,25 @@ async def draft_brief(brand: Brand, brief_id: uuid.UUID, seed: int | None = None
     async def attempt(number: int, exclude: set, shorter: bool = False, photo=photo, bad_surface=None) -> dict:
         family, scores = designer.choose(brief.content_type, photo is not None, chosen,
                                          [r.layout_family for r in recent], seed + number, urdu, exclude)
-        limits = dict(FAMILIES[family]["limitsUr" if urdu else "limits"])
+        carousel = family == designer.CAROUSEL
+        limits = dict(designer.CAROUSEL_LIMITS[urdu] if carousel else FAMILIES[family]["limitsUr" if urdu else "limits"])
+        needs = designer.CAROUSEL_NEEDS if carousel else FAMILIES[family].get("needs", [])
         if shorter:
             limits["headline"] = int(limits["headline"] * 0.7)
         look = designer.style([bad_surface, *surfaces] if bad_surface else surfaces, seed + number, urdu)
         shown = photo if family in designer.PHOTO_FAMILIES or family == "checklist" else None
         message = await writer.write(brand, {**payload, "content_type": brief.content_type}, chosen, pack,
-                                     photo=shown, limits=limits, required=FAMILIES[family].get("needs", []))
-        photo_url = f"{settings.R2_PUBLIC_URL.rstrip('/')}/{shown.r2_key}" if shown else None
-        props = designer.props(family, message, chosen, photo_url, limits, look, urdu)
-        output = await render(brand.id, family, props, brand_tokens)
+                                     photo=shown, limits=limits, required=needs)
+        if carousel:
+            pages = designer.slides(message, look, urdu)
+        else:
+            photo_url = f"{settings.R2_PUBLIC_URL.rstrip('/')}/{shown.r2_key}" if shown else None
+            pages = [(family, designer.props(family, message, chosen, photo_url, limits, look, urdu))]
+        outputs = [await render(brand.id, layout, props, brand_tokens) for layout, props in pages]
+        failures = [f for o in outputs for f in (o.get("measured") or {}).get("failures") or []]
         return {"family": family, "scores": scores, "look": look, "shown": shown, "message": message,
-                "props": props, "url": output["url"], "measured": output.get("measured") or {}, "seed": seed + number}
+                "props": [props for _, props in pages], "urls": [o["url"] for o in outputs],
+                "measured": {**(outputs[0].get("measured") or {}), "failures": failures}, "seed": seed + number}
 
     failed: set = set()
     for number in range(MAX_REPAIRS + 1):
@@ -93,7 +100,7 @@ async def draft_brief(brand: Brand, brief_id: uuid.UUID, seed: int | None = None
 
     checks = {"measured": draft["measured"], "repairs": number}
     try:
-        first = await review.look_at(brand.id, draft["url"], payload)
+        first = await review.look_at(brand.id, draft["urls"][0], payload)
         checks["vision"] = {"score": first.score, "note": first.note, "repairs": first.repairs}
         if first.score < review.GOOD and first.repairs:
             other_photo = ground.pick_photo(assets, topic, [*used, str(draft["shown"].id)]) \
@@ -105,7 +112,7 @@ async def draft_brief(brand: Brand, brief_id: uuid.UUID, seed: int | None = None
                 bad_surface=draft["look"]["surface"],
             )
             if not again["measured"].get("failures"):
-                second = await review.look_at(brand.id, again["url"], payload)
+                second = await review.look_at(brand.id, again["urls"][0], payload)
                 if second.score > first.score:
                     draft = again
                     checks |= {"measured": again["measured"],
@@ -115,12 +122,13 @@ async def draft_brief(brand: Brand, brief_id: uuid.UUID, seed: int | None = None
         checks.setdefault("vision", {"error": str(e)[:300]})
 
     family, scores, look, shown = draft["family"], draft["scores"], draft["look"], draft["shown"]
-    message, props, url, seed = draft["message"], draft["props"], draft["url"], draft["seed"]
+    message, props, urls, seed = draft["message"], draft["props"], draft["urls"], draft["seed"]
+    carousel = family == designer.CAROUSEL
     caption = "\n\n".join(filter(None, [message.caption.instagram, " ".join(message.hashtags)]))
     content = {**message.model_dump(), "asset_id": str(shown.id) if shown else None, "brief_id": str(brief.id)}
     async with SessionLocal() as session:
-        post = Post(brand_id=brand.id, platform="instagram", format="image", state="review", is_test=True,
-                    caption=caption, render_url=url, asset_id=shown.id if shown else None)
+        post = Post(brand_id=brand.id, platform="instagram", format="carousel" if carousel else "image", state="review", is_test=True,
+                    caption=caption, render_url=urls[0], asset_id=shown.id if shown else None)
         session.add(post)
         await session.flush()
         version = DraftVersion(
@@ -130,8 +138,12 @@ async def draft_brief(brand: Brand, brief_id: uuid.UUID, seed: int | None = None
         )
         session.add(version)
         await session.flush()
-        session.add(Rendition(brand_id=brand.id, draft_version_id=version.id, role="feed", url=url,
-                              mime="image/jpeg", width=WIDTH, height=HEIGHT, status="ready", checks=checks))
+        for position, url in enumerate(urls):
+            session.add(Rendition(
+                brand_id=brand.id, draft_version_id=version.id, role="slide" if carousel else "feed",
+                position=position, url=url, mime="image/jpeg", width=WIDTH, height=HEIGHT, status="ready",
+                checks=checks if position == 0 else None,
+            ))
         (await session.get(Brief, brief.id)).status = "drafted"
         await session.commit()
         post_id = post.id

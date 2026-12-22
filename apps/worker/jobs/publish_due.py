@@ -19,7 +19,7 @@ from audit import write_audit
 from config import settings
 from db.accounts import Account, expires_within, get_account
 from db.brands import get_brand, label, may_publish, timezone_of
-from db.models import Asset, Brand, Post, Publication
+from db.models import Asset, Brand, DraftVersion, Post, Publication, Rendition
 from db.session import SessionLocal
 from notify.discord import send
 
@@ -201,6 +201,20 @@ async def _flag_stuck() -> None:
         await _notify(f"**Check this post.** `{post_id}` may or may not be live. It will not be sent again by itself.")
 
 
+async def _slides(post: Post) -> list[str]:
+    """The slide images of the post's newest version, in order."""
+    async with SessionLocal() as session:
+        newest = select(DraftVersion.id).where(DraftVersion.post_id == post.id) \
+            .order_by(DraftVersion.version.desc()).limit(1).scalar_subquery()
+        urls = list((await session.execute(
+            select(Rendition.url).where(Rendition.draft_version_id == newest, Rendition.role == "slide")
+            .order_by(Rendition.position)
+        )).scalars())
+    if len(urls) < 2:
+        raise ValueError("This carousel has no slides on record")
+    return urls
+
+
 async def _dispatch_publisher(post: Post, account: Account, brand: Brand) -> str:
     """Dispatch to the appropriate publisher based on platform + format.
     
@@ -217,11 +231,13 @@ async def _dispatch_publisher(post: Post, account: Account, brand: Brand) -> str
     format_type = post.format
     
     if platform == "facebook":
-        from publishers.meta import post_image, post_reel
+        from publishers.meta import post_carousel, post_image, post_reel
         page_id = account.external_id
         if not page_id:
             raise ValueError(f"No Facebook page is set for {label(brand)}")
         
+        if format_type == "carousel":
+            return await post_carousel(page_id, await _slides(post), post.caption, account=account)
         if format_type == "image":
             alt_text = await _build_alt_text(post.asset_id, brand.name)
             return await post_image(page_id, post.render_url, post.caption, alt_text, account=account)
@@ -239,11 +255,13 @@ async def _dispatch_publisher(post: Post, account: Account, brand: Brand) -> str
             raise ValueError(f"Unsupported Facebook format: {format_type}")
 
     elif platform == "instagram":
-        from publishers.meta import post_ig_image, post_ig_reel, post_story
+        from publishers.meta import post_ig_carousel, post_ig_image, post_ig_reel, post_story
         ig_user_id = account.external_id
         if not ig_user_id:
             raise ValueError(f"No Instagram account is set for {label(brand)}")
 
+        if format_type == "carousel":
+            return await post_ig_carousel(ig_user_id, await _slides(post), post.caption, account=account)
         if format_type == "image":
             alt_text = await _build_alt_text(post.asset_id, brand.name)
             return await post_ig_image(ig_user_id, post.render_url, post.caption, alt_text, account=account)

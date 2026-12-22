@@ -10,6 +10,7 @@ from tests.test_engine import NOW, RETAIL, fact, message
 
 def test_every_layout_the_designer_can_name_exists_with_limits():
     named = {f for families in designer.CONTENT_FAMILIES.values() for f in families}
+    named -= {designer.CAROUSEL}
     assert named <= set(FAMILIES)
     assert all("headline" in FAMILIES[f]["limits"] and "headline" in FAMILIES[f]["limitsUr"] for f in named)
 
@@ -78,6 +79,8 @@ def test_the_worker_sends_what_each_layout_requires():
     facts = [fact("price", "Rs 95,000"), fact("testimonial", "It fits", subject="Ayesha")]
     full = message(support="s", body_points=["a", "b", "c"], left_title="A", right_title="B",
                    left=["1", "2"], right=["3", "4"])
-    for name in {f for families in designer.CONTENT_FAMILIES.values() for f in families}:
+    for name, out in designer.slides(full, {}):
+        assert [key for key in required[name] if not out.get(key)] == [], name
+    for name in {f for families in designer.CONTENT_FAMILIES.values() for f in families} - {designer.CAROUSEL}:
         out = designer.props(name, full, facts, "http://p", FAMILIES[name]["limits"], {})
         assert [key for key in required[name] if not out.get(key)] == [], name

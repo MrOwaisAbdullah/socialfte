@@ -7,7 +7,7 @@
 // eligible to be duplicated onto <platform> (cross-publish path): same exclusions,
 // plus restricted to posts whose format the target platform actually supports.
 import { NextRequest, NextResponse } from 'next/server';
-import { and, desc, eq, gte, inArray, lt, ne, notInArray, or } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, lt, ne, notInArray, or, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/client';
 import { posts, templates } from '@/lib/db/schema';
 import { getDailyCap } from '@/lib/cap-limits';
@@ -107,6 +107,10 @@ export async function GET(request: NextRequest) {
         templateId: posts.templateId,
         assetId: posts.assetId,
         isTest: posts.isTest,
+        // Every slide must be visible before a carousel is approved.
+        slides: sql<string[]>`(SELECT coalesce(json_agg(r.url ORDER BY r.position), '[]') FROM renditions r
+          WHERE r.role = 'slide' AND r.draft_version_id = (SELECT v.id FROM draft_versions v
+          WHERE v.post_id = posts.id ORDER BY v.version DESC LIMIT 1))`,
         templateSlug: templates.slug,
         templateDisplayName: templates.displayName,
       })
@@ -135,6 +139,10 @@ export async function GET(request: NextRequest) {
         templateId: posts.templateId,
         assetId: posts.assetId,
         isTest: posts.isTest,
+        // Every slide must be visible before a carousel is approved.
+        slides: sql<string[]>`(SELECT coalesce(json_agg(r.url ORDER BY r.position), '[]') FROM renditions r
+          WHERE r.role = 'slide' AND r.draft_version_id = (SELECT v.id FROM draft_versions v
+          WHERE v.post_id = posts.id ORDER BY v.version DESC LIMIT 1))`,
         templateSlug: templates.slug,
         templateDisplayName: templates.displayName,
       })

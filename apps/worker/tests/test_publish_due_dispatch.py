@@ -57,7 +57,7 @@ async def test_dispatch_publisher_routes_instagram_video_to_post_ig_reel():
 async def test_dispatch_publisher_still_rejects_truly_unsupported_facebook_format():
     from jobs.publish_due import _dispatch_publisher
 
-    mock_post = MagicMock(platform="facebook", format="carousel", render_url="https://x/img.jpg", caption="Test")
+    mock_post = MagicMock(platform="facebook", format="poll", render_url="https://x/img.jpg", caption="Test")
 
-    with pytest.raises(ValueError, match="Unsupported Facebook format: carousel"):
+    with pytest.raises(ValueError, match="Unsupported Facebook format: poll"):
         await _dispatch_publisher(mock_post, FACEBOOK, BRAND)

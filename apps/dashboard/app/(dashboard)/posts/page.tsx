@@ -17,6 +17,7 @@ interface Post {
   templateId: string | null;
   assetId: string | null;
   isTest?: boolean;
+  slides?: string[];
   templateSlug: string | null;
   templateDisplayName: string | null;
 }
@@ -116,6 +117,15 @@ function PostDetailModal({ post, onClose, onDelete }: { post: Post; onClose: () 
               Close
             </button>
           </div>
+          {post.slides && post.slides.length > 1 && (
+            <div className="flex gap-2 overflow-x-auto pb-2" aria-label={`${post.slides.length} slides`}>
+              {post.slides.map((url, i) => (
+                <a key={url} href={url} target="_blank" rel="noopener noreferrer" className="shrink-0">
+                  <img src={url} alt={`Slide ${i + 1} of ${post.slides!.length}`} className="h-40 rounded" />
+                </a>
+              ))}
+            </div>
+          )}
           {post.caption && (
             <p className="whitespace-pre-wrap font-body text-sm text-dark">{post.caption}</p>
           )}

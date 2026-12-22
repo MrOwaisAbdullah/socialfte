@@ -101,7 +101,8 @@ in its phase. B-numbers refer to audit.md. Write the failing test first for ever
   - Status: Done. One shared browser, several sizes per request, a repeat with the same request id returns the stored result. The JPEG is both master and delivery file; no separate PNG is kept.
 - [x] T043 [US3] Measured checks, vision review, repair loop
   - Status: Done. Three draft variants compared side by side is not built: one is made, repaired up to twice if measurements fail, and once more on a low score. The scorer is not yet judged against the owner.
-- [ ] T044 [US3] Carousel publishing for Instagram and Facebook
+- [x] T044 [US3] Carousel publishing for Instagram and Facebook
+  - Status: Code done, tested against a stand-in for Meta. Not yet posted to a real account. Carousels cannot be copied to another platform.
 - [ ] T045 [US4] Retail pack, moving existing furniture knowledge into it
 - [ ] T046 [US3] Score the retail part of the test set. Fix layouts until SC-004 passes
 

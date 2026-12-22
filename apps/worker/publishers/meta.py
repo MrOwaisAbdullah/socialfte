@@ -4,6 +4,8 @@ Facebook Page + Instagram publishing via Graph API (version pinned by META_GRAPH
 Every function writes an audit_log row on success and on failure.
 Does NOT catch exceptions silently — let them bubble (caller handles state).
 """
+import asyncio
+import json
 import logging
 from datetime import datetime, timezone
 from typing import Optional
@@ -570,3 +572,61 @@ async def post_story(ig_user_id: str, image_url: str, *, account: Account) -> st
             },
         )
         raise
+
+
+MAX_SLIDES = 10
+
+
+async def post_carousel(page_id: str, image_urls: list[str], caption: str, *, account: Account) -> str:
+    """Several photos in one Facebook Page post: upload each unpublished, then
+    one feed post that attaches them."""
+    token = await _get_page_token(account)
+    async with httpx.AsyncClient(timeout=60.0) as client:
+        photos = []
+        for url in image_urls[:MAX_SLIDES]:
+            response = await client.post(f"{GRAPH_API}/{page_id}/photos",
+                                         data={"url": url, "published": "false", "access_token": token})
+            response.raise_for_status()
+            photos.append(response.json()["id"])
+        attached = {f"attached_media[{n}]": json.dumps({"media_fbid": photo}) for n, photo in enumerate(photos)}
+        response = await client.post(f"{GRAPH_API}/{page_id}/feed",
+                                     data={"message": caption, "access_token": token, **attached})
+        response.raise_for_status()
+        post_id = response.json()["id"]
+    await _write_audit("meta_publisher", "post_carousel_success", post_id,
+                       {"page_id": page_id, "slides": len(photos), "platform": "facebook"})
+    return post_id
+
+
+async def post_ig_carousel(ig_user_id: str, image_urls: list[str], caption: str, *, account: Account) -> str:
+    """Instagram carousel: one container per slide, one for the set, then publish."""
+    token = await _get_page_token(account)
+    async with httpx.AsyncClient(timeout=60.0) as client:
+        async def container(data: dict) -> str:
+            response = await client.post(f"{GRAPH_API}/{ig_user_id}/media", data={**data, "access_token": token})
+            response.raise_for_status()
+            return response.json()["id"]
+
+        async def ready(container_id: str) -> None:
+            for _ in range(30):
+                response = await client.get(f"{GRAPH_API}/{container_id}",
+                                            params={"fields": "status_code", "access_token": token})
+                response.raise_for_status()
+                status = response.json().get("status_code")
+                if status == "FINISHED":
+                    return
+                if status == "ERROR":
+                    raise ValueError(f"Instagram could not process a slide: {response.json()}")
+                await asyncio.sleep(2)
+            raise ValueError("Instagram did not finish processing the carousel")
+
+        children = [await container({"image_url": url, "is_carousel_item": "true"}) for url in image_urls[:MAX_SLIDES]]
+        parent = await container({"media_type": "CAROUSEL", "children": ",".join(children), "caption": caption})
+        await ready(parent)
+        response = await client.post(f"{GRAPH_API}/{ig_user_id}/media_publish",
+                                     data={"creation_id": parent, "access_token": token})
+        response.raise_for_status()
+        post_id = response.json().get("id", parent)
+    await _write_audit("meta_publisher", "post_ig_carousel_success", post_id,
+                       {"ig_user_id": ig_user_id, "slides": len(children), "platform": "instagram"})
+    return post_id

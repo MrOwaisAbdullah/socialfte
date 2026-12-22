@@ -17,7 +17,7 @@ class Saved(list):
         session = MagicMock()
         session.__aenter__ = AsyncMock(return_value=session)
         session.__aexit__ = AsyncMock(return_value=False)
-        brief = SimpleNamespace(id=uuid.uuid4(), content_type="how_to", payload={"topic": "Care"}, status="proposed")
+        brief = SimpleNamespace(id=uuid.uuid4(), content_type="faq", payload={"topic": "Care"}, status="proposed")
         session.get = AsyncMock(return_value=brief)
         empty = MagicMock()
         empty.scalars.return_value = []
@@ -81,3 +81,20 @@ async def test_a_low_score_gets_one_repair_and_the_better_one_is_kept():
 async def test_no_scorer_still_reaches_a_person():
     saved, _ = await run([rendered()], [RuntimeError("out of credit")])
     assert "error" in checks_of(saved)["vision"]
+
+
+@pytest.mark.asyncio
+async def test_a_carousel_is_saved_as_ordered_slides():
+    write = AsyncMock(return_value=message(body_points=["One", "Two", "Three"]))
+    saved = Saved()
+    with patch.object(pipeline, "SessionLocal", saved), patch.object(pipeline, "write_audit", AsyncMock()), \
+         patch.object(pipeline, "_build_brand_tokens", AsyncMock(return_value={"colors": {}})), \
+         patch.object(pipeline.writer, "write", write), \
+         patch.object(pipeline.designer, "choose", MagicMock(return_value=("carousel", {}))), \
+         patch.object(pipeline, "render", AsyncMock(side_effect=lambda *a: rendered())) as render, \
+         patch.object(pipeline.review, "look_at", AsyncMock(return_value=scored(4))):
+        await pipeline.draft_brief(BRAND, uuid.uuid4(), seed=1)
+    assert [c.args[1] for c in render.await_args_list] == ["carousel_cover", *["carousel_body"] * 3, "carousel_end"]
+    slides = [row for row in saved if hasattr(row, "position")]
+    assert [s.position for s in slides] == [0, 1, 2, 3, 4] and {s.role for s in slides} == {"slide"}
+    assert saved[0].format == "carousel" and saved[0].render_url == slides[0].url
