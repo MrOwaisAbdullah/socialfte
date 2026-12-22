@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 interface Asset {
   id: string;
   r2Key: string;
+  url?: string; // a photo just uploaded has its full address in r2Key
   piece: string | null;
   hasPeople?: boolean | null;
   consent?: boolean;
@@ -23,8 +24,6 @@ interface QueueItem {
   id?: string;
   error?: string;
 }
-
-const R2_PUBLIC = process.env.NEXT_PUBLIC_R2_PUBLIC_URL || "https://pub-9482aec63df7420bb53018258d2b14ef.r2.dev";
 
 export default function AssetsPage() {
   const [assets, setAssets] = useState<Asset[]>([]);
@@ -333,7 +332,7 @@ export default function AssetsPage() {
                   </div>
                 ) : (
                   <img
-                    src={asset.r2Key.startsWith("http") ? asset.r2Key : `${R2_PUBLIC}/${asset.r2Key}`}
+                    src={asset.url ?? asset.r2Key}
                     alt={asset.piece || "Asset"}
                     className="aspect-square w-full rounded object-cover"
                     onError={() => setBrokenIds((prev) => new Set(prev).add(asset.id))}
