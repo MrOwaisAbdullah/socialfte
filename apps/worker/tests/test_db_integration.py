@@ -6,11 +6,14 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
+import asyncpg
 import httpx
 import pytest
 import pytest_asyncio
 from sqlalchemy import select, text, update
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+from db import migrate
 
 URL = os.environ.get("TEST_DATABASE_URL", "")
 pytestmark = pytest.mark.skipif(not URL, reason="TEST_DATABASE_URL not set")
@@ -163,3 +166,99 @@ async def test_daily_limit_and_pause(publishing):
     with patch.object(job.settings, "CAP_FACEBOOK_PER_DAY", 2):
         await job.publish_due()
     assert publishing["dispatch"].await_count == 2
+
+
+# ── Migrations ────────────────────────────────────────────────────────────────
+
+V1 = Path(__file__).resolve().parent / "fixtures" / "schema_v1.sql"  # the schema before brands
+
+
+@pytest_asyncio.fixture
+async def empty():
+    """Makes raw connections, each to a new empty schema."""
+    admin = await asyncpg.connect(URL)
+    await admin.execute("CREATE EXTENSION IF NOT EXISTS vector")
+    await admin.execute("CREATE EXTENSION IF NOT EXISTS pgcrypto")
+    made = []
+
+    async def new():
+        schema = f"m_{os.urandom(6).hex()}"
+        await admin.execute(f"CREATE SCHEMA {schema}")
+        conn = await asyncpg.connect(URL, server_settings={"search_path": f"{schema},public"})
+        made.append((schema, conn))
+        return schema, conn
+
+    yield new
+    for schema, conn in made:
+        await conn.close()
+        await admin.execute(f"DROP SCHEMA {schema} CASCADE")
+    await admin.close()
+
+
+async def _shape(conn, schema):
+    columns = await conn.fetch(
+        "SELECT table_name, column_name, udt_name, is_nullable, column_default "
+        "FROM information_schema.columns WHERE table_schema = $1", schema)
+    constraints = await conn.fetch(
+        "SELECT conrelid::regclass::text, conname, pg_get_constraintdef(oid) "
+        "FROM pg_constraint WHERE connamespace = $1::regnamespace", schema)
+    indexes = await conn.fetch("SELECT indexname, indexdef FROM pg_indexes WHERE schemaname = $1", schema)
+    return (
+        {tuple(r) for r in columns},
+        {tuple(r) for r in constraints},
+        {(r[0], r[1].replace(f"{schema}.", "")) for r in indexes},
+    )
+
+
+@pytest.mark.asyncio
+async def test_new_and_upgraded_databases_match(empty):
+    new_schema, new = await empty()
+    old_schema, old = await empty()
+    assert "schema.sql" in await migrate.apply(new)
+    await old.execute(V1.read_text(encoding="utf-8"))
+    assert await migrate.apply(old) == [p.name for p in migrate.migration_files()]
+    for fresh, upgraded in zip(await _shape(new, new_schema), await _shape(old, old_schema)):
+        assert fresh ^ upgraded == set()
+    assert await migrate.apply(new) == [] and await migrate.apply(old) == []
+
+
+@pytest.mark.asyncio
+async def test_upgrade_keeps_every_record(empty):
+    _, conn = await empty()
+    await conn.execute(V1.read_text(encoding="utf-8"))
+    await conn.execute("""
+        INSERT INTO brand_config (key, brand_name, primary_color, setup_complete)
+        VALUES ('default', 'Old Brand', '#123456', true);
+        INSERT INTO assets (r2_key) VALUES ('a.jpg'), ('b.jpg');
+        INSERT INTO posts (platform, format, state, published_at, external_id) VALUES
+          ('facebook', 'image', 'published', now(), 'x1'),
+          ('tiktok', 'video', 'tiktok_ready', NULL, NULL),
+          ('instagram', 'image', 'approved', NULL, NULL),
+          ('instagram', 'image', 'approved', now() + interval '1 day', NULL);
+        INSERT INTO metrics (post_id, "window", reach) SELECT id, '24h', 5 FROM posts WHERE external_id = 'x1';
+    """)
+    count = "SELECT (SELECT count(*) FROM assets), (SELECT count(*) FROM posts), (SELECT count(*) FROM metrics)"
+    before = tuple(await conn.fetchrow(count))
+    await migrate.apply(conn)
+    assert tuple(await conn.fetchrow(count)) == before
+
+    brand = await conn.fetchrow("SELECT name, primary_color, status FROM brands")
+    assert tuple(brand) == ("Old Brand", "#123456", "active")
+    sent = await conn.fetch("SELECT platform, status FROM publications ORDER BY platform")
+    assert [tuple(r) for r in sent] == [("facebook", "published"), ("tiktok", "delivered_as_draft")]
+    states = await conn.fetch("SELECT state, count(*) FROM posts GROUP BY state ORDER BY state")
+    assert [tuple(r) for r in states] == [("approved", 1), ("published", 1), ("review", 1), ("tiktok_ready", 1)]
+    assert await conn.fetchval("SELECT count(*) FROM audit_log WHERE action = 'returned_to_review'") == 1
+
+
+@pytest.mark.asyncio
+async def test_database_refuses_another_brands_photo(empty):
+    _, conn = await empty()
+    await migrate.apply(conn)
+    other = await conn.fetchval("INSERT INTO brands (slug) VALUES ('other') RETURNING id")
+    asset = await conn.fetchval("INSERT INTO assets (brand_id, r2_key) VALUES ($1, 'a.jpg') RETURNING id", other)
+    first = await conn.fetchval("SELECT id FROM brands WHERE slug = 'default'")
+    with pytest.raises(asyncpg.ForeignKeyViolationError):
+        await conn.execute(
+            "INSERT INTO posts (brand_id, platform, format, state, asset_id) VALUES ($1, 'facebook', 'image', 'review', $2)",
+            first, asset)

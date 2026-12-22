@@ -5,10 +5,10 @@ models add no behavior (default, cascade, computed column) the SQL doesn't
 already define. See data-model.md for the full field-by-field rationale.
 """
 import uuid
-from datetime import datetime
+from datetime import datetime, time
 
 from pgvector.sqlalchemy import Vector
-from sqlalchemy import ForeignKey, Text, Boolean, Integer, TIMESTAMP, JSON, NUMERIC
+from sqlalchemy import ForeignKey, Text, Boolean, Integer, TIMESTAMP, JSON, NUMERIC, Time
 from sqlalchemy.dialects.postgresql import UUID, JSONB, ARRAY
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 from sqlalchemy.sql import func
@@ -21,6 +21,11 @@ EMBED_DIMENSIONS = 1536
 
 class Base(DeclarativeBase):
     pass
+
+
+# The brand every record had before brands existed. Settings from the environment
+# (page ids, tokens) belong to it and to no other brand.
+FIRST_BRAND = uuid.UUID("00000000-0000-0000-0000-000000000001")
 
 
 class Template(Base):
@@ -36,6 +41,7 @@ class Asset(Base):
     __tablename__ = "assets"
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, server_default=func.gen_random_uuid())
+    brand_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
     r2_key: Mapped[str] = mapped_column(Text, nullable=False)
     original_filename: Mapped[str | None] = mapped_column(Text)
     kind: Mapped[str] = mapped_column(Text, nullable=False, server_default="photo")
@@ -56,6 +62,7 @@ class Post(Base):
     __tablename__ = "posts"
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, server_default=func.gen_random_uuid())
+    brand_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
     platform: Mapped[str] = mapped_column(Text, nullable=False)
     format: Mapped[str] = mapped_column(Text, nullable=False)
     state: Mapped[str] = mapped_column(Text, nullable=False)
@@ -83,6 +90,8 @@ class Publication(Base):
     __tablename__ = "publications"
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, server_default=func.gen_random_uuid())
+    brand_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    social_account_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
     post_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("posts.id", ondelete="SET NULL"), index=True)
     platform: Mapped[str] = mapped_column(Text, nullable=False)
     status: Mapped[str] = mapped_column(Text, nullable=False, server_default="sending")
@@ -96,6 +105,7 @@ class Metric(Base):
     __tablename__ = "metrics"
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, server_default=func.gen_random_uuid())
+    brand_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
     post_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("posts.id"), nullable=False)
     window: Mapped[str] = mapped_column(Text, nullable=False)
     reach: Mapped[int | None] = mapped_column(Integer)
@@ -113,6 +123,7 @@ class AuditLog(Base):
     __tablename__ = "audit_log"
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, server_default=func.gen_random_uuid())
+    brand_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
     actor: Mapped[str] = mapped_column(Text, nullable=False)
     action: Mapped[str] = mapped_column(Text, nullable=False)
     subject_id: Mapped[str | None] = mapped_column(Text)
@@ -124,6 +135,7 @@ class Concept(Base):
     __tablename__ = "concepts"
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, server_default=func.gen_random_uuid())
+    brand_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
     asset_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("assets.id"), nullable=False)
     concept_type: Mapped[str] = mapped_column(Text, nullable=False)
     headlines: Mapped[list] = mapped_column(JSONB, nullable=False)
@@ -158,6 +170,7 @@ class JobRun(Base):
     __tablename__ = "job_runs"
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, server_default=func.gen_random_uuid())
+    brand_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
     job_id: Mapped[str] = mapped_column(Text, nullable=False)
     trigger: Mapped[str] = mapped_column(Text, nullable=False)
     status: Mapped[str] = mapped_column(Text, nullable=False, server_default="running")
@@ -198,3 +211,104 @@ class BrandConfig(Base):
     target_platforms: Mapped[list[str] | None] = mapped_column(ARRAY(Text))  # platforms to create posts for
     setup_complete: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
     updated_at: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), nullable=False, server_default=func.now())
+
+
+class Brand(Base):
+    __tablename__ = "brands"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, server_default=func.gen_random_uuid())
+    slug: Mapped[str] = mapped_column(Text, unique=True, nullable=False)
+    name: Mapped[str | None] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(Text, nullable=False, server_default="setup")
+    tagline: Mapped[str | None] = mapped_column(Text)
+    primary_color: Mapped[str | None] = mapped_column(Text)
+    accent_color: Mapped[str | None] = mapped_column(Text)
+    light_color: Mapped[str | None] = mapped_column(Text)
+    dark_color: Mapped[str | None] = mapped_column(Text)
+    muted_color: Mapped[str | None] = mapped_column(Text)
+    secondary_color: Mapped[str | None] = mapped_column(Text)
+    ink_color: Mapped[str | None] = mapped_column(Text)
+    font_heading: Mapped[str | None] = mapped_column(Text)
+    font_body: Mapped[str | None] = mapped_column(Text)
+    logo_url: Mapped[str | None] = mapped_column(Text)
+    social_handle: Mapped[str | None] = mapped_column(Text)
+    phone: Mapped[str | None] = mapped_column(Text)
+    website: Mapped[str | None] = mapped_column(Text)
+    show_brand_mark: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="true")
+    caption_language: Mapped[str | None] = mapped_column(Text)
+    target_platforms: Mapped[list[str] | None] = mapped_column(ARRAY(Text))
+    setup_complete: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
+    timezone: Mapped[str] = mapped_column(Text, nullable=False, server_default="Asia/Karachi")
+    vertical: Mapped[str | None] = mapped_column(Text)
+    about: Mapped[str | None] = mapped_column(Text)
+    extra_content_types: Mapped[list[str] | None] = mapped_column(ARRAY(Text))
+    voice: Mapped[dict | None] = mapped_column(JSONB)
+    visual_style: Mapped[dict | None] = mapped_column(JSONB)
+    caps: Mapped[dict | None] = mapped_column(JSONB)
+    monthly_budget_usd: Mapped[float | None] = mapped_column(NUMERIC)
+    publishing_paused: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
+    stock_allowed: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
+    ai_images_allowed: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
+    created_at: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), nullable=False, server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), nullable=False, server_default=func.now())
+
+
+class SocialAccount(Base):
+    """One connected account of one brand. Tokens are only ever stored encrypted."""
+    __tablename__ = "social_accounts"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, server_default=func.gen_random_uuid())
+    brand_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    platform: Mapped[str] = mapped_column(Text, nullable=False)
+    external_account_id: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
+    display_name: Mapped[str | None] = mapped_column(Text)
+    secret_encrypted: Mapped[str | None] = mapped_column(Text)
+    key_id: Mapped[str | None] = mapped_column(Text)
+    expires_at: Mapped[datetime | None] = mapped_column(TIMESTAMP(timezone=True))
+    status: Mapped[str] = mapped_column(Text, nullable=False, server_default="active")
+    meta: Mapped[dict | None] = mapped_column(JSONB)
+    updated_at: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), nullable=False, server_default=func.now())
+    created_at: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), nullable=False, server_default=func.now())
+
+
+class AgentKey(Base):
+    __tablename__ = "agent_keys"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, server_default=func.gen_random_uuid())
+    name: Mapped[str] = mapped_column(Text, nullable=False)
+    key_hash: Mapped[str] = mapped_column(Text, unique=True, nullable=False)
+    brand_ids: Mapped[list[uuid.UUID]] = mapped_column(ARRAY(UUID(as_uuid=True)), nullable=False)
+    scopes: Mapped[list[str]] = mapped_column(ARRAY(Text), nullable=False)
+    last_used_at: Mapped[datetime | None] = mapped_column(TIMESTAMP(timezone=True))
+    revoked_at: Mapped[datetime | None] = mapped_column(TIMESTAMP(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), nullable=False, server_default=func.now())
+
+
+class BrandSchedule(Base):
+    __tablename__ = "brand_schedules"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, server_default=func.gen_random_uuid())
+    brand_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    job: Mapped[str] = mapped_column(Text, nullable=False)
+    days: Mapped[str] = mapped_column(Text, nullable=False, server_default="*")
+    local_time: Mapped[time] = mapped_column(Time, nullable=False)
+    enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="true")
+    next_run_at: Mapped[datetime | None] = mapped_column(TIMESTAMP(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), nullable=False, server_default=func.now())
+
+
+class UsageCost(Base):
+    """What one model call cost, so a brand's monthly limit can be enforced."""
+    __tablename__ = "usage_costs"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, server_default=func.gen_random_uuid())
+    brand_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    post_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    stage: Mapped[str] = mapped_column(Text, nullable=False)
+    provider: Mapped[str | None] = mapped_column(Text)
+    model: Mapped[str | None] = mapped_column(Text)
+    units: Mapped[dict | None] = mapped_column(JSONB)
+    cost_usd: Mapped[float] = mapped_column(NUMERIC, nullable=False, server_default="0")
+    free_units: Mapped[float | None] = mapped_column(NUMERIC)
+    outcome: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), nullable=False, server_default=func.now())

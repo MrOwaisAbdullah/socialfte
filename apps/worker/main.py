@@ -15,8 +15,9 @@ from pydantic import BaseModel
 
 from audit import write_audit
 from config import settings
+from db.migrate import migrate
 from db.session import engine, SessionLocal
-from db.models import Base, Asset, Post, Template
+from db.models import Asset, Post, Template
 from scheduling import cron_to_trigger, trigger_to_cron, humanize_cron, build_cron, InvalidSchedule
 from job_runs import tracked, current_trigger, last_runs
 from job_schedules import get_overrides, save_override
@@ -111,10 +112,9 @@ async def lifespan(app: FastAPI):
             "Use the same value as the dashboard."
         )
 
-    # Startup: create tables if they don't exist (dev convenience)
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
-    logger.info("Database tables verified")
+    # Bring the database up to date before anything reads it. The unpooled URL is
+    # preferred: a migration should not go through a connection pooler.
+    await migrate(settings.DATABASE_URL_UNPOOLED or settings.DATABASE_URL)
 
     await _seed_templates()
 
