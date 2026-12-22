@@ -72,3 +72,55 @@ async def test_a_repeated_caption_is_refused(monkeypatch):
     monkeypatch.setattr(pipeline.anti_repeat, "check_caption", AsyncMock(return_value=False))
     with pytest.raises(ValueError, match="too close"):
         await pipeline.caption_vector(uuid.uuid4(), "Same words")
+
+
+def session_with(post, version, taken=1):
+    from unittest.mock import MagicMock
+    session = AsyncMock()
+    session.get = AsyncMock(return_value=post)
+    found = MagicMock()
+    found.scalars.return_value.first.return_value = version
+    session.execute = AsyncMock(side_effect=[found, SimpleNamespace(rowcount=taken)])
+    factory = MagicMock()
+    factory.return_value.__aenter__ = AsyncMock(return_value=session)
+    factory.return_value.__aexit__ = AsyncMock(return_value=False)
+    return factory
+
+
+@pytest.mark.asyncio
+async def test_only_a_waiting_post_of_this_brand_is_made_again_and_only_once(monkeypatch):
+    mine, brief_id = uuid.uuid4(), uuid.uuid4()
+    post = SimpleNamespace(brand_id=mine, state="review", caption_vec=[1], error="old")
+    version = SimpleNamespace(content={"brief_id": str(brief_id)})
+
+    monkeypatch.setattr(daily, "SessionLocal", session_with(post, version))
+    assert await daily.claim_again(mine, uuid.uuid4()) == brief_id
+    assert post.caption_vec is None and post.error is None
+
+    for brand_id, state, taken, words in ((uuid.uuid4(), "review", 1, "not found"),
+                                          (mine, "approved", 1, "waiting for review"),
+                                          (mine, "review", 0, "already being made")):
+        monkeypatch.setattr(daily, "SessionLocal", session_with(
+            SimpleNamespace(brand_id=mine, state=state, caption_vec=None, error=None), version, taken))
+        with pytest.raises(daily.CannotRedo, match=words):
+            await daily.claim_again(brand_id, uuid.uuid4())
+
+
+@pytest.mark.asyncio
+async def test_a_failed_second_try_keeps_the_old_post(monkeypatch):
+    from unittest.mock import MagicMock
+    session = AsyncMock()
+    session.get = AsyncMock(return_value=SimpleNamespace(platform="instagram", format="image", is_test=True, scheduled_at=None))
+    factory = MagicMock()
+    factory.return_value.__aenter__ = AsyncMock(return_value=session)
+    factory.return_value.__aexit__ = AsyncMock(return_value=False)
+    monkeypatch.setattr(daily, "SessionLocal", factory)
+    monkeypatch.setattr(daily, "draft_brief", AsyncMock(side_effect=ValueError("no layout passed")))
+    monkeypatch.setattr(daily, "write_audit", AsyncMock())
+
+    await daily.make_again(brand(), uuid.uuid4(), uuid.uuid4())
+
+    written = [str(c.args[0].compile(compile_kwargs={"literal_binds": False})) for c in session.execute.await_args_list]
+    assert not any("state" in sql for sql in written)
+    daily.write_audit.assert_awaited_with("engine", "draft_again_failed", daily.write_audit.await_args.args[2],
+                                          {"error": "no layout passed"})

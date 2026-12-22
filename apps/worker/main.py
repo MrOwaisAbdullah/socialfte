@@ -4,6 +4,7 @@ Week 3, Step 1: Worker scaffold.
 Runs all scheduled jobs, publishes to platforms, handles Discord approval workflows.
 Internal-only: no public port, docker network only.
 """
+import asyncio
 import hmac
 import logging
 from contextlib import asynccontextmanager
@@ -298,6 +299,32 @@ async def connect_account(brand_id: UUID, request: Request, payload: AccountRequ
     except (RuntimeError, ValueError) as e:  # no usable CREDENTIAL_KEY
         raise HTTPException(status_code=409, detail=str(e))
     await write_audit("accounts", "account_connected", str(brand_id), {"platform": payload.platform})
+    return {"ok": True}
+
+
+class AgainRequest(BaseModel):
+    brand_id: UUID
+
+
+_drafting: set = set()  # holds the background tasks until they finish
+
+
+@app.post("/posts/{post_id}/again", status_code=202)
+async def draft_again(post_id: UUID, request: Request, payload: AgainRequest):
+    """A fresh draft of the same topic. It takes a minute or more, so it runs on."""
+    _require_secret(request, "x-internal-secret")
+    from engine import daily
+
+    brand = await get_brand(payload.brand_id)
+    if not brand:
+        raise HTTPException(status_code=404, detail="brand not found")
+    try:
+        brief_id = await daily.claim_again(brand.id, post_id)
+    except daily.CannotRedo as e:
+        raise HTTPException(status_code=409, detail=str(e))
+    task = asyncio.create_task(daily.make_again(brand, post_id, brief_id))
+    _drafting.add(task)
+    task.add_done_callback(_drafting.discard)
     return {"ok": True}
 
 

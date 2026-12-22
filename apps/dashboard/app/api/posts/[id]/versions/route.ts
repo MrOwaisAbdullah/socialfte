@@ -5,7 +5,7 @@ import { assets, draftVersions, posts } from '@/lib/db/schema';
 import { currentBrandId } from '@/lib/brand';
 import { isUuid } from '@/lib/brand-id';
 import { getPublicUrl } from '@/lib/r2';
-import { latestVersion, postHash, saveEdit, type Content } from '@/lib/versions';
+import { latestVersion, postHash, restoreVersion, saveEdit, type Content } from '@/lib/versions';
 import type { Edits } from '@/lib/review';
 
 export const runtime = 'nodejs';
@@ -39,6 +39,11 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   if (!body || typeof body !== 'object') return NextResponse.json({ error: 'invalid JSON body' }, { status: 400 });
   if (body.contentHash !== postHash(post, await latestVersion(post.id))) {
     return NextResponse.json({ error: 'This post changed. Refresh and try again.' }, { status: 409 });
+  }
+
+  if (Number.isInteger(body.restore)) {
+    const restored = await restoreVersion(post, body.restore);
+    return NextResponse.json(restored, { status: 'error' in restored ? 404 : 200 });
   }
 
   const edits: Edits = {};

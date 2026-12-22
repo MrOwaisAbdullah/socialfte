@@ -45,6 +45,17 @@ export default function EditPanel({ item, onSaved }: { item: Item; onSaved: () =
     onSaved();
   }
 
+  async function restore(version: number) {
+    setBusy(true);
+    const res = await fetch(`/api/posts/${item.id}/versions`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ restore: version, contentHash: item.contentHash }),
+    }).catch(() => null);
+    setBusy(false);
+    if (!res?.ok) return setMessage((await res?.json().catch(() => null))?.error ?? 'That did not work.');
+    onSaved();
+  }
+
   const text = (name: string, label: string, value: unknown) => value === undefined ? null : (
     <label className="flex flex-col gap-1 font-body text-sm text-dark">{label}
       <input name={name} defaultValue={String(value)} className={`${INPUT} min-h-11`} />
@@ -85,9 +96,18 @@ export default function EditPanel({ item, onSaved }: { item: Item; onSaved: () =
       <button disabled={busy} className="min-h-11 self-start rounded-md bg-primary px-4 font-body text-sm font-medium text-light disabled:opacity-50">Save</button>
       <p role="status" className="font-body text-sm text-dark">{message}</p>
       {versions.length > 1 && (
-        <p className="font-body text-xs text-muted">
-          History: {versions.map((v) => `${v.version} by ${v.by}, ${new Date(v.createdAt).toLocaleDateString('en-GB')}`).join(' · ')}
-        </p>
+        <ul className="flex flex-col gap-1 font-body text-xs text-muted">
+          {versions.map((v, i) => (
+            <li key={v.version} className="flex items-center gap-2">
+              Version {v.version} by {v.by}, {new Date(v.createdAt).toLocaleDateString('en-GB')}
+              {i > 0 && (
+                <button type="button" disabled={busy} onClick={() => restore(v.version)} className="min-h-11 px-2 text-primary underline">
+                  Bring back
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
       )}
     </form>
   );

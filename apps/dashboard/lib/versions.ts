@@ -81,3 +81,30 @@ export async function saveEdit(post: Post, edits: Edits, origin: string) {
   });
   return { warnings };
 }
+
+/** An earlier picture and its words, saved again as the newest. The caption stays as it is. */
+export async function restoreVersion(post: Post, number: number) {
+  const latest = await latestVersion(post.id);
+  const [old] = await db.select().from(draftVersions)
+    .where(and(eq(draftVersions.postId, post.id), eq(draftVersions.version, number)));
+  if (!latest || !old) return { error: 'That version does not exist.' };
+  const shown = await db.select().from(renditions).where(eq(renditions.draftVersionId, old.id)).orderBy(renditions.position);
+  if (shown.length === 0) return { error: 'That version has no picture to bring back.' };
+  const [saved] = await db.insert(draftVersions).values({
+    brandId: post.brandId, postId: post.id, version: latest.version + 1, content: old.content,
+    layoutFamily: old.layoutFamily, tokens: old.tokens, claims: old.claims, createdBy: 'owner',
+    contentHash: hashOf([old.content, post.caption, latest.version + 1]),
+  }).returning({ id: draftVersions.id });
+  await db.insert(renditions).values(shown.map((r) => ({
+    brandId: post.brandId, draftVersionId: saved.id, role: r.role, position: r.position, url: r.url,
+    mime: r.mime, width: r.width, height: r.height, status: r.status, checks: r.checks,
+  })));
+  const picture = shown.find((r) => r.role !== 'reel') ?? shown[0];
+  await db.update(posts)
+    .set({ renderUrl: picture.url, state: 'review', updatedAt: new Date() })
+    .where(and(eq(posts.id, post.id), eq(posts.state, post.state)));
+  await db.insert(auditLog).values({
+    brandId: post.brandId, actor: 'dashboard', action: 'post_restored', subjectId: post.id, payload: { version: number },
+  });
+  return { warnings: [] as string[] };
+}

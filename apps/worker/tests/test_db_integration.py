@@ -413,3 +413,25 @@ async def test_what_was_decided_and_measured_can_be_read_back(publishing):
     async with Session() as s:
         assert await learning.pillar_results(s, FIRST_BRAND) == [("Advice", 0.05)]
         assert (await learning.lessons(s, FIRST_BRAND))[1] == {"type_led": 10}
+
+
+@pytest.mark.asyncio
+async def test_two_hundred_overlapping_attempts_send_nothing_twice(publishing, monkeypatch):
+    """SC-002: twenty due posts and ten runs at once."""
+    from config import settings
+
+    monkeypatch.setattr(settings, "CAP_FACEBOOK_PER_DAY", 100)
+
+    async def slow(*_):
+        await asyncio.sleep(0.02)
+        return "ext-1"
+
+    publishing["dispatch"].side_effect = slow
+    ids = [await _add(publishing["Session"]) for _ in range(20)]
+    await asyncio.gather(*(publishing["job"].publish_due() for _ in range(10)))
+
+    sent = [str(c.args[0].id) for c in publishing["dispatch"].await_args_list]
+    assert sorted(sent) == sorted(str(i) for i in ids)
+    for post_id in ids:
+        post, statuses = await _read(publishing["Session"], post_id)
+        assert (post.state, statuses) == ("published", ["published"])

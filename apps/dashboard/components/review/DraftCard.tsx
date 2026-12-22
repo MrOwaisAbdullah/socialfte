@@ -37,6 +37,17 @@ export default function DraftCard({ item, showBrand, onDone }: { item: Item; sho
     onDone();
   }
 
+  const [asked, setAsked] = useState(false);
+  async function again() {
+    setAsked(true);
+    const res = await fetch(`/api/posts/${item.id}/again`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ brandId: item.brandId }),
+    }).catch(() => null);
+    if (res?.ok) return;
+    setAsked(false);
+    setMessage((await res?.json().catch(() => null))?.error ?? 'That did not work.');
+  }
+
   const sendAt = item.scheduledAt && new Date(item.scheduledAt).toLocaleString('en-GB', { timeZone: item.timezone });
   return (
     <article className="flex flex-col gap-3 rounded-lg border border-dark/10 bg-light p-4">
@@ -119,6 +130,11 @@ export default function DraftCard({ item, showBrand, onDone }: { item: Item; sho
       )}
       {['review', 'failed'].includes(item.state) && (
         <>
+          {item.state === 'review' && item.version && (
+            <button disabled={busy || asked} onClick={again} className={`${BUTTON} self-start bg-dark/10 text-dark`}>
+              {asked ? 'A fresh one will appear in a few minutes' : 'Make another one'}
+            </button>
+          )}
           <button onClick={() => setEditing(!editing)} aria-expanded={editing} className={`${BUTTON} self-start bg-dark/10 text-dark`}>
             {editing ? 'Close editing' : 'Edit'}
           </button>
