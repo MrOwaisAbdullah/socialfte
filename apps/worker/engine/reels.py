@@ -19,7 +19,7 @@ from db.session import SessionLocal
 from engine import ground, sources, voice, writer
 from engine.guard import check
 from engine.packs import Pack, pack_for
-from engine.pipeline import render
+from engine.pipeline import caption_vector, render
 from jobs.compose_batch import _build_brand_tokens
 from jobs.dispatch_render import dispatch_video_render
 from storage.r2 import get_public_url, upload_buffer
@@ -151,8 +151,8 @@ async def _scenes(brand, script: Script, photo_url: str | None, voice_name: str 
     return scenes
 
 
-async def draft_reel(brand: Brand, brief_id: uuid.UUID) -> uuid.UUID:
-    """A test reel: script, voice, cover, then the render is asked for."""
+async def draft_reel(brand: Brand, brief_id: uuid.UUID, send_at: datetime | None = None) -> uuid.UUID:
+    """Script, voice, cover, then the render is asked for. Without `send_at` it is a test."""
     async with SessionLocal() as session:
         brief = await session.get(Brief, brief_id)
         facts = list((await session.execute(select(Fact).where(Fact.brand_id == brand.id))).scalars())
@@ -201,9 +201,10 @@ async def draft_reel(brand: Brand, brief_id: uuid.UUID) -> uuid.UUID:
     if pack.review_role:
         content["review_role"] = pack.review_role
 
+    vector = await caption_vector(brand.id, caption) if send_at else None
     async with SessionLocal() as session:
-        post = Post(id=post_id, brand_id=brand.id, platform="instagram", format="reel", state="render", is_test=True,
-                    caption=caption, render_url=None, asset_id=photo.id if photo else None)
+        post = Post(id=post_id, brand_id=brand.id, platform="instagram", format="reel", state="render", is_test=send_at is None,
+                    scheduled_at=send_at, caption_vec=vector, caption=caption, render_url=None, asset_id=photo.id if photo else None)
         session.add(post)
         await session.flush()
         version = DraftVersion(
@@ -223,7 +224,7 @@ async def draft_reel(brand: Brand, brief_id: uuid.UUID) -> uuid.UUID:
         await ground.mark_used(session, [photo.id] if photo else [])
         (await session.get(Brief, brief.id)).status = "drafted"
         await session.commit()
-    await write_audit("engine", "test_reel_made", str(post_id), {"scenes": len(scenes), "voice": voice_name})
+    await write_audit("engine", "reel_made" if send_at else "test_reel_made", str(post_id), {"scenes": len(scenes), "voice": voice_name})
     try:
         await dispatch_video_render(str(post_id), "SceneReel", props)
     except Exception as e:  # the deadline check tries once more, then says so

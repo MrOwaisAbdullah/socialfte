@@ -10,6 +10,8 @@ import httpx
 from sqlalchemy import select
 
 from audit import write_audit
+from brain.base import embed
+from composer import anti_repeat
 from config import settings
 from db.models import Asset, Brand, Brief, DraftVersion, Fact, Post, Rendition, Source
 from db.session import SessionLocal
@@ -41,8 +43,18 @@ async def render(brand_id, family: str, props: dict, tokens: dict, aspect: str =
         return response.json()["outputs"][0]
 
 
-async def draft_brief(brand: Brand, brief_id: uuid.UUID, seed: int | None = None) -> uuid.UUID:
-    """Returns the new post's id. Raises without saving anything if a step fails."""
+async def caption_vector(brand_id, caption: str) -> list[float]:
+    """For a post that may be published: refuses a caption close to a recent one."""
+    vector = await embed(caption)
+    if not await anti_repeat.check_caption(brand_id, vector):
+        raise ValueError("The caption is too close to a recent one")
+    return vector
+
+
+async def draft_brief(brand: Brand, brief_id: uuid.UUID, seed: int | None = None,
+                      platform: str = "instagram", send_at=None) -> uuid.UUID:
+    """Returns the new post's id. Raises without saving anything if a step fails.
+    Without `send_at` it is a test draft, which can never be approved or published."""
     seed = random.randrange(2**31) if seed is None else seed
     async with SessionLocal() as session:
         brief = await session.get(Brief, brief_id)
@@ -162,8 +174,10 @@ async def draft_brief(brand: Brand, brief_id: uuid.UUID, seed: int | None = None
         content["review_role"] = pack.review_role
     if scene is not None and shown is scene:
         content["ai_image"] = True  # shown to the reviewer; set the platform's AI label when posting
+    vector = await caption_vector(brand.id, caption) if send_at else None
     async with SessionLocal() as session:
-        post = Post(brand_id=brand.id, platform="instagram", format="carousel" if carousel else "image", state="review", is_test=True,
+        post = Post(brand_id=brand.id, platform=platform, format="carousel" if carousel else "image", state="review",
+                    is_test=send_at is None, scheduled_at=send_at, caption_vec=vector,
                     caption=caption, render_url=urls[0], asset_id=shown.id if shown else None)
         session.add(post)
         await session.flush()
@@ -184,5 +198,5 @@ async def draft_brief(brand: Brand, brief_id: uuid.UUID, seed: int | None = None
         (await session.get(Brief, brief.id)).status = "drafted"
         await session.commit()
         post_id = post.id
-    await write_audit("engine", "test_draft_made", str(post_id), {"layout": family, "surface": look["surface"]})
+    await write_audit("engine", "draft_made" if send_at else "test_draft_made", str(post_id), {"layout": family, "surface": look["surface"]})
     return post_id

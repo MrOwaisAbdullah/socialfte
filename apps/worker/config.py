@@ -159,7 +159,7 @@ class Settings(BaseSettings):
     # PUBLISHING RULES
     # ─────────────────────────────────────────────
     CREDENTIAL_KEY: str = Field(default="")  # encrypts stored account tokens: python -m db.accounts new-key
-    # v1 is the only engine built. v2 will first run in shadow (posts.is_test).
+    # The installation's default is v1. A brand moves to the new engine on its Brands page.
     ENGINE: Literal["v1"] = Field(default="v1")
     # Ceiling across all brands. Unset means only each brand's own limit applies.
     MONTHLY_BUDGET_USD: float | None = Field(default=None)

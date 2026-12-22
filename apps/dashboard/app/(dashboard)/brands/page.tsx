@@ -11,7 +11,7 @@ type Brand = Record<string, unknown> & {
   slug: string;
   status: string;
   publishingPaused: boolean;
-  voice: { guide?: string; reel_voice?: string; learn?: boolean } | null;
+  voice: { guide?: string; reel_voice?: string; learn?: boolean; engine?: string } | null;
 };
 type Account = { id: string; platform: string; externalAccountId: string; displayName: string | null; expiresAt: string | null };
 
@@ -89,6 +89,9 @@ export default function BrandsPage() {
     const learn = form.has('learn');
     delete changes.learn;
     if (learn !== (brand.voice?.learn !== false)) changes.learn = learn;
+    const newEngine = form.has('newEngine');
+    delete changes.newEngine;
+    if (newEngine !== (brand.voice?.engine === 'v2')) changes.newEngine = newEngine;
     if (Object.keys(changes).length === 0) return setMessage('Nothing changed.');
     await run(`/api/brands/${brand.id}`, 'PATCH', changes, 'Saved.');
   }
@@ -163,6 +166,10 @@ export default function BrandsPage() {
           <label className="flex min-h-11 items-center gap-2 font-body text-sm text-dark">
             <input type="checkbox" name="learn" defaultChecked={brand.voice?.learn !== false} className="h-5 w-5" />
             Learn from my rejections, edits and results
+          </label>
+          <label className="flex min-h-11 items-center gap-2 font-body text-sm text-dark">
+            <input type="checkbox" name="newEngine" defaultChecked={brand.voice?.engine === 'v2'} className="h-5 w-5" />
+            Draft daily posts with the new engine (you still approve every post)
           </label>
           <div className="flex flex-wrap gap-3">
             <button disabled={busy} className={`${BUTTON} bg-primary text-white`}>Save changes</button>

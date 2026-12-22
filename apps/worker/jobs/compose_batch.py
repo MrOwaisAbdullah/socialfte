@@ -379,7 +379,9 @@ async def compose_batch():
                 await write_audit("compose_batch", "budget_reached", str(brand.id), {"budget": float(brand.monthly_budget_usd)})
                 await send(f"**{label(brand)}** has reached its monthly model budget. No drafts today.")
                 continue
-            await asyncio.wait_for(compose_for_brand(brand), BRAND_TIME_LIMIT)
+            from engine import daily  # it imports this module
+            drafting = daily.draft_daily if daily.uses_new_engine(brand) else compose_for_brand
+            await asyncio.wait_for(drafting(brand), BRAND_TIME_LIMIT)
         except Exception as e:  # this brand's problem, not the others'
             logger.error("Composing for %s failed: %s", label(brand), e or type(e).__name__)
             await write_audit("compose_batch", "brand_failed", str(brand.id), {"error": str(e) or type(e).__name__})

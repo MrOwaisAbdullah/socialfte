@@ -13,11 +13,12 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   const [brand] = isUuid(id) ? await db.select().from(brands).where(eq(brands.id, id)).limit(1) : [];
   if (!brand) return NextResponse.json({ error: 'Brand not found' }, { status: 404 });
 
-  const { guide, reelVoice, learn, ...values } = parsed.values;
+  const { guide, reelVoice, learn, newEngine, ...values } = parsed.values;
   const voice = {
     ...(guide === undefined ? {} : { guide }),
     ...(reelVoice === undefined ? {} : { reel_voice: reelVoice }),
     ...(learn === undefined ? {} : { learn }),
+    ...(newEngine === undefined ? {} : { engine: newEngine ? 'v2' : 'v1' }),
   };
   await db
     .update(brands)

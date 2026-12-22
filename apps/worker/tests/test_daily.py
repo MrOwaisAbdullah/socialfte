@@ -1,0 +1,74 @@
+"""The new engine as the daily drafter."""
+import uuid
+from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
+
+import pytest
+
+from engine import daily, pipeline
+
+TUESDAY = datetime(2026, 10, 6, 0, 0, tzinfo=timezone.utc)
+
+
+def brand(**values):
+    return SimpleNamespace(id=uuid.uuid4(), voice={"engine": "v2"}, target_platforms=["instagram", "facebook"],
+                           timezone="Asia/Karachi", name="B", **values)
+
+
+def brief(days):
+    return SimpleNamespace(id=uuid.uuid4(), planned_for=TUESDAY + timedelta(days=days))
+
+
+def wire(monkeypatch, briefs, draft=None):
+    for name, value in (("_open_briefs", AsyncMock(return_value=briefs)), ("_made_so_far", AsyncMock(return_value=0)),
+                        ("plan_week", AsyncMock()), ("draft_brief", draft or AsyncMock()), ("draft_reel", AsyncMock()),
+                        ("write_audit", AsyncMock())):
+        monkeypatch.setattr(daily, name, value)
+
+
+def test_only_a_brand_that_chose_it_and_posts_pictures_uses_it():
+    assert daily.uses_new_engine(brand())
+    assert not daily.uses_new_engine(SimpleNamespace(voice=None, target_platforms=None))
+    assert not daily.uses_new_engine(SimpleNamespace(voice={"engine": "v2"}, target_platforms=["tiktok"]))
+
+
+@pytest.mark.asyncio
+async def test_near_topics_become_scheduled_posts_on_each_platform_in_turn(monkeypatch):
+    wire(monkeypatch, [brief(1), brief(2), brief(5)])
+    assert await daily.draft_daily(brand(), TUESDAY) == 2
+    calls = daily.draft_brief.await_args_list
+    assert [c.kwargs["platform"] for c in calls] == ["instagram", "facebook"]
+    assert [c.kwargs["send_at"] for c in calls] == [TUESDAY + timedelta(days=1), TUESDAY + timedelta(days=2)]
+    daily.plan_week.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_an_empty_plan_is_filled_first(monkeypatch):
+    wire(monkeypatch, [])
+    assert await daily.draft_daily(brand(), TUESDAY) == 0
+    daily.plan_week.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_a_run_where_nothing_could_be_made_says_so(monkeypatch):
+    wire(monkeypatch, [brief(1), brief(1), brief(1)], AsyncMock(side_effect=ValueError("no model")))
+    monkeypatch.setattr(daily, "SessionLocal", session_factory())
+    with pytest.raises(RuntimeError, match="no model"):
+        await daily.draft_daily(brand(), TUESDAY)
+
+
+def session_factory():
+    from unittest.mock import MagicMock
+    factory = MagicMock()
+    factory.return_value.__aenter__ = AsyncMock(return_value=AsyncMock())
+    factory.return_value.__aexit__ = AsyncMock(return_value=False)
+    return factory
+
+
+@pytest.mark.asyncio
+async def test_a_repeated_caption_is_refused(monkeypatch):
+    monkeypatch.setattr(pipeline, "embed", AsyncMock(return_value=[0.1]))
+    monkeypatch.setattr(pipeline.anti_repeat, "check_caption", AsyncMock(return_value=False))
+    with pytest.raises(ValueError, match="too close"):
+        await pipeline.caption_vector(uuid.uuid4(), "Same words")
