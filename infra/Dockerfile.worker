@@ -39,6 +39,9 @@ ENV PATH="/app/.venv/bin:$PATH"
 # (`from config import settings`), so /app is the import root.
 COPY apps/worker/ .
 
+# Template list shared with the dashboard and Remotion (apps/worker/templates.py).
+COPY packages/templates ./packages/templates
+
 # Prompt files the agents load at start-up (brain/base.py's load_prompt).
 COPY SOUL.md BRAND.md ./
 

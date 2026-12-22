@@ -25,6 +25,7 @@ from db.models import Asset, Post, Template
 from scheduling import cron_to_trigger, trigger_to_cron, humanize_cron, build_cron, InvalidSchedule
 from job_runs import tracked, current_trigger, last_runs
 from job_schedules import get_overrides, save_override
+from templates import TEMPLATES
 
 logging.basicConfig(
     level=getattr(logging, settings.LOG_LEVEL.upper()),
@@ -50,36 +51,7 @@ def _require_secret(request: Request, header: str) -> None:
 JOB_DEFAULT_CRONS: dict[str, str] = {}
 
 
-# Matches apps/dashboard/components/templates/registry.ts's TEMPLATE_REGISTRY
-# keys exactly — compose_batch.py joins on Template.slug to build render
-# requests, and nothing ever populated this table for a fresh deployment
-# (confirmed live: 10 real uploaded assets, 0 templates, "No candidate
-# asset+template pairs found" — compose_batch had nothing to actually
-# compose regardless of how many assets existed).
-DEFAULT_TEMPLATES = [
-    ("hero", "Hero"),
-    ("premium-hero", "Premium Hero"),
-    ("price-card", "Price Card"),
-    ("set-breakdown", "Set Breakdown"),
-    ("quote", "Quote"),
-    ("carousel-slide", "Carousel Slide"),
-    ("showcase", "Showcase"),
-    ("grid-layout", "Grid Layout"),
-    ("lifestyle", "Lifestyle"),
-    ("detail-focus", "Detail Focus"),
-    ("product-split", "Product Split"),
-    ("bento-gallery", "Bento Gallery"),
-    ("bento-reel", "Bento Reel"),
-    ("bold-headline", "Bold Headline"),
-    ("exclusive-badge", "Exclusive Badge"),
-    ("light-circle-frame", "Light Circle Frame"),
-    ("sweet-dreams", "Sweet Dreams"),
-    # Video-only (no still-image registry.ts entry — same pattern as
-    # premium-hero/showcase/grid-layout/etc. above): pure motion effects
-    # with no single-frame equivalent worth rendering as a static image.
-    ("shader-dissolve", "Shader Dissolve"),
-    ("card-converge", "Card Converge"),
-]
+DEFAULT_TEMPLATES = [(t["slug"], t["name"]) for t in TEMPLATES]
 
 
 async def _seed_templates() -> None:

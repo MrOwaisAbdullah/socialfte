@@ -1,0 +1,25 @@
+{
+  "templates": [
+    {"slug": "hero", "name": "Hero", "still": true, "video": "HeroReveal"},
+    {"slug": "premium-hero", "name": "Premium Hero", "still": false, "video": "CinematicReveal"},
+    {"slug": "price-card", "name": "Price Card", "still": true, "video": "PriceReveal"},
+    {"slug": "set-breakdown", "name": "Set Breakdown", "still": true, "video": "SetReveal"},
+    {"slug": "quote", "name": "Quote", "still": true, "video": "FabricDetail"},
+    {"slug": "carousel-slide", "name": "Carousel Slide", "still": true, "video": "HeroReveal"},
+    {"slug": "showcase", "name": "Showcase", "still": false, "video": "ShowcaseCard"},
+    {"slug": "grid-layout", "name": "Grid Layout", "still": false, "video": "DynamicGrid"},
+    {"slug": "lifestyle", "name": "Lifestyle", "still": false, "video": "LifestyleFrame"},
+    {"slug": "detail-focus", "name": "Detail Focus", "still": false, "video": "DetailFocus"},
+    {"slug": "product-split", "name": "Product Split", "still": false, "video": "ProductSplit"},
+    {"slug": "bento-gallery", "name": "Bento Gallery", "still": false, "video": "BentoGallery"},
+    {"slug": "bento-reel", "name": "Bento Reel", "still": false, "video": "BentoReel"},
+    {"slug": "bold-headline", "name": "Bold Headline", "still": true, "video": "HeroReveal"},
+    {"slug": "exclusive-badge", "name": "Exclusive Badge", "still": true, "video": "PromoHighlight"},
+    {"slug": "light-circle-frame", "name": "Light Circle Frame", "still": true, "video": "DetailFocus"},
+    {"slug": "sweet-dreams", "name": "Sweet Dreams", "still": true, "video": "LifestyleFrame"},
+    {"slug": "shader-dissolve", "name": "Shader Dissolve", "still": false, "video": "ShaderDissolve"},
+    {"slug": "card-converge", "name": "Card Converge", "still": false, "video": "CardConverge"},
+    {"slug": "before-after", "name": "Before After", "still": true, "video": "FabricDetail"}
+  ],
+  "otherCompositions": ["BrandProof"]
+}

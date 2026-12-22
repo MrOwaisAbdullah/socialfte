@@ -29,6 +29,7 @@ from db.session import SessionLocal
 from job_runs import current_trigger
 from jobs.dispatch_render import dispatch_video_render
 from notify.discord import send
+from templates import STILL_TEMPLATES, VIDEO_COMPOSITION_MAP
 
 logger = logging.getLogger("worker.compose_batch")
 
@@ -49,13 +50,6 @@ PLATFORM_FORMATS: dict[str, list[str]] = {
 }
 
 VIDEO_FORMATS = {"video", "short", "reel"}
-
-# Must match TEMPLATE_REGISTRY in apps/dashboard/components/templates/registry.ts
-# (tests/test_template_props.py checks). Other templates exist only as videos.
-STILL_TEMPLATES = {
-    "hero", "price-card", "set-breakdown", "quote", "before-after", "carousel-slide",
-    "bold-headline", "exclusive-badge", "light-circle-frame", "sweet-dreams",
-}
 
 # These need a real price or a second photo, which nothing records yet. The old
 # code filled the gap with a colour name or the headline. Off until facts exist.
@@ -108,31 +102,6 @@ async def _pick_distinct_images(primary_asset: Asset, count: int) -> list[str]:
         if asset.r2_key
     ]
     return urls
-
-# Enhanced template mapping with new compositions
-# Provides better variety: glassmorphism, cinematic, grid layouts, bento grids
-VIDEO_COMPOSITION_MAP = {
-    "hero": "HeroReveal",              # Classic Ken Burns zoom
-    "premium-hero": "CinematicReveal",   # Film-inspired letterbox reveal
-    "price-card": "PriceReveal",        # Hook + growing bar reveal
-    "set-breakdown": "SetReveal",       # Wardrobe door reveal
-    "showcase": "ShowcaseCard",         # Glassmorphism premium card
-    "grid-layout": "DynamicGrid",       # Modern grid with animated cells
-    "quote": "FabricDetail",            # Slow pan across close-up
-    "before-after": "FabricDetail",     # Quality proof detail shot
-    "carousel-slide": "HeroReveal",     # Carousel format hero
-    "lifestyle": "LifestyleFrame",       # Warm room context frame
-    "detail-focus": "DetailFocus",       # Circular reveal detail shot
-    "product-split": "ProductSplit",     # Split-screen editorial layout
-    "bento-gallery": "BentoGallery",     # Square bento grid with mixed cells
-    "bento-reel": "BentoReel",          # Portrait bento grid for reels
-    "bold-headline": "HeroReveal",       # Two-tone headline + Ken Burns zoom
-    "exclusive-badge": "PromoHighlight",  # Built for this exact eyebrow+badge aesthetic
-    "light-circle-frame": "DetailFocus",  # "Circular reveal detail shot" matches directly
-    "sweet-dreams": "LifestyleFrame",     # Warm bedroom lifestyle context frame
-    "shader-dissolve": "ShaderDissolve",  # Cross-fade between product angles, edge glow + dissolve
-    "card-converge": "CardConverge",      # Scattered cards converge — set-breakdown-style multi-piece reveal
-}
 
 
 async def _build_brand_tokens(brand: Brand) -> dict:
