@@ -50,7 +50,7 @@ def quote_of(facts: list, limit: int):
 
 
 def choose(content_type: str, has_photo: bool, facts: list, recent: list[str], seed: int,
-           urdu: bool = False) -> tuple[str, dict[str, float]]:
+           urdu: bool = False, exclude: set = frozenset()) -> tuple[str, dict[str, float]]:
     """`recent` is the layouts used, newest first. Picks among the three best."""
     def can_carry(family: str) -> bool:
         if family in PHOTO_FAMILIES and not has_photo:
@@ -62,6 +62,7 @@ def choose(content_type: str, has_photo: bool, facts: list, recent: list[str], s
         return True
 
     able = [f for f in CONTENT_FAMILIES.get(content_type, _ABOUT) if can_carry(f)] or ["type_led"]
+    able = [f for f in able if f not in exclude] or able  # a layout that just failed is set aside
     fresh = [f for f in able if f not in recent[:NO_LAYOUT_REPEAT]] or able
     scores = {}
     for family in fresh:

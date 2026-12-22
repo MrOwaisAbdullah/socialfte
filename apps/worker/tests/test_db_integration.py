@@ -226,7 +226,8 @@ async def test_a_test_draft_is_saved_whole_and_is_never_published(db, publishing
         s.add(brief)
         await s.commit()
     with patch.object(pipeline, "SessionLocal", Session), patch.object(pipeline, "write_audit", AsyncMock()), \
-         patch.object(pipeline, "render", AsyncMock(return_value="https://r.example/a.jpg")), \
+         patch.object(pipeline, "render", AsyncMock(return_value={"url": "https://r.example/a.jpg", "measured": {}})), \
+         patch.object(pipeline.review, "look_at", AsyncMock(side_effect=RuntimeError("no model"))), \
          patch.object(pipeline.writer, "write", AsyncMock(
              return_value=message(body_points=["One", "Two", "Three"]))):
         post_id = await pipeline.draft_brief(brand, brief.id, seed=1)

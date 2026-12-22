@@ -3,6 +3,7 @@ render, save. Test drafts can be looked at but never approved or published."""
 import hashlib
 import json
 import random
+import logging
 import uuid
 
 import httpx
@@ -12,23 +13,32 @@ from audit import write_audit
 from config import settings
 from db.models import Asset, Brand, Brief, DraftVersion, Fact, Post, Rendition
 from db.session import SessionLocal
-from engine import designer, ground, writer
+from engine import designer, ground, review, writer
 from engine.packs import pack_for
 from jobs.compose_batch import _build_brand_tokens
 from templates import FAMILIES
 
 WIDTH, HEIGHT = 1080, 1350
+MAX_REPAIRS = 2  # for a failed measurement; then the draft is thrown away
+logger = logging.getLogger("worker.pipeline")
 
 
-async def render(brand_id, family: str, props: dict, tokens: dict) -> str:
+class BadRender(Exception):
+    """No version of the image passed the measurements."""
+
+
+async def render(brand_id, family: str, props: dict, tokens: dict) -> dict:
+    """{url, measured}. The same layout and words are only rendered once."""
+    request = {"templateId": family, "props": props, "aspect": "feed", "brandId": str(brand_id), "brand": tokens}
+    request["requestId"] = hashlib.sha256(json.dumps(request, sort_keys=True, default=str).encode()).hexdigest()[:40]
     async with httpx.AsyncClient(timeout=120.0) as client:
         response = await client.post(
             f"{settings.RENDER_INTERNAL_URL}/api/internal/render",
             headers={"x-render-secret": settings.RENDER_INTERNAL_SECRET},
-            json={"templateId": family, "props": props, "aspect": "feed", "brandId": str(brand_id), "brand": tokens},
+            json=request,
         )
         response.raise_for_status()
-        return response.json()["url"]
+        return response.json()["outputs"][0]
 
 
 async def draft_brief(brand: Brand, brief_id: uuid.UUID, seed: int | None = None) -> uuid.UUID:
@@ -48,21 +58,64 @@ async def draft_brief(brand: Brand, brief_id: uuid.UUID, seed: int | None = None
     urdu = (brand.caption_language or "").lower() in ("ur", "urdu")
     topic = payload.get("topic") or ""
     chosen = ground.pick_facts(facts, payload.get("fact_ids") or [], topic)
-    photo = ground.pick_photo(assets, topic, [r.content.get("asset_id") for r in recent if r.content.get("asset_id")])
-    family, scores = designer.choose(brief.content_type, photo is not None, chosen,
-                                     [r.layout_family for r in recent], seed, urdu)
-    limits = FAMILIES[family]["limitsUr" if urdu else "limits"]
-    look = designer.style([(r.tokens or {}).get("surface") for r in recent], seed, urdu)
-    shown = photo if family in designer.PHOTO_FAMILIES or family == "checklist" else None
-
-    message = await writer.write(brand, {**payload, "content_type": brief.content_type}, chosen, pack,
-                                 photo=shown, limits=limits, required=FAMILIES[family].get("needs", []))
-    photo_url = f"{settings.R2_PUBLIC_URL.rstrip('/')}/{shown.r2_key}" if shown else None
-    props = designer.props(family, message, chosen, photo_url, limits, look, urdu)
+    used = [r.content.get("asset_id") for r in recent if r.content.get("asset_id")]
+    photo = ground.pick_photo(assets, topic, used)
+    surfaces = [(r.tokens or {}).get("surface") for r in recent]
     tokens = await _build_brand_tokens(brand)
-    url = await render(brand.id, family, props,
-                       {k: v for k, v in tokens.items() if k not in ("id", "profile") and v is not None})
+    brand_tokens = {k: v for k, v in tokens.items() if k not in ("id", "profile") and v is not None}
 
+    async def attempt(number: int, exclude: set, shorter: bool = False, photo=photo, bad_surface=None) -> dict:
+        family, scores = designer.choose(brief.content_type, photo is not None, chosen,
+                                         [r.layout_family for r in recent], seed + number, urdu, exclude)
+        limits = dict(FAMILIES[family]["limitsUr" if urdu else "limits"])
+        if shorter:
+            limits["headline"] = int(limits["headline"] * 0.7)
+        look = designer.style([bad_surface, *surfaces] if bad_surface else surfaces, seed + number, urdu)
+        shown = photo if family in designer.PHOTO_FAMILIES or family == "checklist" else None
+        message = await writer.write(brand, {**payload, "content_type": brief.content_type}, chosen, pack,
+                                     photo=shown, limits=limits, required=FAMILIES[family].get("needs", []))
+        photo_url = f"{settings.R2_PUBLIC_URL.rstrip('/')}/{shown.r2_key}" if shown else None
+        props = designer.props(family, message, chosen, photo_url, limits, look, urdu)
+        output = await render(brand.id, family, props, brand_tokens)
+        return {"family": family, "scores": scores, "look": look, "shown": shown, "message": message,
+                "props": props, "url": output["url"], "measured": output.get("measured") or {}, "seed": seed + number}
+
+    failed: set = set()
+    for number in range(MAX_REPAIRS + 1):
+        draft = await attempt(number, failed)
+        problems = draft["measured"].get("failures") or []
+        if not problems:
+            break
+        logger.warning("Layout %s failed its checks: %s", draft["family"], "; ".join(problems)[:500])
+        failed.add(draft["family"])
+    else:
+        raise BadRender(f"no layout passed the checks: {'; '.join(problems)}"[:500])
+
+    checks = {"measured": draft["measured"], "repairs": number}
+    try:
+        first = await review.look_at(brand.id, draft["url"], payload)
+        checks["vision"] = {"score": first.score, "note": first.note, "repairs": first.repairs}
+        if first.score < review.GOOD and first.repairs:
+            other_photo = ground.pick_photo(assets, topic, [*used, str(draft["shown"].id)]) \
+                if "change_photo" in first.repairs and draft["shown"] else photo
+            keep = not {"change_variant", "change_crop", "change_photo"} & set(first.repairs)
+            again = await attempt(
+                number + 1, failed if keep else failed | {draft["family"]},
+                shorter="shorten_headline" in first.repairs, photo=other_photo,
+                bad_surface=draft["look"]["surface"],
+            )
+            if not again["measured"].get("failures"):
+                second = await review.look_at(brand.id, again["url"], payload)
+                if second.score > first.score:
+                    draft = again
+                    checks |= {"measured": again["measured"],
+                               "vision": {"score": second.score, "note": second.note, "repairs": second.repairs}}
+    except Exception as e:  # the scorer is not trusted yet: a person still reviews every draft
+        logger.warning("Visual review did not run: %s", e)
+        checks.setdefault("vision", {"error": str(e)[:300]})
+
+    family, scores, look, shown = draft["family"], draft["scores"], draft["look"], draft["shown"]
+    message, props, url, seed = draft["message"], draft["props"], draft["url"], draft["seed"]
     caption = "\n\n".join(filter(None, [message.caption.instagram, " ".join(message.hashtags)]))
     content = {**message.model_dump(), "asset_id": str(shown.id) if shown else None, "brief_id": str(brief.id)}
     async with SessionLocal() as session:
@@ -78,7 +131,7 @@ async def draft_brief(brand: Brand, brief_id: uuid.UUID, seed: int | None = None
         session.add(version)
         await session.flush()
         session.add(Rendition(brand_id=brand.id, draft_version_id=version.id, role="feed", url=url,
-                              mime="image/jpeg", width=WIDTH, height=HEIGHT, status="ready"))
+                              mime="image/jpeg", width=WIDTH, height=HEIGHT, status="ready", checks=checks))
         (await session.get(Brief, brief.id)).status = "drafted"
         await session.commit()
         post_id = post.id

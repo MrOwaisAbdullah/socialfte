@@ -384,3 +384,4 @@ class Rendition(Base):
     width: Mapped[int | None] = mapped_column(Integer)
     height: Mapped[int | None] = mapped_column(Integer)
     status: Mapped[str] = mapped_column(Text, nullable=False, server_default="queued")
+    checks: Mapped[dict | None] = mapped_column(JSONB)

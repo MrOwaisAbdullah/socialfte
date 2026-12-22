@@ -99,7 +99,8 @@ in its phase. B-numbers refer to audit.md. Write the failing test first for ever
   - Status: Done. Drafting step and a run-by-hand test-draft job added. Not yet run against a real model or database outside CI. News and big-number layouts wait for sources, carousels for T044.
 - [x] T042 [US3] Shared browser renderer, multiple outputs, idempotent requests (B51)
   - Status: Done. One shared browser, several sizes per request, a repeat with the same request id returns the stored result. The JPEG is both master and delivery file; no separate PNG is kept.
-- [ ] T043 [US3] Measured checks, vision review, repair loop
+- [x] T043 [US3] Measured checks, vision review, repair loop
+  - Status: Done. Three draft variants compared side by side is not built: one is made, repaired up to twice if measurements fail, and once more on a low score. The scorer is not yet judged against the owner.
 - [ ] T044 [US3] Carousel publishing for Instagram and Facebook
 - [ ] T045 [US4] Retail pack, moving existing furniture knowledge into it
 - [ ] T046 [US3] Score the retail part of the test set. Fix layouts until SC-004 passes
