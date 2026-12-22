@@ -23,7 +23,8 @@ def mock_deps():
     with patch("jobs.notify_review.SessionLocal") as mock_session, \
          patch("jobs.notify_review.send", new_callable=AsyncMock) as mock_send, \
          patch("jobs.notify_review.send_approval", new_callable=AsyncMock) as mock_send_approval, \
-         patch("jobs.notify_review.write_audit", new_callable=AsyncMock) as mock_write_audit:
+         patch("jobs.notify_review.write_audit", new_callable=AsyncMock) as mock_write_audit, \
+         patch("jobs.notify_review.list_brands", new_callable=AsyncMock, return_value=[]):
 
         mock_session_instance = AsyncMock()
         mock_session.return_value.__aenter__ = AsyncMock(return_value=mock_session_instance)

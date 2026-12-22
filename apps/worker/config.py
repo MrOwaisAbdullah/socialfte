@@ -234,7 +234,7 @@ class Settings(BaseSettings):
     IMAGE_POST_RATIO: float = Field(default=0.9)
 
     # Cron schedules (Week 4, from §9)
-    COMPOSE_BATCH_CRON: str = Field(default="0 4 * * *")  # daily at 04:00
+    COMPOSE_BATCH_CRON: str = Field(default="*/15 * * * *")  # how often to check for brands that are due
     COLLECT_METRICS_CRON: str = Field(default="0 */6 * * *")  # every 6 hours
     WEEKLY_DIGEST_CRON: str = Field(default="0 5 * * 0")  # Sundays at 05:00
 

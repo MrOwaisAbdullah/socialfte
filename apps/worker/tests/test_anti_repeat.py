@@ -27,7 +27,7 @@ async def test_check_template_rejects_recent_use(mock_deps):
     mock_result.scalars.return_value.all.return_value = [recent_post]
     mock_deps["session"].execute.return_value = mock_result
 
-    assert await check_template("template-A") is False
+    assert await check_template("brand-1", "template-A") is False
 
 
 @pytest.mark.asyncio
@@ -39,7 +39,7 @@ async def test_check_template_accepts_unused_template(mock_deps):
     mock_result.scalars.return_value.all.return_value = [recent_post]
     mock_deps["session"].execute.return_value = mock_result
 
-    assert await check_template("template-B") is True
+    assert await check_template("brand-1", "template-B") is True
 
 
 @pytest.mark.asyncio
@@ -51,7 +51,7 @@ async def test_check_asset_rejects_recent_use(mock_deps):
     mock_result.scalars.return_value.all.return_value = [recent_post]
     mock_deps["session"].execute.return_value = mock_result
 
-    assert await check_asset("asset-A") is False
+    assert await check_asset("brand-1", "asset-A") is False
 
 
 @pytest.mark.asyncio
@@ -63,7 +63,7 @@ async def test_check_asset_accepts_unused_asset(mock_deps):
     mock_result.scalars.return_value.all.return_value = [recent_post]
     mock_deps["session"].execute.return_value = mock_result
 
-    assert await check_asset("asset-B") is True
+    assert await check_asset("brand-1", "asset-B") is True
 
 
 @pytest.mark.asyncio
@@ -79,7 +79,7 @@ async def test_check_caption_rejects_near_identical_embedding(mock_deps):
 
     mock_deps["session"].execute.side_effect = [ids_result, violation_result]
 
-    assert await check_caption([0.1, 0.2, 0.3]) is False
+    assert await check_caption("brand-1", [0.1, 0.2, 0.3]) is False
 
 
 @pytest.mark.asyncio
@@ -94,7 +94,7 @@ async def test_check_caption_accepts_dissimilar_embedding(mock_deps):
 
     mock_deps["session"].execute.side_effect = [ids_result, violation_result]
 
-    assert await check_caption([0.9, 0.8, 0.7]) is True
+    assert await check_caption("brand-1", [0.9, 0.8, 0.7]) is True
 
 
 @pytest.mark.asyncio
@@ -105,4 +105,4 @@ async def test_check_caption_accepts_when_no_history(mock_deps):
     ids_result.all.return_value = []
     mock_deps["session"].execute.return_value = ids_result
 
-    assert await check_caption([0.1, 0.2, 0.3]) is True
+    assert await check_caption("brand-1", [0.1, 0.2, 0.3]) is True

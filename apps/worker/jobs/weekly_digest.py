@@ -14,27 +14,29 @@ from agents import Agent, Runner
 from sqlalchemy import select, func as sqlfunc
 
 from audit import write_audit
-from brain.base import model, load_prompt
+from brain import usage
+from brain.base import MODEL_MAP, model, load_prompt
+from db.brands import label, list_brands
 from config import settings
-from db.models import Metric, Post
+from db.models import FIRST_BRAND, Brand, Metric, Post
 from db.session import SessionLocal
 
 logger = logging.getLogger("worker.weekly_digest")
 
 
-async def _query_weekly_data() -> dict:
+async def _query_weekly_data(brand_id) -> dict:
     """Query the past 7 days of posts and metrics for the digest."""
     week_ago = datetime.now(timezone.utc) - timedelta(days=7)
     async with SessionLocal() as session:
         posts = (
             await session.execute(
-                select(Post).where(Post.published_at >= week_ago).order_by(Post.published_at.desc())
+                select(Post).where(Post.brand_id == brand_id, Post.published_at >= week_ago).order_by(Post.published_at.desc())
             )
         ).scalars().all()
 
         metrics = (
             await session.execute(
-                select(Metric).where(Metric.collected_at >= week_ago).order_by(Metric.collected_at.desc())
+                select(Metric).where(Metric.brand_id == brand_id, Metric.collected_at >= week_ago).order_by(Metric.collected_at.desc())
             )
         ).scalars().all()
 
@@ -65,7 +67,7 @@ async def _query_weekly_data() -> dict:
         }
 
 
-async def _write_digest(weekly_data: dict) -> str:
+async def _write_digest(weekly_data: dict, brand_id=None) -> str:
     """Call the judgement model to write the prose summary."""
     if weekly_data["total_published"] == 0:
         return "No posts were published this week."
@@ -83,16 +85,19 @@ async def _write_digest(weekly_data: dict) -> str:
 
     agent = Agent(
         name="WeeklyDigestWriter",
-        instructions=load_prompt("SOUL.md", "BRAND.md"),
+        instructions="You write short, factual performance summaries for a social media operator.",
         model=model("caption"),
     )
     result = await Runner.run(agent, prompt)
+    await usage.record(brand_id, "digest", MODEL_MAP["caption"], result)
     return result.final_output
 
 
-async def _append_to_memory(summary: str):
+async def _append_to_memory(summary: str, brand: Brand | None = None):
     """Append the digest to MEMORY.md (create if absent)."""
     path = Path(settings.MEMORY_MD_PATH).resolve()
+    if brand is not None and brand.id != FIRST_BRAND:  # each brand has its own memory
+        path = path.with_name(f"{path.stem}-{brand.slug}{path.suffix}")
     week_label = datetime.now(timezone.utc).strftime("## Week of %Y-%m-%d")
     entry = f"\n\n{week_label}\n\n{summary}\n"
     try:
@@ -110,26 +115,35 @@ async def _append_to_memory(summary: str):
 
 
 async def weekly_digest():
+    """A summary for every brand in turn."""
+    for brand in await list_brands():
+        try:
+            await _digest_for_brand(brand)
+        except Exception as e:
+            logger.error("Weekly digest for %s failed: %s", label(brand), e)
+
+
+async def _digest_for_brand(brand: Brand):
     """Generate and deliver the weekly performance summary."""
     logger.info("Starting weekly digest generation")
 
-    data = await _query_weekly_data()
+    data = await _query_weekly_data(brand.id)
 
     try:
-        summary = await _write_digest(data)
+        summary = await _write_digest(data, brand.id)
     except Exception as e:
         logger.error("Failed to generate weekly digest prose: %s", e)
         summary = f"Weekly digest generation failed: {e}"
 
-    await _append_to_memory(summary)
+    await _append_to_memory(summary, brand)
 
     from notify.discord import send
-    await send(f"**Weekly Digest**\n\n{summary}")
+    await send(f"**Weekly Digest: {label(brand)}**\n\n{summary}")
 
     await write_audit(
         "weekly_digest",
         "digest_generated",
-        "weekly_digest",
+        str(brand.id),
         {
             "total_published": data["total_published"],
             "summary_length": len(summary),

@@ -17,6 +17,7 @@ def _make_scalar_result(rows):
 @pytest.fixture(autouse=True)
 def mock_deps():
     with patch("jobs.retag_assets.SessionLocal") as mock_session_factory, \
+         patch("jobs.retag_assets.list_brands", new_callable=AsyncMock, return_value=[]), \
          patch("jobs.retag_assets.write_audit", new_callable=AsyncMock) as mock_write_audit:
         mock_session = AsyncMock()
         mock_session_factory.return_value.__aenter__ = AsyncMock(return_value=mock_session)
@@ -105,7 +106,7 @@ async def test_retag_assets_continues_after_one_failure(mock_deps):
     mock_analysis = MagicMock(piece="table", tier="tier1", variant="standard",
                                quality_score=90, lighting_ok=True, composition_ok=True)
 
-    async def analyze_side_effect(image_url, original_filename=None):
+    async def analyze_side_effect(image_url, original_filename=None, **kwargs):
         if "a.png" in image_url:
             raise RuntimeError("vision API timeout")
         return mock_analysis
@@ -135,7 +136,7 @@ async def test_retag_assets_marks_asset_missing_on_404(mock_deps):
     mock_row = MagicMock()
     mock_session.get = AsyncMock(return_value=mock_row)
 
-    async def analyze_side_effect(image_url, original_filename=None):
+    async def analyze_side_effect(image_url, original_filename=None, **kwargs):
         raise RuntimeError(
             'OpenrouterException - {"error":{"message":"Received 404 status code '
             'when fetching image from URL: https://pub-test.r2.dev/assets/deleted.png"}}'
@@ -164,7 +165,7 @@ async def test_retag_assets_leaves_transient_failure_untouched(mock_deps):
     mock_row = MagicMock()
     mock_session.get = AsyncMock(return_value=mock_row)
 
-    async def analyze_side_effect(image_url, original_filename=None):
+    async def analyze_side_effect(image_url, original_filename=None, **kwargs):
         raise RuntimeError("rate limit exceeded")
 
     with patch("jobs.retag_assets._analyze_asset", new_callable=AsyncMock, side_effect=analyze_side_effect), \

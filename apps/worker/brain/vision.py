@@ -17,7 +17,8 @@ from pydantic import BaseModel
 from agents import Agent, ModelSettings, Runner
 
 from audit import write_audit
-from brain.base import load_prompt, model
+from brain import usage
+from brain.base import MODEL_MAP, load_prompt, model
 from config import settings
 
 logger = logging.getLogger("worker.vision")
@@ -38,7 +39,7 @@ class AssetAnalysis(BaseModel):
 
 vision_agent = Agent(
     name="AssetTagger",
-    instructions=load_prompt("BRAND.md", "skills/asset-tagging.md"),
+    instructions=load_prompt("asset-tagging.md"),
     model=model("vision"),
     # A tagging result is a handful of short fields — bounding max_tokens avoids
     # requesting the model's full (very large) default output budget, which some
@@ -107,10 +108,11 @@ def _filename_to_piece(original_filename: str | None) -> str | None:
     return None
 
 
-async def _analyze_asset(image_url: str, original_filename: str | None = None) -> AssetAnalysis:
+async def _analyze_asset(image_url: str, original_filename: str | None = None,
+                         about: str | None = None, brand_id=None) -> AssetAnalysis:
     hint = _filename_hint(original_filename)
     text = (
-        "Analyze this furniture product photo. Identify the piece type, "
+        f"Analyze this photo. The brand sells: {about or 'not stated'}. Identify the main subject, "
         "quality tier, and variant, and assess lighting and composition."
     )
     if hint:
@@ -131,6 +133,7 @@ async def _analyze_asset(image_url: str, original_filename: str | None = None) -
         }
     ]
     result = await Runner.run(vision_agent, message)
+    await usage.record(brand_id, "vision", MODEL_MAP["vision"], result)
     return result.final_output
 
 

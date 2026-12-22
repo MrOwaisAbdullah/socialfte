@@ -73,7 +73,7 @@ async def send(text: str, media_url: Optional[str] = None) -> str:
         raise
 
 
-async def send_approval(post) -> str:
+async def send_approval(post, brand_name: str | None = None) -> str:
     """Send an approval card to Discord.
     
     The approval card shows:
@@ -112,7 +112,7 @@ async def send_approval(post) -> str:
     
     # Build the embed
     embed = {
-        "title": f"{badge} {post.platform.upper()} · {post.format}",
+        "title": f"{badge} {post.platform.upper()} · {post.format}" + (f" · {brand_name}" if brand_name else ""),
         "description": caption,
         "color": 0x1B4332,  # Brand primary (Forest Green)
         "footer": {"text": f"Scheduled {scheduled}"},

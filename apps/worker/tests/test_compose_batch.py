@@ -4,6 +4,7 @@ Verifies a full run produces posts in state='review' with real captions and rend
 URLs, that a forced anti-repeat violation causes a retry (not a published duplicate),
 and that the render props include the asset image URL.
 """
+import uuid
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -37,9 +38,9 @@ def mock_deps():
 
 
 @pytest.mark.asyncio
-async def test_compose_batch_produces_posts(mock_deps):
+async def test_compose_batch_produces_posts(mock_deps, brand):
     """A full run (mocked caption_agent, mocked render) produces at least one post in state='review'."""
-    from jobs.compose_batch import compose_batch
+    from jobs.compose_batch import compose_for_brand as compose_batch
 
     mock_asset = MagicMock(id="asset-1", r2_key="photos/test.jpg", piece="chair", tier="tier1",
                            variant="standard", times_used=0, reject_reason=None,
@@ -58,13 +59,14 @@ async def test_compose_batch_produces_posts(mock_deps):
 
     mock_session.execute = execute_side_effect
 
+    brand.target_platforms = ["instagram"]
+
     with patch("jobs.compose_batch.write_caption", new_callable=AsyncMock) as mock_write, \
          patch("jobs.compose_batch.embed", new_callable=AsyncMock) as mock_embed, \
          patch("jobs.compose_batch.anti_repeat.check_asset", new_callable=AsyncMock, return_value=True), \
          patch("jobs.compose_batch.anti_repeat.check_template", new_callable=AsyncMock, return_value=True), \
          patch("jobs.compose_batch.anti_repeat.check_caption", new_callable=AsyncMock, return_value=True), \
          patch("jobs.compose_batch.httpx.AsyncClient") as mock_httpx, \
-         patch("jobs.compose_batch._get_target_platforms", new_callable=AsyncMock, return_value=["instagram"]), \
          patch("jobs.compose_batch.settings.IMAGE_POST_RATIO", 1.0):
         # IMAGE_POST_RATIO pinned to 1.0 — this test asserts on the
         # still-image path specifically (state='review'); leaving format
@@ -83,7 +85,7 @@ async def test_compose_batch_produces_posts(mock_deps):
         mock_httpx_instance.post = AsyncMock(return_value=mock_resp)
         mock_httpx.return_value = mock_httpx_instance
 
-        await compose_batch()
+        await compose_batch(brand)
         assert mock_session.add.called
         assert mock_session.commit.called
 
@@ -95,11 +97,11 @@ async def test_compose_batch_produces_posts(mock_deps):
 
 
 @pytest.mark.asyncio
-async def test_compose_batch_drafts_without_connected_platforms(mock_deps):
+async def test_compose_batch_drafts_without_connected_platforms(mock_deps, brand):
     """No connected credentials must NOT block draft creation — only
     publish_due needs real tokens. compose_batch falls back to drafting for
     every known platform instead of returning early with zero posts."""
-    from jobs.compose_batch import compose_batch, PLATFORM_FORMATS
+    from jobs.compose_batch import compose_for_brand as compose_batch, PLATFORM_FORMATS
 
     mock_asset = MagicMock(id="asset-4", r2_key="photos/test4.jpg", piece="chair", tier="tier1",
                            variant="standard", times_used=0, reject_reason=None,
@@ -124,8 +126,7 @@ async def test_compose_batch_drafts_without_connected_platforms(mock_deps):
          patch("jobs.compose_batch.anti_repeat.check_template", new_callable=AsyncMock, return_value=True), \
          patch("jobs.compose_batch.anti_repeat.check_caption", new_callable=AsyncMock, return_value=True), \
          patch("jobs.compose_batch.httpx.AsyncClient") as mock_httpx, \
-         patch("jobs.compose_batch.dispatch_video_render", new_callable=AsyncMock), \
-         patch("jobs.compose_batch._get_target_platforms", new_callable=AsyncMock, return_value=[]):
+         patch("jobs.compose_batch.dispatch_video_render", new_callable=AsyncMock):
         mock_write.return_value = ("Solid chair.", "Solid Sheesham Chair", ["#chair"])
         mock_embed.return_value = [0.1] * 10
 
@@ -138,7 +139,7 @@ async def test_compose_batch_drafts_without_connected_platforms(mock_deps):
         mock_httpx_instance.post = AsyncMock(return_value=mock_resp)
         mock_httpx.return_value = mock_httpx_instance
 
-        await compose_batch()
+        await compose_batch(brand)
 
         # Composition proceeded (didn't return early) — a post was still
         # created, whichever path the fallback's first platform took (video
@@ -204,7 +205,7 @@ async def test_pick_candidates_interleaves_across_assets(mock_deps):
 
     mock_session.execute = execute_side_effect
 
-    candidates = await _pick_candidates()
+    candidates = await _pick_candidates(uuid.uuid4())
 
     assert len(candidates) == MAX_ASSET_TEMPLATE_COMBOS
     distinct_assets = {asset.id for asset, _ in candidates}
@@ -214,13 +215,13 @@ async def test_pick_candidates_interleaves_across_assets(mock_deps):
 
 
 @pytest.mark.asyncio
-async def test_platform_rotation_advances_on_failed_attempts_not_successes(mock_deps):
+async def test_platform_rotation_advances_on_failed_attempts_not_successes(mock_deps, brand):
     """Platform selection must rotate per candidate attempted, not per
     successful composition — indexing by `composed` meant a failing first
     platform kept `composed` at 0, so every attempt retried the SAME
     platform and the loop never reached the others at all (confirmed live:
     only Facebook was ever attempted, Instagram never once)."""
-    from jobs.compose_batch import compose_batch
+    from jobs.compose_batch import compose_for_brand as compose_batch
 
     mock_asset_1 = MagicMock(id="asset-a", r2_key="photos/a.jpg", piece="chair", tier="tier1",
                              variant="standard", times_used=0, reject_reason=None,
@@ -242,18 +243,19 @@ async def test_platform_rotation_advances_on_failed_attempts_not_successes(mock_
 
     mock_session.execute = execute_side_effect
 
-    async def check_asset_side_effect(asset_id):
+    async def check_asset_side_effect(brand_id, asset_id):
         # First asset always fails anti-repeat — attempt 0 must not succeed,
         # so composed stays 0 while attempt advances to 1.
         return asset_id != "asset-a"
+
+    brand.target_platforms = ["facebook", "instagram"]
 
     with patch("jobs.compose_batch.write_caption", new_callable=AsyncMock) as mock_write, \
          patch("jobs.compose_batch.embed", new_callable=AsyncMock) as mock_embed, \
          patch("jobs.compose_batch.anti_repeat.check_asset", new_callable=AsyncMock, side_effect=check_asset_side_effect), \
          patch("jobs.compose_batch.anti_repeat.check_template", new_callable=AsyncMock, return_value=True), \
          patch("jobs.compose_batch.anti_repeat.check_caption", new_callable=AsyncMock, return_value=True), \
-         patch("jobs.compose_batch.httpx.AsyncClient") as mock_httpx, \
-         patch("jobs.compose_batch._get_target_platforms", new_callable=AsyncMock, return_value=["facebook", "instagram"]):
+         patch("jobs.compose_batch.httpx.AsyncClient") as mock_httpx:
         mock_write.return_value = ("Solid chair.", "Solid Sheesham Chair", ["#chair"])
         mock_embed.return_value = [0.1] * 10
 
@@ -266,7 +268,7 @@ async def test_platform_rotation_advances_on_failed_attempts_not_successes(mock_
         mock_httpx_instance.post = AsyncMock(return_value=mock_resp)
         mock_httpx.return_value = mock_httpx_instance
 
-        await compose_batch()
+        await compose_batch(brand)
 
         # asset-a (attempt 0) was rejected by anti-repeat before a platform
         # even gets used for rendering; asset-b (attempt 1) must have used
@@ -279,9 +281,9 @@ async def test_platform_rotation_advances_on_failed_attempts_not_successes(mock_
 
 
 @pytest.mark.asyncio
-async def test_anti_repeat_violation_retries(mock_deps):
+async def test_anti_repeat_violation_retries(mock_deps, brand):
     """Forced anti-repeat violation causes retry (not a published duplicate)."""
-    from jobs.compose_batch import compose_batch
+    from jobs.compose_batch import compose_for_brand as compose_batch
 
     mock_asset = MagicMock(id="asset-2", r2_key="photos/test2.jpg", piece="table", tier="tier1",
                            variant="standard", times_used=0, reject_reason=None,
@@ -300,24 +302,25 @@ async def test_anti_repeat_violation_retries(mock_deps):
 
     mock_session.execute = execute_side_effect
 
+    brand.target_platforms = ["instagram"]
+
     with patch("jobs.compose_batch.write_caption", new_callable=AsyncMock) as mock_write, \
          patch("jobs.compose_batch.embed", new_callable=AsyncMock) as mock_embed, \
          patch("jobs.compose_batch.anti_repeat.check_asset", new_callable=AsyncMock, return_value=True), \
          patch("jobs.compose_batch.anti_repeat.check_template", new_callable=AsyncMock, return_value=True), \
-         patch("jobs.compose_batch.anti_repeat.check_caption", new_callable=AsyncMock, return_value=False), \
-         patch("jobs.compose_batch._get_target_platforms", new_callable=AsyncMock, return_value=["instagram"]):
+         patch("jobs.compose_batch.anti_repeat.check_caption", new_callable=AsyncMock, return_value=False):
         mock_write.return_value = ("Test caption.", "Solid Table Deal", ["#test"])
         mock_embed.return_value = [0.1] * 10
 
-        await compose_batch()
+        await compose_batch(brand)
 
         assert mock_write.call_count > 1
 
 
 @pytest.mark.asyncio
-async def test_render_props_include_asset_image_url(mock_deps):
+async def test_render_props_include_asset_image_url(mock_deps, brand):
     """Render request includes the asset image URL from R2."""
-    from jobs.compose_batch import compose_batch
+    from jobs.compose_batch import compose_for_brand as compose_batch
 
     mock_asset = MagicMock(id="asset-3", r2_key="photos/chair.jpg", piece="chair", tier="tier1",
                            variant="standard", times_used=0, reject_reason=None,
@@ -336,13 +339,14 @@ async def test_render_props_include_asset_image_url(mock_deps):
 
     mock_session.execute = execute_side_effect
 
+    brand.target_platforms = ["instagram"]
+
     with patch("jobs.compose_batch.write_caption", new_callable=AsyncMock, return_value=("Caption.", "Solid Sheesham Chair", ["#tag"])), \
          patch("jobs.compose_batch.embed", new_callable=AsyncMock, return_value=[0.1] * 10), \
          patch("jobs.compose_batch.anti_repeat.check_asset", new_callable=AsyncMock, return_value=True), \
          patch("jobs.compose_batch.anti_repeat.check_template", new_callable=AsyncMock, return_value=True), \
          patch("jobs.compose_batch.anti_repeat.check_caption", new_callable=AsyncMock, return_value=True), \
          patch("jobs.compose_batch.httpx.AsyncClient") as mock_httpx, \
-         patch("jobs.compose_batch._get_target_platforms", new_callable=AsyncMock, return_value=["instagram"]), \
          patch("jobs.compose_batch.settings") as mock_settings:
         mock_resp = MagicMock()
         mock_resp.raise_for_status = MagicMock()
@@ -362,7 +366,7 @@ async def test_render_props_include_asset_image_url(mock_deps):
         # must not be flaky depending on random.random()'s draw.
         mock_settings.IMAGE_POST_RATIO = 1.0
 
-        await compose_batch()
+        await compose_batch(brand)
 
         # Verify render was called with the asset's R2 image URL in props, under
         # the key the actual template registry requires (registry.ts) — the
@@ -379,13 +383,13 @@ async def test_render_props_include_asset_image_url(mock_deps):
 
 
 @pytest.mark.asyncio
-async def test_compose_batch_uses_approved_concept_when_available(mock_deps):
+async def test_compose_batch_uses_approved_concept_when_available(mock_deps, brand):
     """An approved concept's headline/caption must be used verbatim — not
     silently overwritten by a stale `caption` variable from a previous
     AI-generation branch, which is what happened before this was fixed
     (either a NameError on the very first candidate, or the concept's
     caption_text getting clobbered on later ones)."""
-    from jobs.compose_batch import compose_batch
+    from jobs.compose_batch import compose_for_brand as compose_batch
 
     mock_asset = MagicMock(id="asset-concept", r2_key="photos/bed.jpg", piece="bed", tier="tier1",
                            variant="standard", times_used=0, reject_reason=None,
@@ -412,13 +416,14 @@ async def test_compose_batch_uses_approved_concept_when_available(mock_deps):
         "animation_style": None,
     }
 
+    brand.target_platforms = ["instagram"]
+
     with patch("jobs.compose_batch.write_caption", new_callable=AsyncMock) as mock_write, \
          patch("jobs.compose_batch.embed", new_callable=AsyncMock, return_value=[0.1] * 10), \
          patch("jobs.compose_batch.anti_repeat.check_asset", new_callable=AsyncMock, return_value=True), \
          patch("jobs.compose_batch.anti_repeat.check_template", new_callable=AsyncMock, return_value=True), \
          patch("jobs.compose_batch.anti_repeat.check_caption", new_callable=AsyncMock, return_value=True), \
          patch("jobs.compose_batch.httpx.AsyncClient") as mock_httpx, \
-         patch("jobs.compose_batch._get_target_platforms", new_callable=AsyncMock, return_value=["instagram"]), \
          patch("jobs.compose_batch._get_approved_concept", new_callable=AsyncMock, return_value=approved_concept), \
          patch("jobs.compose_batch.settings.IMAGE_POST_RATIO", 1.0):
         mock_resp = MagicMock()
@@ -430,7 +435,7 @@ async def test_compose_batch_uses_approved_concept_when_available(mock_deps):
         mock_httpx_instance.post = AsyncMock(return_value=mock_resp)
         mock_httpx.return_value = mock_httpx_instance
 
-        await compose_batch()
+        await compose_batch(brand)
 
         # The concept's own caption must reach the Post row untouched — the
         # AI writer must never even be called when an approved concept exists.
@@ -446,10 +451,10 @@ async def test_compose_batch_uses_approved_concept_when_available(mock_deps):
 
 
 @pytest.mark.asyncio
-async def test_compose_batch_leaves_concept_id_none_without_approved_concept(mock_deps):
+async def test_compose_batch_leaves_concept_id_none_without_approved_concept(mock_deps, brand):
     """A freshly AI-generated post (no approved concept available) must not
     get a stray concept_id from a previous iteration or a wrong default."""
-    from jobs.compose_batch import compose_batch
+    from jobs.compose_batch import compose_for_brand as compose_batch
 
     mock_asset = MagicMock(id="asset-1", r2_key="photos/test.jpg", piece="chair", tier="tier1",
                            variant="standard", times_used=0, reject_reason=None,
@@ -468,13 +473,14 @@ async def test_compose_batch_leaves_concept_id_none_without_approved_concept(moc
 
     mock_session.execute = execute_side_effect
 
+    brand.target_platforms = ["instagram"]
+
     with patch("jobs.compose_batch.write_caption", new_callable=AsyncMock) as mock_write, \
          patch("jobs.compose_batch.embed", new_callable=AsyncMock, return_value=[0.1] * 10), \
          patch("jobs.compose_batch.anti_repeat.check_asset", new_callable=AsyncMock, return_value=True), \
          patch("jobs.compose_batch.anti_repeat.check_template", new_callable=AsyncMock, return_value=True), \
          patch("jobs.compose_batch.anti_repeat.check_caption", new_callable=AsyncMock, return_value=True), \
          patch("jobs.compose_batch.httpx.AsyncClient") as mock_httpx, \
-         patch("jobs.compose_batch._get_target_platforms", new_callable=AsyncMock, return_value=["instagram"]), \
          patch("jobs.compose_batch.settings.IMAGE_POST_RATIO", 1.0):
         mock_write.return_value = ("Solid chair.", "Solid Sheesham Chair", ["#chair"])
         mock_resp = MagicMock()
@@ -486,7 +492,7 @@ async def test_compose_batch_leaves_concept_id_none_without_approved_concept(moc
         mock_httpx_instance.post = AsyncMock(return_value=mock_resp)
         mock_httpx.return_value = mock_httpx_instance
 
-        await compose_batch()
+        await compose_batch(brand)
 
         post_call = mock_session.add.call_args_list[0]
         created_post = post_call[0][0]
@@ -494,11 +500,11 @@ async def test_compose_batch_leaves_concept_id_none_without_approved_concept(moc
 
 
 @pytest.mark.asyncio
-async def test_compose_batch_skips_concept_rejected_by_anti_repeat(mock_deps):
+async def test_compose_batch_skips_concept_rejected_by_anti_repeat(mock_deps, brand):
     """A fixed, human-approved concept can't be regenerated the way an AI
     draft can — an anti-repeat rejection must skip this candidate (and fall
     through to the next one), never loop or crash."""
-    from jobs.compose_batch import compose_batch
+    from jobs.compose_batch import compose_for_brand as compose_batch
 
     mock_asset_1 = MagicMock(id="asset-concept-a", r2_key="photos/a.jpg", piece="bed", tier="tier1",
                              variant="standard", times_used=0, reject_reason=None,
@@ -528,14 +534,15 @@ async def test_compose_batch_skips_concept_rejected_by_anti_repeat(mock_deps):
         "animation_style": None,
     }
 
+    brand.target_platforms = ["instagram"]
+
     with patch("jobs.compose_batch.write_caption", new_callable=AsyncMock) as mock_write, \
          patch("jobs.compose_batch.embed", new_callable=AsyncMock, return_value=[0.1] * 10), \
          patch("jobs.compose_batch.anti_repeat.check_asset", new_callable=AsyncMock, return_value=True), \
          patch("jobs.compose_batch.anti_repeat.check_template", new_callable=AsyncMock, return_value=True), \
          patch("jobs.compose_batch.anti_repeat.check_caption", new_callable=AsyncMock, return_value=False), \
-         patch("jobs.compose_batch._get_target_platforms", new_callable=AsyncMock, return_value=["instagram"]), \
          patch("jobs.compose_batch._get_approved_concept", new_callable=AsyncMock, return_value=approved_concept):
-        await compose_batch()
+        await compose_batch(brand)
 
         # No infinite loop, no crash, no post created, no AI fallback for
         # either candidate — both get skipped and the run just ends.
@@ -544,35 +551,110 @@ async def test_compose_batch_skips_concept_rejected_by_anti_repeat(mock_deps):
 
 
 @pytest.mark.asyncio
-async def test_build_brand_tokens_includes_phone_and_website(mock_deps):
-    """No brand_config row yet (fresh deploy) — phone/website fall back to
+async def test_build_brand_tokens_includes_phone_and_website(mock_deps, brand):
+    """The first brand has no phone or website of its own: they fall back to
     settings.BRAND_PHONE/BRAND_WEBSITE, the same env fallback every other
     brand token already uses."""
     from jobs.compose_batch import _build_brand_tokens
 
-    mock_deps["session"].get = AsyncMock(return_value=None)
-
     with patch("jobs.compose_batch.settings.BRAND_PHONE", "+92 313 045 3565"), \
          patch("jobs.compose_batch.settings.BRAND_WEBSITE", "yousufliving.pk"):
-        tokens = await _build_brand_tokens()
+        tokens = await _build_brand_tokens(brand)
 
     assert tokens["phone"] == "+92 313 045 3565"
     assert tokens["website"] == "yousufliving.pk"
 
 
 @pytest.mark.asyncio
-async def test_build_brand_tokens_phone_website_none_when_unset(mock_deps):
-    """Neither a brand_config row nor a settings value — must come back as
+async def test_build_brand_tokens_phone_website_none_when_unset(mock_deps, brand):
+    """Neither the brand nor a settings value — must come back as
     None (not an empty string), matching logoUrl/socialHandle's own
     'or None' convention, so write_caption's prompt says "not set" instead
     of leaving an empty-but-truthy value the model could still echo."""
     from jobs.compose_batch import _build_brand_tokens
 
-    mock_deps["session"].get = AsyncMock(return_value=None)
-
     with patch("jobs.compose_batch.settings.BRAND_PHONE", ""), \
          patch("jobs.compose_batch.settings.BRAND_WEBSITE", ""):
-        tokens = await _build_brand_tokens()
+        tokens = await _build_brand_tokens(brand)
 
     assert tokens["phone"] is None
     assert tokens["website"] is None
+
+
+@pytest.mark.asyncio
+async def test_another_brand_never_borrows_the_first_brands_details(brand):
+    from jobs.compose_batch import _build_brand_tokens
+
+    brand.id, brand.slug, brand.name = uuid.uuid4(), "clinic", None
+
+    with patch("jobs.compose_batch.settings.BRAND_NAME", "First Brand"), \
+         patch("jobs.compose_batch.settings.BRAND_PHONE", "+92 300 0000000"), \
+         patch("jobs.compose_batch.settings.BRAND_WEBSITE", "first.example"), \
+         patch("jobs.compose_batch.settings.BRAND_SOCIAL_HANDLE", "@first"):
+        tokens = await _build_brand_tokens(brand)
+
+    assert tokens["wordmark"] == "clinic"
+    assert tokens["phone"] is None
+    assert tokens["website"] is None
+    assert tokens["socialHandle"] is None
+    assert "First Brand" not in tokens["profile"]
+
+
+@pytest.mark.asyncio
+async def test_one_brands_failure_does_not_stop_the_others(brand):
+    from db.models import Brand
+    from jobs.compose_batch import compose_batch
+    from job_runs import current_trigger
+
+    other = Brand(id=uuid.uuid4(), slug="other", status="active", timezone="Asia/Karachi")
+    composed = []
+
+    async def compose(b):
+        composed.append(b.slug)
+        if b is brand:
+            raise RuntimeError("no photos")
+
+    token = current_trigger.set("manual")
+    try:
+        with patch("jobs.compose_batch.list_brands", new_callable=AsyncMock, return_value=[brand, other]), \
+             patch("jobs.compose_batch.usage.over_budget", new_callable=AsyncMock, return_value=False), \
+             patch("jobs.compose_batch.compose_for_brand", side_effect=compose), \
+             patch("jobs.compose_batch.write_audit", new_callable=AsyncMock) as audit:
+            await compose_batch()
+    finally:
+        current_trigger.reset(token)
+
+    assert composed == ["default", "other"]
+    assert audit.call_args.args[:3] == ("compose_batch", "brand_failed", str(brand.id))
+
+
+@pytest.mark.asyncio
+async def test_brand_at_its_budget_is_not_composed_for(brand):
+    from jobs.compose_batch import compose_batch
+    from job_runs import current_trigger
+
+    brand.monthly_budget_usd = 5
+
+    token = current_trigger.set("manual")
+    try:
+        with patch("jobs.compose_batch.list_brands", new_callable=AsyncMock, return_value=[brand]), \
+             patch("jobs.compose_batch.usage.over_budget", new_callable=AsyncMock, return_value=True), \
+             patch("jobs.compose_batch.compose_for_brand", new_callable=AsyncMock) as compose, \
+             patch("jobs.compose_batch.send", new_callable=AsyncMock) as send, \
+             patch("jobs.compose_batch.write_audit", new_callable=AsyncMock):
+            await compose_batch()
+    finally:
+        current_trigger.reset(token)
+
+    compose.assert_not_awaited()
+    send.assert_awaited_once()
+
+
+def test_next_run_is_the_brands_own_four_oclock(brand):
+    from datetime import datetime, time, timezone
+
+    from jobs.compose_batch import _next_run
+
+    # 04:00 in Karachi is 23:00 UTC the day before.
+    now = datetime(2026, 1, 10, 12, 0, tzinfo=timezone.utc)
+    assert _next_run(brand, time(4, 0), now) == datetime(2026, 1, 10, 23, 0, tzinfo=timezone.utc)

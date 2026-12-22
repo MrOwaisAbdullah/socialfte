@@ -21,6 +21,7 @@ from sqlalchemy import select
 from audit import write_audit
 from brain.vision import _analyze_asset, QUALITY_SCORE_REJECT_THRESHOLD, _filename_to_piece
 from config import settings
+from db.brands import list_brands
 from db.models import Asset
 from db.session import SessionLocal
 
@@ -68,12 +69,15 @@ async def retag_assets():
     tagged = 0
     failed = 0
 
+    abouts = {b.id: b.about for b in await list_brands()}
+
     for asset in untagged:
         if not asset.r2_key:
             continue
         image_url = f"{settings.R2_PUBLIC_URL}/{asset.r2_key}"
         try:
-            analysis = await _analyze_asset(image_url, asset.original_filename)
+            analysis = await _analyze_asset(
+                image_url, asset.original_filename, about=abouts.get(asset.brand_id), brand_id=asset.brand_id)
         except Exception as e:
             failed += 1
             logger.error("Retag failed for asset %s: %s", asset.id, e)

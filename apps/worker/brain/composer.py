@@ -13,7 +13,8 @@ from pydantic import BaseModel
 from agents import Agent, ModelSettings, Runner
 
 from audit import write_audit
-from brain.base import load_prompt, model
+from brain import usage
+from brain.base import MODEL_MAP, load_prompt, model
 from config import settings
 
 logger = logging.getLogger("worker.composer")
@@ -67,13 +68,13 @@ HUMANIZER_BANNED_PHRASES = [
 ]
 
 
-def check_humanizer(caption: str) -> list[str]:
+def check_humanizer(caption: str, language: str | None = None) -> list[str]:
     """Return every banned phrase found in `caption` (case-insensitive). Empty = pass."""
     lowered = caption.lower()
     violations = [phrase for phrase in HUMANIZER_BANNED_PHRASES if phrase in lowered]
     # Reject Devanagari (Hindi) and Nastaliq (Urdu) script — the audience
     # reads Roman Urdu, not Indic/Arabic writing systems.
-    if re.search(r"[\u0900-\u097F\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF]", caption):
+    if (language or "").lower() != "urdu" and re.search(r"[\u0900-\u097F\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF]", caption):
         violations.append("contains Devanagari/Nastaliq/Arabic script (use Roman Urdu only)")
     return violations
 
@@ -216,14 +217,14 @@ def clean_headline(headline: str) -> str:
     return re.sub(r"\*{1,2}([^*]+)\*{1,2}", r"\1", headline).strip()
 
 
-def check_headline(headline: str) -> list[str]:
+def check_headline(headline: str, language: str | None = None) -> list[str]:
     """Word-count check — the whole point of the headline is that it's short
     enough to read overlaid on a photo in under a second (FR: 2-5 words)."""
     violations = []
     word_count = len(headline.split())
     if not (MIN_HEADLINE_WORDS <= word_count <= MAX_HEADLINE_WORDS):
         violations.append(f"headline is {word_count} words (must be {MIN_HEADLINE_WORDS}-{MAX_HEADLINE_WORDS})")
-    if re.search(r"[\u0900-\u097F\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF]", headline):
+    if (language or "").lower() != "urdu" and re.search(r"[\u0900-\u097F\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF]", headline):
         violations.append("headline contains Devanagari/Nastaliq/Arabic script (use Roman Urdu only)")
     # caption-writer.md: "No exclamation marks, ever" \u2014 a headline overlaid
     # on a photo reads as a product label, not an ad; "Book Now!" is ad
@@ -241,7 +242,7 @@ class CaptionOutput(BaseModel):
 
 caption_agent = Agent(
     name="CaptionWriter",
-    instructions=load_prompt("SOUL.md", "BRAND.md", "skills/caption-writer.md"),
+    instructions=load_prompt("caption-writer.md"),
     model=model("caption"),
     model_settings=ModelSettings(temperature=0.8),
     output_type=CaptionOutput,
@@ -264,7 +265,7 @@ class ReviewOutput(BaseModel):
 # the kind of task that tier exists for (see weekly_digest.py's summary).
 caption_reviewer_agent = Agent(
     name="CaptionReviewer",
-    instructions=load_prompt("SOUL.md", "BRAND.md", "skills/caption-reviewer.md"),
+    instructions=load_prompt("caption-reviewer.md"),
     model=model("judgement"),
     model_settings=ModelSettings(temperature=0.6, max_tokens=1024),
     output_type=ReviewOutput,
@@ -276,7 +277,7 @@ async def _write_audit(actor: str, action: str, subject_id: str, payload: dict):
 
 
 async def _review_caption(
-    caption: str, headline: str, hashtags: list[str], asset_id: str
+    caption: str, headline: str, hashtags: list[str], asset_id: str, brand: dict
 ) -> tuple[str, str, list[str]]:
     """Send a mechanically-clean draft to the reviewer agent. Returns the
     reviewer's (possibly rewritten) caption/headline/hashtags, re-cleaned the
@@ -287,12 +288,14 @@ async def _review_caption(
     try:
         result = await Runner.run(
             caption_reviewer_agent,
+            f"Brand profile:\n{brand.get('profile') or 'not given'}\n\n"
             f"Draft caption:\n{caption}\n\nHeadline (image/video overlay): {headline}\n\nHashtags: {hashtags}",
         )
     except Exception as e:
         logger.warning("Caption review unreachable, keeping draft as-is: %s", e)
         return caption, headline, hashtags
 
+    await usage.record(brand.get("id"), "review", MODEL_MAP["judgement"], result)
     review: ReviewOutput = result.final_output
     await _write_audit(
         actor="caption_reviewer_agent",
@@ -312,9 +315,9 @@ async def _review_caption(
     # writer's original draft rather than ever returning output worse than
     # what we started with.
     if (
-        check_humanizer(revised_caption)
+        check_humanizer(revised_caption, brand.get("language"))
         or check_formatting(revised_caption, revised_hashtags)
-        or check_headline(revised_headline)
+        or check_headline(revised_headline, brand.get("language"))
     ):
         logger.warning("Reviewer's rewrite failed checks itself, keeping the original draft (asset %s)", asset_id)
         return caption, headline, hashtags
@@ -374,7 +377,7 @@ async def write_caption(
         f"Language: {language or 'not set — use your default (Roman Urdu + English)'}\n"
         + contact_line
         + (f"Creative direction: {creative_direction}\n" if creative_direction else "")
-        + f"Context: {brand}"
+        + f"Brand profile:\n{brand.get('profile') or 'not given. State no price or claim the item details do not give.'}"
     )
 
     violations: list[str] = []
@@ -399,13 +402,14 @@ async def write_caption(
             )
             raise
 
+        await usage.record(brand.get("id"), "caption", MODEL_MAP["caption"], result)
         output: CaptionOutput = result.final_output
         clean_caption, clean_hashtags = clean_caption_output(output.caption, output.hashtags)
         clean_headline_text = clean_headline(output.headline)
         violations = (
-            check_humanizer(clean_caption)
+            check_humanizer(clean_caption, language)
             + check_formatting(clean_caption, clean_hashtags)
-            + check_headline(clean_headline_text)
+            + check_headline(clean_headline_text, language)
         )
         if not violations:
             await _write_audit(
@@ -420,7 +424,7 @@ async def write_caption(
                 },
             )
             return await _review_caption(
-                clean_caption, clean_headline_text, clean_hashtags, str(getattr(asset, "id", ""))
+                clean_caption, clean_headline_text, clean_hashtags, str(getattr(asset, "id", "")), brand
             )
 
         logger.warning("Caption rejected (attempt %d): %s", attempt, violations)

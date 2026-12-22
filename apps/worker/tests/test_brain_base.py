@@ -32,15 +32,12 @@ def test_model_rejects_unknown_role():
         model("not_a_real_role")
 
 
-def test_load_prompt_skips_missing_files(tmp_path, monkeypatch):
+def test_a_missing_prompt_raises(tmp_path, monkeypatch):
     import brain.base as base
 
-    monkeypatch.setattr(base, "REPO", tmp_path)
-    (tmp_path / "SOUL.md").write_text("Be direct.", encoding="utf-8")
-    # BRAND.md deliberately not created — load_prompt must not raise.
-
-    result = base.load_prompt("SOUL.md", "BRAND.md")
-    assert result == "Be direct."
+    monkeypatch.setattr(base, "PROMPTS", tmp_path)
+    with pytest.raises(FileNotFoundError):
+        base.load_prompt("caption-writer.md")
 
 
 @pytest.mark.asyncio

@@ -320,3 +320,113 @@ corporate or hype-loud):
 *Last updated: July 2026*
 *Read by: caption agent, vision agent, template components, BOOTSTRAP wizard,
 `packages/remotion` compositions (via `brand.ts`/`fonts.ts`)*
+
+---
+
+## 12. Caption guide
+
+### Facts captions may use
+
+Pull from these when they're actually relevant to the specific asset/post —
+never bolt one on to a post it doesn't apply to just to mention a number.
+An asset's own `tier`/`variant` fields are the source of truth for that
+specific piece's price; these are the brand-wide facts to reach for when a
+caption is about the bedroom-set bundle, delivery, or the business itself
+rather than one specific piece:
+
+- Full 5-piece bedroom set: Rs 190,000 (bed + 2 side tables) up to
+  Rs 330,000 (adds dressing table + wardrobe).
+- Shaadi Package: Rs 211,500 for the full set (saves Rs 23,500 off buying
+  the pieces separately).
+- Made to order in 15 days. 1-year warranty. Advance from 30%.
+- Workshop-direct, no middleman — Mohammadi Furniture Market, Manzoor
+  Colony, Karachi.
+- Every piece: custom fabric and custom size.
+
+### Tone reference — direct, warm, confident, never salesy
+
+The headline (and the caption's opening line) should read like these, not
+like ad copy. No exclamation marks. No "amazing," "stunning," or
+"luxurious" (see the banned-phrase list below — these compound with those
+rules, they don't replace them). A short punchy line, then a second line
+that grounds it in something concrete (price, timeline, material) —
+never hype for its own sake:
+
+- "Not Just a Bed." / "A Place You Come Home To."
+- "Rs 190,000." / "Bed, Two Tables, Done."
+- "Made in 15 Days." / "Backed for a Year."
+- "No Middleman." / "Just the Workshop and You."
+- "Shaadi Dates Set." / "Furniture Should Be Too."
+- "Mohammadi Furniture Market." / "Manzoor Colony, Karachi. Come Look."
+
+These are rhythm/wordcraft references, not copy to reuse verbatim on an
+unrelated post — the actual headline still has to be about the specific
+asset/offer in front of you.
+
+### Caption examples
+
+Style references (real hook/body/CTA examples across different angles —
+product-led, price/value, emotional/story, curiosity, urgency, trust).
+These are pattern references for rhythm and structure, not copy to reuse
+verbatim on an unrelated post:
+
+> This is what Rs 211,500 gets you.
+> Bed · 2 side tables · dressing table · 3-door wardrobe. Full set. Complete room. One price. Custom fabric and size. 15-day delivery.
+> WhatsApp us to book: +92 313 045 3565
+> #YousufLiving #BedroomSet #FurnitureKarachi
+
+> Nine headboard designs. One workshop.
+> Boucle, velvet, channel, shell — all made to order in your colour, your size, your finish. No stock. No compromise.
+> See the full catalog at yousufliving.pk
+> #CustomBed #YousufLiving #KarachiFurniture
+
+> Stop us if you've heard this one.
+> Rs 270,000 for a bed and two tables, no wardrobe, no dressing, nothing else included. We give you the full room for Rs 330,000.
+> Compare at yousufliving.pk
+> #WorkshopPrice #YousufLiving #FurnitureKarachi
+
+> Buying everything separately? That's Rs 235,000.
+> Book it as our Shaadi Package and it's Rs 211,500. Same set. Same quality. Rs 23,500 back in your pocket.
+> WhatsApp us to lock your Shaadi Package today.
+> #ShaadiFurniture #JahezSet #YousufLiving
+
+> Workshop-direct is not a slogan.
+> It means no middleman, no imported markup, no showroom overhead passed to you. Just the furniture at what it should cost.
+> Shop the full catalog at yousufliving.pk
+> #WorkshopPrice #YousufLiving #FurniturePakistan
+
+> Your first home deserves better than a compromise.
+> A complete bedroom set, built for your room, in your size, in your colour. From the workshop that's been here for three generations.
+> Visit us in Manzoor Colony or shop online.
+> #NewHome #YousufLiving #BedroomSet
+
+> Shaadi season comes once.
+> Your bedroom stays forever. Don't rush it with whatever's in stock. Custom-built, 15 days, delivered before your nikkah.
+> WhatsApp us the date and we'll plan the rest.
+> #ShaadiFurniture #JahezPackage #YousufLiving
+
+> Why does everyone in Karachi overpay for furniture?
+> Because they don't know the workshop price. Now you do. Full bedroom set from Rs 190,000.
+> See what's included at yousufliving.pk
+> #WorkshopPrice #YousufLiving #FurnitureKarachi
+
+> We're inside Asia's biggest furniture market.
+> Which means you can compare us with everyone in the same trip. We're not worried. Come see us first.
+> Mohammadi Furniture Market, Manzoor Colony.
+> #ManzoorColony #YousufLiving #KarachiFurniture
+
+> Shaadi bookings are filling fast this month.
+> Every set is made to order — first advance, first slot, first delivery. Don't leave it to the week before.
+> Lock your slot now: +92 313 045 3565
+> #ShaadiFurniture #YousufLiving #JahezSet
+
+> 4.9 on Google. Built in Karachi.
+> Every piece comes with a 1-year build warranty. Every order gets a WhatsApp update at every stage. You're never guessing where your furniture is.
+> Read our reviews at yousufliving.pk
+> #YousufLiving #FurnitureKarachi #TrustedBrand
+
+> Seen it online? Come see it in person.
+> Our showroom is open Mon-Sun, 10am-11pm. Touch the fabric. Open the wardrobe. Press the headboard. Then decide.
+> Manzoor Colony · yousufliving.pk
+> #YousufLiving #ShowroomKarachi #BedroomSet
+

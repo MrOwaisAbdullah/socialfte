@@ -127,5 +127,5 @@ async def test_youtube_columns_are_read_by_name(tmp_path):
 def test_prompts_are_found():
     from brain.base import load_prompt
 
-    for name in ("SOUL.md", "BRAND.md", "skills/caption-writer.md", "skills/caption-reviewer.md", "skills/asset-tagging.md"):
+    for name in ("caption-writer.md", "caption-reviewer.md", "asset-tagging.md"):
         assert load_prompt(name), name

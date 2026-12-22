@@ -27,9 +27,9 @@ def mock_deps():
 
 
 @pytest.mark.asyncio
-async def test_weekly_digest_with_posts(mock_deps, tmp_path):
+async def test_weekly_digest_with_posts(mock_deps, tmp_path, brand):
     """A week with published posts produces a summary sent via Discord and appended to MEMORY.md."""
-    from jobs.weekly_digest import weekly_digest
+    from jobs.weekly_digest import _digest_for_brand as weekly_digest
 
     mock_post = MagicMock(id="post-1", platform="instagram", published_at=MagicMock(),
                           external_id="ext-1", error=None)
@@ -58,7 +58,7 @@ async def test_weekly_digest_with_posts(mock_deps, tmp_path):
 
         with patch("notify.discord.send", new_callable=AsyncMock) as mock_send:
             with patch("jobs.weekly_digest.settings.MEMORY_MD_PATH", str(mock_memory)):
-                await weekly_digest()
+                await weekly_digest(brand)
                 assert mock_send.called
                 assert mock_memory.exists()
                 content = mock_memory.read_text(encoding="utf-8")
@@ -66,9 +66,9 @@ async def test_weekly_digest_with_posts(mock_deps, tmp_path):
 
 
 @pytest.mark.asyncio
-async def test_weekly_digest_zero_posts(mock_deps, tmp_path):
+async def test_weekly_digest_zero_posts(mock_deps, tmp_path, brand):
     """A week with zero published posts reports absence of activity."""
-    from jobs.weekly_digest import weekly_digest
+    from jobs.weekly_digest import _digest_for_brand as weekly_digest
 
     mock_session = mock_deps["session"]
 
@@ -84,7 +84,7 @@ async def test_weekly_digest_zero_posts(mock_deps, tmp_path):
 
     with patch("notify.discord.send", new_callable=AsyncMock) as mock_send:
         with patch("jobs.weekly_digest.settings.MEMORY_MD_PATH", str(mock_memory)):
-            await weekly_digest()
+            await weekly_digest(brand)
             assert mock_send.called
             content = mock_memory.read_text(encoding="utf-8")
             assert "no posts" in content.lower() or "No posts" in content

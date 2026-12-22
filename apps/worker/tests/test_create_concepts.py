@@ -93,8 +93,8 @@ async def test_generate_concept_variations_skips_failed_attempts():
 
 
 @pytest.mark.asyncio
-async def test_create_concepts_stores_generated_concept(mock_deps):
-    from jobs.create_concepts import create_concepts
+async def test_create_concepts_stores_generated_concept(mock_deps, brand):
+    from jobs.create_concepts import _create_for_brand as create_concepts
 
     mock_asset = MagicMock(id="asset-1", piece="dining set", tier="tier1", variant="standard",
                            kind="photo", reject_reason=None, created_at=MagicMock())
@@ -114,7 +114,7 @@ async def test_create_concepts_stores_generated_concept(mock_deps):
     with patch("jobs.create_concepts.write_caption", new_callable=AsyncMock) as mock_write:
         mock_write.return_value = ("Solid sheesham dining set.", "Solid Sheesham Set", ["#furniture"])
 
-        await create_concepts()
+        await create_concepts(brand)
 
         assert mock_session.add.called
         added_concept = mock_session.add.call_args_list[0][0][0]
@@ -124,10 +124,10 @@ async def test_create_concepts_stores_generated_concept(mock_deps):
 
 
 @pytest.mark.asyncio
-async def test_create_concepts_skips_concept_when_all_variations_fail(mock_deps):
+async def test_create_concepts_skips_concept_when_all_variations_fail(mock_deps, brand):
     """If every write_caption() call for a concept fails, no row should be
     stored — an empty-content concept is worse than no concept at all."""
-    from jobs.create_concepts import create_concepts
+    from jobs.create_concepts import _create_for_brand as create_concepts
 
     mock_asset = MagicMock(id="asset-1", piece="dining set", tier="tier1", variant="standard",
                            kind="photo", reject_reason=None, created_at=MagicMock())
@@ -141,14 +141,14 @@ async def test_create_concepts_skips_concept_when_all_variations_fail(mock_deps)
     with patch("jobs.create_concepts.write_caption", new_callable=AsyncMock) as mock_write:
         mock_write.side_effect = ConnectionError("model unreachable")
 
-        await create_concepts()
+        await create_concepts(brand)
 
         mock_session.add.assert_not_called()
 
 
 @pytest.mark.asyncio
-async def test_create_concepts_skips_asset_with_enough_approved_concepts(mock_deps):
-    from jobs.create_concepts import create_concepts
+async def test_create_concepts_skips_asset_with_enough_approved_concepts(mock_deps, brand):
+    from jobs.create_concepts import _create_for_brand as create_concepts
 
     mock_asset = MagicMock(id="asset-1", piece="dining set", tier="tier1", variant="standard",
                            kind="photo", reject_reason=None, created_at=MagicMock())
@@ -165,7 +165,7 @@ async def test_create_concepts_skips_asset_with_enough_approved_concepts(mock_de
     mock_session.execute = execute_side_effect
 
     with patch("jobs.create_concepts.write_caption", new_callable=AsyncMock) as mock_write:
-        await create_concepts()
+        await create_concepts(brand)
 
         mock_write.assert_not_called()
         mock_session.add.assert_not_called()

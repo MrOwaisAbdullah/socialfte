@@ -16,6 +16,9 @@ from brain.composer import write_caption
 from db.models import Asset, Concept
 from db.session import SessionLocal
 from audit import write_audit
+from brain import usage
+from db.brands import list_brands
+from db.models import Brand
 from jobs.compose_batch import _build_brand_tokens
 
 logger = logging.getLogger("worker.create_concepts")
@@ -44,7 +47,7 @@ TEMPLATE_SUGGESTIONS = {
 MAX_CONCEPTS_PER_RUN = 10
 
 
-async def _pick_assets_needing_concepts(limit: int = MAX_CONCEPTS_PER_RUN) -> list[Asset]:
+async def _pick_assets_needing_concepts(brand_id, limit: int = MAX_CONCEPTS_PER_RUN) -> list[Asset]:
     """Select assets that need creative concepts.
 
     Prioritizes:
@@ -65,7 +68,7 @@ async def _pick_assets_needing_concepts(limit: int = MAX_CONCEPTS_PER_RUN) -> li
         # Get assets that have few or no concepts yet
         result = await session.execute(
             select(Asset)
-            .where(Asset.reject_reason.is_(None))
+            .where(Asset.brand_id == brand_id, Asset.reject_reason.is_(None))
             .order_by(Asset.times_used.asc(), func.random())
             .limit(limit * 2)  # Get more than needed to filter
         )
@@ -171,6 +174,16 @@ async def _select_animation_style(asset: Asset, concept_type: str) -> str:
 
 
 async def create_concepts():
+    """Concepts for every brand in turn. One brand's failure does not stop the rest."""
+    for brand in await list_brands():
+        try:
+            if not await usage.over_budget(brand):
+                await _create_for_brand(brand)
+        except Exception as e:
+            logger.error("Concepts for brand %s failed: %s", brand.slug, e)
+
+
+async def _create_for_brand(brand: Brand):
     """Generate creative concepts for assets needing them.
 
     Runs on CREATE_CONCEPTS_CRON (default weekly) or can be triggered manually.
@@ -179,7 +192,7 @@ async def create_concepts():
     """
     logger.info("Starting concepts generation — target: %d concepts", MAX_CONCEPTS_PER_RUN)
 
-    assets = await _pick_assets_needing_concepts()
+    assets = await _pick_assets_needing_concepts(brand.id)
     if not assets:
         logger.info("No assets needing concepts found")
         return
@@ -187,7 +200,7 @@ async def create_concepts():
     # Built once and reused for every concept this run — same reasoning as
     # compose_batch.py's own brand_tokens: it's the same brand_config row
     # regardless of which asset/concept is being generated.
-    brand_tokens = await _build_brand_tokens()
+    brand_tokens = await _build_brand_tokens(brand)
 
     created = 0
     skipped = 0
@@ -232,6 +245,7 @@ async def create_concepts():
             # Store concept
             async with SessionLocal() as session:
                 concept = Concept(
+                    brand_id=brand.id,
                     asset_id=asset.id,
                     concept_type=concept_type,
                     headlines=headlines,

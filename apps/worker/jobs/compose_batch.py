@@ -7,21 +7,28 @@ at 04:00).
 
 spec.md SC-001: A full day's draft posts with zero manual photo/template/caption selection.
 """
+import asyncio
 import logging
 import random
-from datetime import datetime, timezone
+import uuid
+from datetime import datetime, time, timedelta, timezone
 
 import httpx
 from sqlalchemy import func, select, update
 
 from audit import write_audit
 from brain.base import embed
+from brain import usage
 from brain.composer import write_caption
+from brain.profile import brand_profile
 from composer import anti_repeat
 from config import settings
-from db.models import Asset, BrandConfig, Concept, Credential, Post, Template
+from db.brands import label, list_brands, timezone_of
+from db.models import FIRST_BRAND, Asset, Brand, BrandSchedule, Concept, Post, Template
 from db.session import SessionLocal
+from job_runs import current_trigger
 from jobs.dispatch_render import dispatch_video_render
+from notify.discord import send
 
 logger = logging.getLogger("worker.compose_batch")
 
@@ -86,6 +93,7 @@ async def _pick_distinct_images(primary_asset: Asset, count: int) -> list[str]:
             await session.execute(
                 select(Asset)
                 .where(
+                    Asset.brand_id == primary_asset.brand_id,
                     Asset.id != primary_asset.id,
                     Asset.reject_reason.is_(None),
                     Asset.kind != "clip",
@@ -127,48 +135,42 @@ VIDEO_COMPOSITION_MAP = {
 }
 
 
-async def _build_brand_tokens() -> dict:
-    """Brand payload sent as `/api/internal/render`'s `brand` field — was
-    hardcoded to `{}` (every color/font/wordmark undefined). Reads the
-    brand_config row the /setup wizard writes (apps/dashboard/app/api/
-    internal/bootstrap/verify), falling back to config.py's BRAND_* env vars
-    field-by-field for a fresh deployment with no row yet, or fields the
-    wizard doesn't collect (fonts)."""
-    row = None
-    async with SessionLocal() as session:
-        row = await session.get(BrandConfig, "default")
+async def _build_brand_tokens(brand: Brand) -> dict:
+    """Brand payload for the render endpoint and the caption prompt. A field the
+    brand has not set falls back to the installation's BRAND_* settings for the
+    first brand only: another brand must never show the first one's name, phone
+    or colours."""
+    first = brand.id == FIRST_BRAND
 
-    def field(db_value, env_value):
-        return db_value if db_value not in (None, "") else env_value
+    def field(value, env_value, neutral=""):
+        if value not in (None, ""):
+            return value
+        return env_value if first else neutral
 
     return {
+        "id": str(brand.id),
+        "profile": brand_profile(brand),
         "colors": {
-            "primary": field(row and row.primary_color, settings.BRAND_PRIMARY_COLOR),
-            "accent": field(row and row.accent_color, settings.BRAND_ACCENT_COLOR),
-            "light": field(row and row.light_color, settings.BRAND_LIGHT_COLOR),
-            "dark": field(row and row.dark_color, settings.BRAND_DARK_COLOR),
-            "muted": field(row and row.muted_color, settings.BRAND_MUTED_COLOR),
-            "secondary": field(row and row.secondary_color, settings.BRAND_SECONDARY_COLOR),
-            "ink": field(row and row.ink_color, settings.BRAND_INK_COLOR),
+            "primary": field(brand.primary_color, settings.BRAND_PRIMARY_COLOR, "#1f2937"),
+            "accent": field(brand.accent_color, settings.BRAND_ACCENT_COLOR, "#d97706"),
+            "light": field(brand.light_color, settings.BRAND_LIGHT_COLOR, "#f8fafc"),
+            "dark": field(brand.dark_color, settings.BRAND_DARK_COLOR, "#111827"),
+            "muted": field(brand.muted_color, settings.BRAND_MUTED_COLOR, "#6b7280"),
+            "secondary": field(brand.secondary_color, settings.BRAND_SECONDARY_COLOR, "#b91c1c"),
+            "ink": field(brand.ink_color, settings.BRAND_INK_COLOR, "#111111"),
         },
         "fonts": {
-            "heading": field(row and row.font_heading, settings.BRAND_FONT_HEADING),
-            "body": field(row and row.font_body, settings.BRAND_FONT_BODY),
+            "heading": field(brand.font_heading, settings.BRAND_FONT_HEADING, "Georgia, serif"),
+            "body": field(brand.font_body, settings.BRAND_FONT_BODY, "Helvetica, Arial, sans-serif"),
         },
-        "wordmark": field(row and row.brand_name, settings.BRAND_NAME),
-        "logoUrl": field(row and row.logo_url, settings.BRAND_LOGO_URL) or None,
-        "socialHandle": field(row and row.social_handle, settings.BRAND_SOCIAL_HANDLE) or None,
-        "showBrandMark": row.show_brand_mark if row else settings.BRAND_SHOW_MARK,
-        # Read by skills/caption-writer.md's write_caption() prompt as
-        # brand.language — empty/unset means the prompt's own default
-        # (Roman Urdu + English) applies.
-        "language": field(row and row.caption_language, settings.CAPTION_LANGUAGE) or None,
-        # Read by the same prompt as brand.phone/brand.website for the CTA
-        # line — None means the caption omits that line entirely rather
-        # than the model inventing a number or URL (same no-fabrication
-        # rule as alt_text's asset.piece-only sourcing in publish_due.py).
-        "phone": field(row and row.phone, settings.BRAND_PHONE) or None,
-        "website": field(row and row.website, settings.BRAND_WEBSITE) or None,
+        "wordmark": field(brand.name, settings.BRAND_NAME, brand.slug),
+        "logoUrl": field(brand.logo_url, settings.BRAND_LOGO_URL) or None,
+        "socialHandle": field(brand.social_handle, settings.BRAND_SOCIAL_HANDLE) or None,
+        "showBrandMark": brand.show_brand_mark,
+        "language": field(brand.caption_language, settings.CAPTION_LANGUAGE) or None,
+        # None means the caption leaves that line out, never an invented number.
+        "phone": field(brand.phone, settings.BRAND_PHONE) or None,
+        "website": field(brand.website, settings.BRAND_WEBSITE) or None,
     }
 
 
@@ -247,40 +249,7 @@ def _build_video_props(composition_id: str, image_url: str, headline: str, extra
     return props
 
 
-async def _get_connected_platforms() -> list[str]:
-    """Return platform strings from credentials that are usable right now.
-
-    A NULL expires_at means "no expiry concept" (e.g. YouTube's refresh-token-based
-    credential) and must count as valid, not excluded — matching db/credentials.py's
-    own is_expiring_soon() convention (None => not expiring). `expires_at > now` alone
-    would silently drop every NULL-expiry platform, since SQL NULL > x is NULL (falsy).
-    """
-    async with SessionLocal() as session:
-        now = datetime.now(timezone.utc)
-        creds = (
-            await session.execute(
-                select(Credential.platform).where(
-                    (Credential.expires_at.is_(None)) | (Credential.expires_at > now),
-                )
-            )
-        ).scalars().all()
-        return list(dict.fromkeys(creds))  # unique, preserve order
-
-
-async def _get_target_platforms() -> list[str]:
-    """Return the target platforms from brand_config.
-
-    If no brand_config row exists or target_platforms is empty, return all platforms.
-    These are the platforms the operator selected in the dashboard Settings page.
-    """
-    async with SessionLocal() as session:
-        row = await session.get(BrandConfig, "default")
-        if row and row.target_platforms:
-            return row.target_platforms
-        return list(PLATFORM_FORMATS.keys())
-
-
-async def _pick_candidates() -> list[tuple[Asset, Template]]:
+async def _pick_candidates(brand_id: uuid.UUID) -> list[tuple[Asset, Template]]:
     """Return up to MAX_ASSET_TEMPLATE_COMBOS (asset, template) pairs that pass the
     anti-repeat checks, preferring assets with fewer prior uses and templates
     that can make a still.
@@ -309,7 +278,7 @@ async def _pick_candidates() -> list[tuple[Asset, Template]]:
         assets = (
             await session.execute(
                 select(Asset)
-                .where(Asset.reject_reason.is_(None), Asset.kind != "clip")
+                .where(Asset.brand_id == brand_id, Asset.reject_reason.is_(None), Asset.kind != "clip")
                 .order_by(Asset.times_used.asc(), func.random())
                 .limit(MAX_ASSET_TEMPLATE_COMBOS)
             )
@@ -390,9 +359,66 @@ async def _get_approved_concept(asset_id: str) -> dict | None:
     }
 
 
+DAILY_AT = time(4, 0)  # in the brand's own time zone
+BRAND_TIME_LIMIT = 30 * 60  # seconds, so one stuck brand cannot take the others' turn
+
+
+def _next_run(brand: Brand, at: time, now: datetime) -> datetime:
+    local = now.astimezone(timezone_of(brand))
+    run = local.replace(hour=at.hour, minute=at.minute, second=0, microsecond=0)
+    return (run if run > local else run + timedelta(days=1)).astimezone(timezone.utc)
+
+
+async def _claim_due(brands: list[Brand], now: datetime) -> list[Brand]:
+    """The brands whose time has come, longest waiting first. Each is claimed by
+    moving its next run forward, so two ticks cannot both take it."""
+    due: list[tuple[datetime, Brand]] = []
+    for brand in brands:
+        async with SessionLocal() as session:
+            row = (await session.execute(select(BrandSchedule).where(
+                BrandSchedule.brand_id == brand.id, BrandSchedule.job == "compose_batch"))).scalar_one_or_none()
+            if row is None:
+                # Due today if the time is still ahead, otherwise tomorrow.
+                session.add(BrandSchedule(brand_id=brand.id, job="compose_batch", local_time=DAILY_AT,
+                                          next_run_at=_next_run(brand, DAILY_AT, now)))
+                await session.commit()
+                continue
+            if not row.enabled or row.next_run_at is None or row.next_run_at > now:
+                continue
+            claimed = await session.execute(
+                update(BrandSchedule)
+                .where(BrandSchedule.id == row.id, BrandSchedule.next_run_at == row.next_run_at)
+                .values(next_run_at=_next_run(brand, row.local_time, now))
+                .returning(BrandSchedule.id))
+            if claimed.scalar_one_or_none() is not None:
+                due.append((row.next_run_at, brand))
+            await session.commit()
+    return [brand for _, brand in sorted(due, key=lambda pair: pair[0])]
+
+
 async def compose_batch():
-    """Compose a batch of posts in state='review'. Runs on COMPOSE_BATCH_CRON."""
-    logger.info("Starting batch composition — target: %d posts", TARGET_BATCH_SIZE)
+    """Draft posts for the brands whose turn it is. A scheduled run takes those
+    that are due. "Run now" on the Jobs page takes all of them."""
+    brands = await list_brands()
+    if current_trigger.get() != "manual":
+        brands = await _claim_due(brands, datetime.now(timezone.utc))
+
+    for brand in brands:
+        try:
+            if await usage.over_budget(brand):
+                logger.warning("%s has reached its monthly budget, not composing", label(brand))
+                await write_audit("compose_batch", "budget_reached", str(brand.id), {"budget": float(brand.monthly_budget_usd)})
+                await send(f"**{label(brand)}** has reached its monthly model budget. No drafts today.")
+                continue
+            await asyncio.wait_for(compose_for_brand(brand), BRAND_TIME_LIMIT)
+        except Exception as e:  # this brand's problem, not the others'
+            logger.error("Composing for %s failed: %s", label(brand), e or type(e).__name__)
+            await write_audit("compose_batch", "brand_failed", str(brand.id), {"error": str(e) or type(e).__name__})
+
+
+async def compose_for_brand(brand: Brand):
+    """Compose a batch of this brand's posts in state='review'."""
+    logger.info("Starting batch composition for %s, target: %d posts", label(brand), TARGET_BATCH_SIZE)
 
     # Track asset/template use within this batch run — anti-repeat only
     # checks 'published' posts, so without this, the same asset/template would
@@ -425,33 +451,24 @@ async def compose_batch():
     # a platform has no real token. Blocking composition entirely here meant
     # zero drafts could ever be created (nothing to review/approve/test)
     # before OAuth setup existed for any platform.
-    platforms = await _get_target_platforms()
-    if not platforms:
-        platforms = list(PLATFORM_FORMATS.keys())
-        logger.warning(
-            "No target platforms configured — drafting for all platforms (%s) anyway; "
-            "configure target platforms in Settings to limit composition",
-            ", ".join(platforms),
-        )
+    platforms = brand.target_platforms or list(PLATFORM_FORMATS)
+    # The video compositions carry the first brand's name and colours, so no
+    # other brand gets a video until they take the brand as input.
+    videos = brand.id == FIRST_BRAND
+    if not videos:
+        platforms = [p for p in platforms if "image" in PLATFORM_FORMATS.get(p, [])]
+        if not platforms:
+            logger.warning("%s only targets video platforms, which are not available to it yet", label(brand))
+            return
 
-    candidates = await _pick_candidates()
+    candidates = await _pick_candidates(brand.id)
     if not candidates:
         # Surface the most common reasons immediately rather than a
         # silent "No candidate asset+template pairs" — the operator
         # needs to know whether it's zero assets, zero templates, or
         # all assets rejected.
-        async with SessionLocal() as session:
-            from sqlalchemy import func as sa_func, select as sa_select
-            asset_count = (await session.execute(sa_select(sa_func.count()).select_from(Asset))).scalar_one()
-            rejected_count = (await session.execute(
-                sa_select(sa_func.count()).select_from(Asset).where(Asset.reject_reason.isnot(None))
-            )).scalar_one()
-            template_count = (await session.execute(sa_select(sa_func.count()).select_from(Template))).scalar_one()
-        logger.warning(
-            "No candidate asset+template pairs found for composition "
-            "(assets=%d, rejected=%d, templates=%d) — nothing to compose",
-            asset_count, rejected_count, template_count,
-        )
+        logger.warning("Nothing to compose for %s: it has no usable photos", label(brand))
+        await write_audit("compose_batch", "no_candidates", str(brand.id), {})
         return
 
     composed = 0
@@ -464,7 +481,7 @@ async def compose_batch():
     # so write_caption() never got brand.language, brand.wordmark, or
     # anything else here; every real call passed brand={} (the signature's
     # default), meaning captions were always written with zero brand context.
-    brand_tokens = await _build_brand_tokens()
+    brand_tokens = await _build_brand_tokens(brand)
 
     # Indexed by attempt (enumerate), not by `composed` (successes) — using
     # `composed` here meant a failing first platform (e.g. Facebook's video
@@ -488,7 +505,11 @@ async def compose_batch():
 
         platform = platforms[attempt % len(platforms)]
         fmt = _choose_format(platform)
-        if fmt == "image" and tmpl.slug not in STILL_TEMPLATES:
+        if not videos:
+            if tmpl.slug not in STILL_TEMPLATES:
+                continue
+            fmt = "image"
+        elif fmt == "image" and tmpl.slug not in STILL_TEMPLATES:
             fmt = "video"  # this template only exists as a video
         is_video = fmt in VIDEO_FORMATS
 
@@ -502,11 +523,11 @@ async def compose_batch():
             shortfall_reasons.append(f"template {tmpl_id_str} already used in this batch")
             continue
 
-        if not await anti_repeat.check_asset(asset.id):
+        if not await anti_repeat.check_asset(brand.id, asset.id):
             shortfall_reasons.append(f"asset {asset_id_str} rejected by anti-repeat")
             rejected_asset_ids.add(asset_id_str)
             continue
-        if not await anti_repeat.check_template(tmpl.id):
+        if not await anti_repeat.check_template(brand.id, tmpl.id):
             shortfall_reasons.append(f"template {tmpl_id_str} rejected by anti-repeat")
             rejected_template_ids.add(tmpl_id_str)
             continue
@@ -533,7 +554,7 @@ async def compose_batch():
             caption_text = random.choice(concept["captions"])
             hashtags = [tag.strip() for tag in caption_text.split() if tag.startswith("#")]
             caption_vec = await embed(caption_text)
-            if not await anti_repeat.check_caption(caption_vec):
+            if not await anti_repeat.check_caption(brand.id, caption_vec):
                 logger.warning("Approved concept %s rejected by anti-repeat for asset %s", concept["id"][-8:], asset_id_str)
                 shortfall_reasons.append(f"approved concept anti-repeat rejected for asset {asset_id_str}")
                 continue
@@ -554,7 +575,7 @@ async def compose_batch():
             for retry in range(settings.ANTI_REPEAT_MAX_RETRIES + 1):
                 caption_text = (caption or "") + ("\n\n" + " ".join(hashtags) if hashtags else "")
                 caption_vec = await embed(caption_text)
-                if await anti_repeat.check_caption(caption_vec):
+                if await anti_repeat.check_caption(brand.id, caption_vec):
                     caption_ok = True
                     break
                 logger.warning("Caption rejected by anti-repeat (attempt %d), regenerating", retry)
@@ -598,6 +619,7 @@ async def compose_batch():
             # workflow finishes.
             async with SessionLocal() as session:
                 post = Post(
+                    brand_id=brand.id,
                     platform=platform,
                     format=fmt,
                     state="draft",
@@ -643,7 +665,8 @@ async def compose_batch():
                             "templateId": tmpl.slug,
                             "props": _build_image_props(tmpl.slug, asset_image_url or "", caption_text, headline),
                             "aspect": "square",
-                            "brand": brand_tokens,
+                            "brandId": str(brand.id),
+                            "brand": {k: v for k, v in brand_tokens.items() if k not in ("id", "profile")},
                         },
                     )
                     resp.raise_for_status()
@@ -655,6 +678,7 @@ async def compose_batch():
 
             async with SessionLocal() as session:
                 post = Post(
+                    brand_id=brand.id,
                     platform=platform,
                     format=fmt,
                     state="review",

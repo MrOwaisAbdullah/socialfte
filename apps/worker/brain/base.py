@@ -68,19 +68,10 @@ async def embed(text: str) -> list[float]:
     return response.data[0]["embedding"]
 
 
-def load_prompt(*files: str) -> str:
-    """Concatenate one or more prompt source files from the repo root.
+PROMPTS = Path(__file__).resolve().parent.parent / "prompts"
 
-    Each arg is a path relative to the repo root (e.g. "SOUL.md", "BRAND.md",
-    "skills/caption-writer.md"). Missing files are skipped rather than raising —
-    a brand that hasn't written every identity file yet shouldn't crash every
-    agent call.
-    """
-    parts = []
-    for name in files:
-        path = REPO / name
-        if path.exists():
-            parts.append(path.read_text(encoding="utf-8").strip())
-        else:
-            logger.error("Prompt file missing: %s. Output quality will suffer.", path)
-    return "\n\n---\n\n".join(parts)
+
+def load_prompt(name: str) -> str:
+    """One of the worker's own prompts. A missing file raises, so the worker does
+    not start and write content without its instructions."""
+    return (PROMPTS / name).read_text(encoding="utf-8").strip()

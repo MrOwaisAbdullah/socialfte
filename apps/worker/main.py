@@ -16,6 +16,7 @@ from pydantic import BaseModel
 
 from audit import write_audit
 from db.accounts import import_legacy, save_account
+from brain.profile import adopt_brand_file
 from db.brands import get_brand
 from config import settings
 from db.migrate import migrate
@@ -120,6 +121,8 @@ async def lifespan(app: FastAPI):
     await migrate(settings.DATABASE_URL_UNPOOLED or settings.DATABASE_URL)
 
     await _seed_templates()
+    if await adopt_brand_file():
+        await write_audit("brands", "guide_adopted", "default", {"from": "BRAND.md"})
     try:
         imported = await import_legacy()
         if imported:
@@ -380,8 +383,14 @@ async def vision_tag(request: Request, payload: VisionTagRequest):
     from brain.vision import _analyze_asset, QUALITY_SCORE_REJECT_THRESHOLD
 
     _require_secret(request, "x-internal-secret")
+    async with SessionLocal() as session:
+        asset = await session.get(Asset, payload.asset_id)
+    brand = await get_brand(asset.brand_id) if asset else None
     try:
-        analysis = await _analyze_asset(payload.image_url, payload.original_filename)
+        analysis = await _analyze_asset(
+            payload.image_url, payload.original_filename,
+            about=brand.about if brand else None, brand_id=brand.id if brand else None,
+        )
     except Exception as exc:
         logger.error("Vision analysis failed for %s: %s", payload.asset_id, exc)
         raise HTTPException(status_code=502, detail=f"vision analysis failed: {exc}")

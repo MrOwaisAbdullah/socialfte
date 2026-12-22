@@ -11,6 +11,7 @@ from sqlalchemy import or_, select
 
 from audit import write_audit
 from config import settings
+from db.brands import label, list_brands
 from db.models import Post
 from db.session import SessionLocal
 from notify.discord import send, send_approval
@@ -83,11 +84,14 @@ async def notify_review():
             },
         )
     
+    # Each card names the brand, so a reviewer of several knows whose post it is.
+    names = {b.id: label(b) for b in await list_brands()}
+
     # Send approval cards for the batch
     sent_count = 0
     for post in posts[:batch_limit]:
         try:
-            await send_approval(post)
+            await send_approval(post, names.get(post.brand_id))
             sent_count += 1
             
             # Write audit log for each approval card
