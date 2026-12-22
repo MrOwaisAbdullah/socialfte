@@ -42,6 +42,12 @@ CREATE TABLE assets (
   lighting_ok    BOOLEAN,
   composition_ok BOOLEAN,
   reject_reason  TEXT,                    -- set when quality_score < 60
+  description       TEXT,             -- what the photo shows
+  focus_x           REAL,             -- subject position, 0 to 1
+  focus_y           REAL,
+  has_people        BOOLEAN,
+  has_text          BOOLEAN,
+  consent           BOOLEAN NOT NULL DEFAULT false,  -- needed before a photo with people is used
   times_used     INTEGER NOT NULL DEFAULT 0,
   created_at     TIMESTAMPTZ NOT NULL DEFAULT now()
 );
@@ -263,6 +269,7 @@ CREATE TABLE brands (
   phone TEXT,
   website TEXT,
   show_brand_mark BOOLEAN NOT NULL DEFAULT true,
+  ai_images BOOLEAN NOT NULL DEFAULT false,
   caption_language TEXT,
   target_platforms TEXT[] DEFAULT ARRAY['facebook', 'instagram', 'youtube_shorts', 'tiktok'],
   setup_complete BOOLEAN NOT NULL DEFAULT false,
