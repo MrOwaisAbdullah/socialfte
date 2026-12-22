@@ -1,0 +1,51 @@
+# Settings to add after all phases
+
+Everything that has to be set by hand on the server or in outside accounts. Each phase adds
+to this file. Secrets are never written here, only names.
+
+## Worker app (Dokploy)
+
+| Name | Value | Needed for | If left out |
+|---|---|---|---|
+| `COMPOSE_BATCH_CRON` | `*/15 * * * *` | Drafting each brand at 04:00 its own time | With `0 4 * * *` drafts arrive hours late. A schedule saved on the Jobs page does the same: reset it there |
+| `CREDENTIAL_KEY` | Make with `uv run python -m db.accounts new-key` | Encrypted accounts, and any second brand | Only the first brand can connect accounts, and tokens stay unencrypted. Keep a copy of the key |
+| `MONTHLY_BUDGET_USD` | A number, optional | One spending limit across all brands | Only each brand's own limit applies |
+| `TIKTOK_PRIVACY_LEVEL` | e.g. `SELF_ONLY` | TikTok direct posting | Direct posting is refused |
+| `PUBLISH_PAUSED` | `true` or `false` | Stopping all publishing | `false` |
+
+## Dashboard app (Dokploy)
+
+| Name | Value | Needed for | If left out |
+|---|---|---|---|
+| `DASHBOARD_PASSWORD` | A password you choose | Sign-in separate from the session secret | `SESSION_SECRET` is still accepted as the password |
+
+`WORKER_INTERNAL_URL`, `APP_URL`, `SESSION_SECRET` and `RENDER_INTERNAL_SECRET` should
+already be set. Connecting accounts from the Brands page needs `WORKER_INTERNAL_URL`.
+
+## GitHub repository secrets (video rendering)
+
+| Name | Value |
+|---|---|
+| `CALLBACK_URL` | `https://<dashboard domain>/api/render-complete`. The certificate must be valid, the workflow checks it |
+| `RENDER_INTERNAL_SECRET` | Same value as on both apps |
+
+## One-time steps, after `CREDENTIAL_KEY` is set and the worker has restarted
+
+1. Check the accounts appear on the Brands page.
+2. Remove the old unencrypted tokens: `uv run python -m db.accounts clear-plaintext`.
+
+## Coming with Phase 2, not read by the code yet
+
+| Name | Where | Value |
+|---|---|---|
+| `CLOUDFLARE_ACCOUNT_ID` | Worker | Cloudflare account ID |
+| `CLOUDFLARE_AI_TOKEN` | Worker | A token limited to Workers AI |
+| `MODEL_ROUTES` | Worker | Optional override of which model does what |
+
+## Checks that need the live accounts
+
+- Sign in to the dashboard, open Brands and Jobs.
+- Publish one JPEG to a private Instagram test account (T012).
+- Check metrics come back from YouTube and Meta (T011).
+- Try one TikTok upload (T013).
+- Confirm one video render calls back successfully.
