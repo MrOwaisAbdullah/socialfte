@@ -619,6 +619,7 @@ async def test_one_brands_failure_does_not_stop_the_others(brand):
         with patch("jobs.compose_batch.list_brands", new_callable=AsyncMock, return_value=[brand, other]), \
              patch("jobs.compose_batch.usage.over_budget", new_callable=AsyncMock, return_value=False), \
              patch("jobs.compose_batch.compose_for_brand", side_effect=compose), \
+             patch("engine.daily.uses_new_engine", return_value=False), \
              patch("jobs.compose_batch.write_audit", new_callable=AsyncMock) as audit:
             await compose_batch()
     finally:

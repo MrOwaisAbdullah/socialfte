@@ -230,3 +230,13 @@ test('approving everything keeps planned times and spreads the rest within the d
   // A limit of nothing must not search for a free day for ever.
   assert.equal(planApproval([one('a')], new Map(), { ...options, capOf: () => 0 }).ready.length, 1);
 });
+
+test('a brand posts only at its own times and on its posting days', async () => {
+  const { freePlace } = await import('../lib/bulk.ts');
+  const options = {
+    capOf: () => 2, dateOf: (at) => at.toISOString().slice(0, 10), at: (date, time) => new Date(`${date}T${time}:00Z`),
+    now: new Date('2026-03-06T08:00:00Z'), times: ['13:15'], days: [1], // a Friday; posts on Mondays
+  };
+  const post = { platform: 'instagram', format: 'image', scheduledAt: new Date('2026-03-07T10:00:00Z') };
+  assert.equal(freePlace(post, new Map(), options).toISOString(), '2026-03-09T13:15:00.000Z');
+});

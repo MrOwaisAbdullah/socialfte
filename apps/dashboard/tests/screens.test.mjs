@@ -76,6 +76,7 @@ function answer(state, method, path, query, headers, body) {
   if (path === '/api/facts') return [{ id: 'f', kind: 'price', subject: 'King bed', statement: 'King size bed, Rs 85,000', validUntil: null }, { id: 'g', kind: 'offer', subject: null, statement: '10% off sofas', validUntil: days(9) }];
   if (path === '/api/sources') return [{ id: 's', url: 'https://example.com/a-long-address/that-goes-on', story: 'Budget', publisher: 'example.com', title: null, publishedAt: days(-1), trust: 'other', status: 'ok' }];
   if (path === '/api/concepts') return [{ id: 'c', conceptType: 'price-focused', headlines: ['Beds that last', 'Second'], captions: ['One caption', 'Two'], creativeDirection: 'Plain', state: 'draft', createdAt: days(-1), assetFilename: 'bed.jpg', assetUrl: SQUARE }];
+  if (path === '/api/system') { const values = { MODEL_CAPTION: 'deepseek/deepseek-v4.1-flash-1214', MODEL_JUDGEMENT: 'google/gemini-3.8-flash', MODEL_VISION: 'deepseek/deepseek-v4.1-flash-1214', PUBLISH_PAUSED: false, CLOUDFLARE_IMAGES_PER_DAY: 40, NOTIFY_REVIEW_BATCH_LIMIT: 10 }; return { values, defaults: values, saved: ['MODEL_CAPTION'], suggested: [values.MODEL_CAPTION] }; }
   if (path === '/api/jobs') return [{ id: 'publish_due', name: 'x', next_run: days(0), schedule_text: 'Every 15 minutes', last_run: run('failed', 'Token expired') }, { id: 'compose_batch', name: 'x', next_run: days(0), schedule_text: 'Every 15 minutes', last_run: run('success') }, { id: 'shadow_drafts', name: 'x', next_run: null, schedule_text: 'x', last_run: null }];
   if (path === '/api/health') return { problems: ['Discord messages are off. To get them, set DISCORD_BOT_TOKEN on the worker.', '59 posts did not go out.'], spentUsd: 1.2, allPaused: false };
   if (path === '/api/stats') return { recentActivity: [{ actor: 'dashboard', action: 'post_approve', subjectId: 'x', createdAt: days(0), payload: { from: 'review', to: 'approved' } }], activityHasMore: true };
@@ -129,7 +130,7 @@ const press = async (page, text, scope = '') => {
 };
 const sees = (page, text) => page.waitForFunction((t) => document.body.innerText.includes(t), { timeout: 5000 }, text);
 
-const SCREENS = ['/', '/review', '/calendar', '/posts', '/performance', '/assets', '/facts', '/sources', '/concepts', '/brand', '/brands', '/brands/new', '/jobs', '/activity'];
+const SCREENS = ['/', '/review', '/calendar', '/posts', '/performance', '/assets', '/facts', '/sources', '/concepts', '/brand', '/brands', '/brands/new', '/jobs', '/activity', '/system'];
 for (const width of [1366, 375]) {
   for (const path of SCREENS) {
     test(`${path} at ${width}`, { skip }, async () => {

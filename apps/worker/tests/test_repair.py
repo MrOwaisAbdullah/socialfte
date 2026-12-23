@@ -138,7 +138,7 @@ async def test_a_carousel_is_saved_as_ordered_slides():
          patch.object(pipeline.designer, "choose", MagicMock(return_value=("carousel", {}))), \
          patch.object(pipeline.hooks, "propose", AsyncMock(return_value=[])), \
          patch.object(pipeline, "CANDIDATES", 1), \
-         patch.object(pipeline, "render", AsyncMock(side_effect=lambda *a: rendered())) as render, \
+         patch.object(pipeline, "render", AsyncMock(side_effect=lambda *a, **k: rendered())) as render, \
          patch.object(pipeline.review, "compare", verdicts([scored(4)])):
         await pipeline.draft_brief(BRAND, uuid.uuid4(), seed=1)
     assert [c.args[1] for c in render.await_args_list] == ["carousel_cover", *["carousel_body"] * 3, "carousel_end"]

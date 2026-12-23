@@ -87,7 +87,7 @@ export default function AutomationsPage() {
           <ul className={list}>{jobs.filter((j) => !TRIALS[j.id]).sort((a, b) => place(a) - place(b)).map((j) => row(j, KNOWN[j.id] ?? [j.name, '']))}</ul>
           {jobs.some((j) => TRIALS[j.id]) && (
             <section>
-              <h2 className="text-lg font-semibold">Try the new drafting engine</h2>
+              <h2 className="text-lg font-semibold">Test posts and reels</h2>
               <p className="mb-3 mt-1 text-sm text-muted">These run only when you press the button.</p>
               <ul className={list}>{jobs.filter((j) => TRIALS[j.id]).map((j) => row(j, TRIALS[j.id], true))}</ul>
             </section>

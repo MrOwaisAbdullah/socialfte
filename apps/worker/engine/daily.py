@@ -1,5 +1,4 @@
-"""The new engine as a brand's daily drafter. Off until the owner chooses it on the
-Brand settings page. Its posts are ordinary ones: they wait for a person like any other."""
+"""A brand's daily drafter. Its posts wait for a person like any other."""
 import logging
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -11,6 +10,7 @@ from config import settings
 from db.brands import label, timezone_of
 from db.models import Brand, Brief, DraftVersion, Post
 from db.session import SessionLocal
+from engine import posting
 from engine.pipeline import draft_brief
 from engine.planner import plan_week
 from engine.reels import draft_reel
@@ -30,8 +30,8 @@ def platforms_of(brand: Brand) -> list[str]:
 
 
 def uses_new_engine(brand: Brand) -> bool:
-    """A brand that only posts video stays on the old drafting."""
-    return (getattr(brand, "voice", None) or {}).get("engine") == "v2" and bool(platforms_of(brand))
+    """Every brand, except one that only posts video: this engine cannot make those yet."""
+    return bool(platforms_of(brand))
 
 
 async def _open_briefs(brand: Brand, now: datetime) -> list:
@@ -55,14 +55,15 @@ async def draft_daily(brand: Brand, now: datetime | None = None) -> int:
     """Drafts the topics whose day is near. Returns how many posts were made."""
     now = now or datetime.now(timezone.utc)
     briefs = await _open_briefs(brand, now)
-    if len(briefs) < KEEP_PLANNED:
+    each_day = posting.per_day(brand) or 0
+    if len(briefs) < max(KEEP_PLANNED, 2 * each_day):
         await plan_week(brand, now)
         briefs = await _open_briefs(brand, now)
-    due = [b for b in briefs if b.planned_for is None or b.planned_for <= now + AHEAD][:PER_RUN]
+    due = [b for b in briefs if b.planned_for is None or b.planned_for <= now + AHEAD][:max(PER_RUN, each_day)]
     platforms = platforms_of(brand)
     count = await _made_so_far(brand)
-    # One reel a week, on the brand's Monday, where video can be rendered.
-    reel = bool(settings.GITHUB_TOKEN) and "instagram" in platforms and now.astimezone(timezone_of(brand)).weekday() == 0
+    # One reel a week, on the brand's first posting day, where video can be rendered.
+    reel = bool(settings.GITHUB_TOKEN) and "instagram" in platforms and now.astimezone(timezone_of(brand)).isoweekday() == min(posting.days(brand))
 
     made, errors = 0, []
     for brief in due:

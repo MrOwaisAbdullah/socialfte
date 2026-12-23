@@ -23,6 +23,7 @@ from brain.composer import write_caption
 from brain.profile import brand_profile
 from composer import anti_repeat
 from config import settings
+from engine import posting
 from db.brands import label, list_brands, timezone_of
 from db.models import FIRST_BRAND, Asset, Brand, BrandSchedule, Concept, Post, Template
 from db.session import SessionLocal
@@ -431,7 +432,8 @@ async def draft_now(brand: Brand) -> None:
 
 async def compose_for_brand(brand: Brand):
     """Compose a batch of this brand's posts in state='review'."""
-    logger.info("Starting batch composition for %s, target: %d posts", label(brand), TARGET_BATCH_SIZE)
+    target = posting.per_day(brand) or TARGET_BATCH_SIZE
+    logger.info("Starting batch composition for %s, target: %d posts", label(brand), target)
 
     # Track asset/template use within this batch run — anti-repeat only
     # checks 'published' posts, so without this, the same asset/template would
@@ -504,7 +506,7 @@ async def compose_for_brand(brand: Brand):
     # YouTube/TikTok at all — confirmed live: only Facebook posts were ever
     # attempted, all failing the same way, zero image posts ever tried.
     for attempt, (asset, tmpl) in enumerate(candidates):
-        if composed >= TARGET_BATCH_SIZE:
+        if composed >= target:
             break
 
         asset_id_str = str(asset.id)
@@ -677,7 +679,7 @@ async def compose_for_brand(brand: Brand):
                         json={
                             "templateId": tmpl.slug,
                             "props": _build_image_props(tmpl.slug, asset_image_url or "", caption_text, headline),
-                            "aspect": "square",
+                            "aspect": posting.shape(brand, platform, otherwise="square"),
                             "brandId": str(brand.id),
                             "brand": {k: v for k, v in brand_tokens.items() if k not in ("id", "profile")},
                         },
@@ -736,7 +738,7 @@ async def compose_for_brand(brand: Brand):
         composed += 1
         logger.info("Composed post %d: asset=%s template=%s platform=%s", composed, asset_id_str, tmpl.slug, platform)
 
-        if composed >= TARGET_BATCH_SIZE:
+        if composed >= target:
             break
 
     if shortfall_reasons:

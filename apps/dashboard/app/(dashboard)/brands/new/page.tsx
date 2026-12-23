@@ -51,7 +51,7 @@ export default function NewBrandPage() {
     }
     setBusy(true);
     // The first engine was made for one furniture brand, so new brands start on the second.
-    const made = await api<{ id: string }>('/api/brands', { method: 'POST', body: { ...form, newEngine: true } });
+    const made = await api<{ id: string }>('/api/brands', { method: 'POST', body: form });
     if (!made.ok) {
       setBusy(false);
       return setError(made.error);

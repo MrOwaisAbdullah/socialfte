@@ -1,9 +1,9 @@
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { NextRequest, NextResponse } from 'next/server';
 import { parseBrandUpdate } from '@/lib/brand-fields';
 import { isUuid } from '@/lib/brand-id';
 import { db } from '@/lib/db/client';
-import { auditLog, brands } from '@/lib/db/schema';
+import { auditLog, brands, briefs } from '@/lib/db/schema';
 
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -13,12 +13,11 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   const [brand] = isUuid(id) ? await db.select().from(brands).where(eq(brands.id, id)).limit(1) : [];
   if (!brand) return NextResponse.json({ error: 'Brand not found' }, { status: 404 });
 
-  const { guide, reelVoice, learn, newEngine, ...values } = parsed.values;
+  const { guide, reelVoice, learn, ...values } = parsed.values;
   const voice = {
     ...(guide === undefined ? {} : { guide }),
     ...(reelVoice === undefined ? {} : { reel_voice: reelVoice }),
     ...(learn === undefined ? {} : { learn }),
-    ...(newEngine === undefined ? {} : { engine: newEngine ? 'v2' : 'v1' }),
   };
   await db
     .update(brands)
@@ -29,6 +28,8 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       updatedAt: new Date(),
     })
     .where(eq(brands.id, id));
+  // Topics already planned follow the old schedule. They are planned again.
+  if (values.posting) await db.update(briefs).set({ status: 'skipped' }).where(and(eq(briefs.brandId, id), eq(briefs.status, 'proposed')));
   await db.insert(auditLog).values({
     brandId: id,
     actor: 'dashboard',

@@ -255,12 +255,22 @@ class Brand(Base):
     voice: Mapped[dict | None] = mapped_column(JSONB)
     visual_style: Mapped[dict | None] = mapped_column(JSONB)
     caps: Mapped[dict | None] = mapped_column(JSONB)
+    posting: Mapped[dict | None] = mapped_column(JSONB)
     monthly_budget_usd: Mapped[float | None] = mapped_column(NUMERIC)
     publishing_paused: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
     stock_allowed: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
     ai_images_allowed: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
     created_at: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), nullable=False, server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), nullable=False, server_default=func.now())
+
+
+class AppSetting(Base):
+    """One setting of the installation, saved on the System page."""
+    __tablename__ = "app_settings"
+
+    name: Mapped[str] = mapped_column(Text, primary_key=True)
+    value: Mapped[object] = mapped_column(JSONB, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now())
 
 
 class SocialAccount(Base):

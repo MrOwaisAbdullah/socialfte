@@ -15,12 +15,11 @@ from composer import anti_repeat
 from config import settings
 from db.models import Asset, Brand, Brief, DraftVersion, Fact, Post, Rendition, Source
 from db.session import SessionLocal
-from engine import designer, ground, hooks, learning, protect, review, scenes, sources, writer
+from engine import designer, ground, hooks, learning, posting, protect, review, scenes, sources, writer
 from engine.packs import pack_for
 from jobs.compose_batch import _build_brand_tokens
 from templates import FAMILIES
 
-WIDTH, HEIGHT = 1080, 1350
 CANDIDATES = 2  # finished designs made for each post, of which the better is kept
 MAX_REPAIRS = 2  # tries spent on designs that fail; then the draft is thrown away
 REMEMBERED = 20  # drafts looked back on for layouts, looks and headlines
@@ -172,9 +171,10 @@ async def draft_brief(brand: Brand, brief_id: uuid.UUID, seed: int | None = None
             if page.get("imageUrl"):
                 page |= picture
             pages = [(family, page)]
-        outputs = [await render(brand.id, layout, props, brand_tokens) for layout, props in pages]
+        shape = posting.shape(brand, platform)
+        outputs = [await render(brand.id, layout, props, brand_tokens, aspect=shape) for layout, props in pages]
         failures = [f for o in outputs for f in (o.get("measured") or {}).get("failures") or []]
-        return {"family": family, "scores": scores, "look": look, "shown": shown, "message": message,
+        return {"family": family, "shape": shape, "scores": scores, "look": look, "shown": shown, "message": message,
                 "photos": [shown, *(others if family == "photo_trio" else [])] if shown else [],
                 "pages": [{"layout": layout, "props": props} for layout, props in pages],
                 "urls": [o["url"] for o in outputs],
@@ -234,7 +234,7 @@ async def draft_brief(brand: Brand, brief_id: uuid.UUID, seed: int | None = None
     credit = f"Source: {sources.credit(story)}" if story else ""
     caption = caption_for(message, platform, credit)
     content = {**message.model_dump(), "asset_id": str(shown.id) if shown and shown.id else None, "brief_id": str(brief.id),
-               "pages": pages, "brand": brand_tokens}  # what the dashboard needs to re-render an edit
+               "pages": pages, "brand": brand_tokens, "shape": draft["shape"]}  # what the dashboard needs to re-render an edit
     if story:
         content["sources"] = [{"id": str(s.id), "url": s.url, "publisher": s.publisher,
                                "date": f"{s.published_at:%d %b %Y}"} for s in story]
@@ -244,6 +244,7 @@ async def draft_brief(brand: Brand, brief_id: uuid.UUID, seed: int | None = None
     if scene is not None and shown is scene:
         content["ai_image"] = True  # shown to the reviewer; set the platform's AI label when posting
     vector = await caption_vector(brand.id, caption) if send_at else None
+    width, height = posting.SHAPES[draft["shape"]]
     async with SessionLocal() as session:
         post = Post(brand_id=brand.id, platform=platform, format="carousel" if carousel else "image", state="review",
                     is_test=send_at is None, scheduled_at=send_at, caption_vec=vector,
@@ -260,7 +261,7 @@ async def draft_brief(brand: Brand, brief_id: uuid.UUID, seed: int | None = None
         for position, url in enumerate(urls):
             session.add(Rendition(
                 brand_id=brand.id, draft_version_id=version.id, role="slide" if carousel else "feed",
-                position=position, url=url, mime="image/jpeg", width=WIDTH, height=HEIGHT, status="ready",
+                position=position, url=url, mime="image/jpeg", width=width, height=height, status="ready",
                 checks=checks if position == 0 else None,
             ))
         await ground.mark_used(session, [p.id for p in draft["photos"] if p.id])

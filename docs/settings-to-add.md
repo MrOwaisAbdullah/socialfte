@@ -3,6 +3,14 @@
 Everything that has to be set by hand on the server or in outside accounts. Each phase adds
 to this file. Secrets are never written here, only names.
 
+## Changed on the dashboard, not the server
+
+Posts a day, posting times and days, limits per platform and picture shape are on **Brand
+settings**, under Posting schedule. AI models, pausing all publishing, AI backgrounds a day and
+the Discord batch size are on **System**. A value saved there wins over the variable of the same
+name. `WORKER_INTERNAL_URL` and `RENDER_INTERNAL_SECRET` must be set on the dashboard app for the
+System page to reach the worker.
+
 ## Worker app (Dokploy)
 
 | Name | Value | Needed for | If left out |

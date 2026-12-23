@@ -16,6 +16,7 @@ from db.brands import timezone_of
 from db.models import Brand, Brief, ContentPillar, Fact, Post, Source
 from db.session import SessionLocal
 from engine import learning
+from engine import posting
 from engine.alike import closest
 from engine.guard import usable
 from engine.packs import CONTENT_FACT_KINDS, Pack, pack_for
@@ -42,16 +43,19 @@ def occasion_on(day: date) -> str | None:
 
 
 def plan_slots(pillars: list, pack: Pack, facts: list, recent: list[dict], start: datetime,
-               count: int, waiting: int, sources: list = ()) -> list[dict]:
+               count: int, waiting: int, sources: list = (),
+               queue: int = QUEUE_LIMIT, per_day: int = 1, days: set = frozenset(), times: list = ()) -> list[dict]:
     """`pillars` are the brand's (name, target_share). `recent` is newest first,
     dicts of pillar, content_type, fact_ids. `waiting` is what a person has not
     reviewed yet: planning stops at the queue limit."""
-    count = min(count, max(0, QUEUE_LIMIT - waiting))
+    count = min(count, max(0, queue - waiting))
     usable_facts = [f for f in facts if usable(f, start)]
     history = list(recent)
     types_of = {p.name: p.content_types for p in pack.pillars}
     every_type = [t for p in pack.pillars for t in p.content_types]
     slots = []
+
+    moments = posting.dates(start, count, per_day, days, times)
 
     for n in range(count):
         window = history[:REPEAT_WINDOW]
@@ -82,7 +86,7 @@ def plan_slots(pillars: list, pack: Pack, facts: list, recent: list[dict], start
             if not choices:
                 continue  # for example offers, when no offer is on record
             _, content_type, matching, story = max(choices, key=lambda c: c[0])
-            day = start + timedelta(days=n)
+            day = moments[n]
             occasion = occasion_on(day.date())
             reason = f"{pillar.name} is furthest below its share"
             if occasion:
@@ -186,14 +190,17 @@ async def plan_week(brand: Brand, now: datetime | None = None, count: int = 7) -
                "fact_ids": (b.payload or {}).get("fact_ids", []),
                "source_ids": (b.payload or {}).get("source_ids", [])} for b in briefs]
     local = now.astimezone(timezone_of(brand))
-    last = max((b.planned_for for b in briefs if b.planned_for), default=None)
+    # A topic set aside no longer holds its day.
+    last = max((b.planned_for for b in briefs if b.planned_for and b.status != "skipped"), default=None)
     first_day = max(local.date(), last.astimezone(local.tzinfo).date() if last else local.date()) + timedelta(days=1)
     start = datetime.combine(first_day, POST_AT, tzinfo=local.tzinfo)
 
     # The owner's shares stay stored as they are; only this week's mix leans to what worked.
     shares = learning.adjusted_shares({p.name: float(p.target_share) for p in pillars}, results)
     leaning = [SimpleNamespace(id=p.id, name=p.name, target_share=shares[p.name]) for p in pillars]
-    slots = plan_slots(leaning, pack, facts, recent, start, count, waiting, sources)
+    each_day = posting.per_day(brand) or 1
+    slots = plan_slots(leaning, pack, facts, recent, start, min(count * each_day, 21), waiting, sources,
+                       queue=posting.queue(brand), per_day=each_day, days=posting.days(brand), times=posting.times(brand))
     if not slots:
         return 0
     ideas = await propose_topics(brand, slots, [(b.payload or {}).get("topic", "") for b in briefs])

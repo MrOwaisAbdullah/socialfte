@@ -7,8 +7,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Activity, CalendarDays, ChartColumn, ChevronsUpDown, CircleCheck, FileText, House, Images, Lightbulb, Menu, Newspaper, Plus, Settings, Store, Tag, Timer, X,
-} from 'lucide-react';
+  Activity, CalendarDays, ChartColumn, ChevronsUpDown, CircleCheck, FileText, House, Images, Lightbulb, Menu, Newspaper, Plus, Settings, Store, Tag, Timer, X, SlidersHorizontal } from 'lucide-react';
 import { api, setPageBrand } from '@/lib/api';
 import type { BrandOverview } from '@/lib/overview';
 import { colorOf, deep, inkOn } from '@/lib/when';
@@ -57,6 +56,7 @@ function places(brand: BrandOverview): { title?: string; items: Item[] }[] {
 const SYSTEM: Item[] = [
   { href: '/jobs', label: 'Automations', Icon: Timer },
   { href: '/activity', label: 'Activity log', Icon: Activity },
+  { href: '/system', label: 'System', Icon: SlidersHorizontal },
 ];
 
 /** What the browser tab says before the product's name. */
@@ -148,7 +148,7 @@ export default function Shell({ initial, children }: { initial: Data | null; chi
   const link = ({ href, label, Icon, count }: Item, side: boolean) => (
     <li key={href}>
       <Link href={href} aria-current={here(href) ? 'page' : undefined}
-        className={`flex items-center gap-3 rounded-md px-3 text-sm ${side ? 'min-h-[34px]' : 'min-h-11'} ${here(href) ? `font-semibold text-dark ${side ? 'bg-white' : 'bg-canvas'}` : side ? 'text-white hover:bg-white/10' : 'text-dark/80 hover:bg-canvas hover:text-dark'}`}>
+        className={`flex items-center gap-3 rounded-md px-3 text-sm ${side ? 'min-h-8' : 'min-h-11'} ${here(href) ? `font-semibold text-dark ${side ? 'bg-white' : 'bg-canvas'}` : side ? 'text-white hover:bg-white/10' : 'text-dark/80 hover:bg-canvas hover:text-dark'}`}>
         <Icon aria-hidden size={18} className="shrink-0" />
         <span className="min-w-0 flex-1">{label}</span>
         {count ? <Count n={count} /> : null}
@@ -159,12 +159,12 @@ export default function Shell({ initial, children }: { initial: Data | null; chi
     <>
       {groups.map((group, i) => (
         <div key={i}>
-          {group.title && <h2 className={`px-3 pb-1 text-xs ${side ? 'pt-3 text-white/75' : 'pt-4 text-muted'}`}>{group.title}</h2>}
+          {group.title && <h2 className={`px-3 pb-1 text-xs ${side ? 'pt-2 text-white/75' : 'pt-4 text-muted'}`}>{group.title}</h2>}
           <ul>{group.items.map((item) => link(item, side))}</ul>
         </div>
       ))}
-      <div className={`border-t ${side ? 'mt-3 border-white/15' : 'mt-4 border-line pt-2'}`}>
-        <h2 className={`px-3 pb-1 pt-3 text-xs ${side ? 'text-white/75' : 'text-muted'}`}>For all brands</h2>
+      <div className={`border-t ${side ? 'mt-2 border-white/15' : 'mt-4 border-line pt-2'}`}>
+        <h2 className={`px-3 pb-1 text-xs ${side ? 'pt-2' : 'pt-3'} ${side ? 'text-white/75' : 'text-muted'}`}>For all brands</h2>
         <ul>
           {link({ href: '/brands', label: 'All brands', Icon: Store, count: others || undefined }, side)}
           {SYSTEM.map((item) => link(item, side))}

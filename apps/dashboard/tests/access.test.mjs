@@ -43,7 +43,7 @@ for (const route of routes) {
 }
 
 test('pages send strangers to login', async () => {
-  for (const path of ['/', '/review', '/calendar', '/posts', '/brand', '/brands', '/brands/new', '/facts', '/jobs', '/activity', '/settings', '/setup']) {
+  for (const path of ['/', '/review', '/calendar', '/posts', '/brand', '/brands', '/brands/new', '/facts', '/jobs', '/activity', '/system', '/settings', '/setup']) {
     const res = await fetch(BASE + path, { redirect: 'manual' });
     assert.equal(new URL(res.headers.get('location'), BASE).pathname, '/login', path);
   }

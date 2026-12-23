@@ -3,6 +3,7 @@
 // Everything about the brand you are in. Each part is saved on its own.
 import { ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
 import Accounts from '@/components/brands/Accounts';
+import Posting, { type PostingValue } from '@/components/brands/Posting';
 import AgentKeys from '@/components/brands/AgentKeys';
 import { Colors, Language, LineOfBusiness, LogoPicker, TimeZone, TypeStyle } from '@/components/brands/fields';
 import Sample from '@/components/brands/Sample';
@@ -15,11 +16,12 @@ import { PLATFORMS } from '@/lib/platforms';
 
 type Brand = Record<string, unknown> & {
   id: string; status: string; publishingPaused: boolean; targetPlatforms: string[] | null;
-  voice: { guide?: string; reel_voice?: string; learn?: boolean; engine?: string } | null;
+  voice: { guide?: string; reel_voice?: string; learn?: boolean; } | null;
+  posting: PostingValue | null; caps: Record<string, number> | null;
 };
 type Values = Record<string, string | boolean>;
 
-const PARTS = [['business', 'Business'], ['look', 'Look'], ['voice', 'Words and voice'], ['accounts', 'Platforms and accounts'], ['drafting', 'Drafting'], ['agents', 'AI agents'], ['status', 'Pause or archive']];
+const PARTS = [['business', 'Business'], ['look', 'Look'], ['voice', 'Words and voice'], ['accounts', 'Platforms and accounts'], ['posting', 'Posting schedule'], ['drafting', 'Drafting'], ['agents', 'AI agents'], ['status', 'Pause or archive']];
 const VOICES = [['', 'No voice, music only'], ['ur-PK-UzmaNeural', 'Uzma, Urdu'], ['ur-PK-AsadNeural', 'Asad, Urdu'], ['en-US-AvaNeural', 'Ava, English'], ['en-US-GuyNeural', 'Guy, English']];
 
 function valuesOf(b: Brand): Values {
@@ -28,7 +30,7 @@ function valuesOf(b: Brand): Values {
     name: text('name'), vertical: text('vertical'), about: text('about'), phone: text('phone'), website: text('website'), socialHandle: text('socialHandle'), timezone: text('timezone'),
     logoUrl: text('logoUrl'), primaryColor: text('primaryColor'), accentColor: text('accentColor'), fontPair: pairOf(b.fontHeading),
     captionLanguage: text('captionLanguage'), guide: b.voice?.guide ?? '', reelVoice: b.voice?.reel_voice ?? '',
-    newEngine: b.voice?.engine === 'v2', aiImages: Boolean(b.aiImages), learn: b.voice?.learn !== false, monthlyBudgetUsd: text('monthlyBudgetUsd'),
+    aiImages: Boolean(b.aiImages), learn: b.voice?.learn !== false, monthlyBudgetUsd: text('monthlyBudgetUsd'),
   };
 }
 
@@ -161,14 +163,15 @@ export default function BrandPage() {
 
       <Accounts key={(brand.targetPlatforms ?? []).join()} brandId={id} chosen={brand.targetPlatforms ?? PLATFORMS.map((p) => p.id)} onSave={(targetPlatforms) => patch({ targetPlatforms }, 'Platforms saved.')} />
 
+      <Posting key={JSON.stringify([brand.posting, brand.caps])} posting={brand.posting} caps={brand.caps} chosen={brand.targetPlatforms ?? PLATFORMS.map((p) => p.id)} onSave={(value) => patch(value, 'Schedule saved.')} />
+
       <Panel id="drafting" title="Drafting" intro="How the daily drafts are made. You still approve every one.">
         <div className="flex flex-col gap-1">
-          <Check label="Use the new drafting engine" hint="Plans topics for your kind of business, uses your facts, and makes the newer layouts. It works for Instagram and Facebook. Off means the first engine, which works from photo ideas." checked={Boolean(form.newEngine)} onChange={(e) => set({ newEngine: e.target.checked })} />
           <Check label="Make AI backgrounds when there is no photo" hint="Only for announcements, services and events, never to show a product. The text is added separately, and the draft is marked." checked={Boolean(form.aiImages)} onChange={(e) => set({ aiImages: e.target.checked })} />
           <Check label="Learn from my rejections, edits and results" checked={Boolean(form.learn)} onChange={(e) => set({ learn: e.target.checked })} />
           <Field label="Monthly limit for AI models, in US dollars" hint="Drafting stops for the month when it is reached. Empty means no limit." className="mt-3 max-w-xs">{input('monthlyBudgetUsd', { inputMode: 'decimal', placeholder: 'No limit' })}</Field>
         </div>
-        {save('drafting', ['newEngine', 'aiImages', 'learn', 'monthlyBudgetUsd'])}
+        {save('drafting', ['aiImages', 'learn', 'monthlyBudgetUsd'])}
       </Panel>
 
       <AgentKeys />

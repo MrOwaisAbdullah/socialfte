@@ -57,6 +57,7 @@ async def test_ten_brands_and_one_that_fails_or_hangs_stop_nobody(monkeypatch):
     monkeypatch.setattr(compose_batch, "_claim_due", AsyncMock(side_effect=lambda found, _: found))
     monkeypatch.setattr(compose_batch.usage, "over_budget", AsyncMock(return_value=False))
     monkeypatch.setattr(compose_batch, "compose_for_brand", compose)
+    monkeypatch.setattr("engine.daily.uses_new_engine", lambda one: False)
     monkeypatch.setattr(compose_batch, "write_audit", AsyncMock())
     monkeypatch.setattr(compose_batch, "BRAND_TIME_LIMIT", 0.2)
 

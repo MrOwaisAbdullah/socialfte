@@ -252,6 +252,7 @@ export const brands = pgTable('brands', {
   about: text(),
   voice: jsonb().$type<{ guide?: string }>(),
   caps: jsonb().$type<Record<string, number>>(),
+  posting: jsonb().$type<{ per_day?: number; times?: string[]; days?: number[]; shapes?: Record<string, string> }>(),
   monthlyBudgetUsd: numeric('monthly_budget_usd'),
   publishingPaused: boolean('publishing_paused').notNull().default(false),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
@@ -357,4 +358,11 @@ export const sources = pgTable('sources', {
   trust: text().notNull().default('other'),
   status: text().notNull().default('new'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+// One setting of the installation. Only the worker writes these (its app_settings.py).
+export const appSettings = pgTable('app_settings', {
+  name: text().primaryKey(),
+  value: jsonb().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });

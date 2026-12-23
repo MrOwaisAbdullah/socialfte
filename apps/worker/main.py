@@ -11,11 +11,13 @@ from contextlib import asynccontextmanager
 from datetime import datetime
 from uuid import UUID
 
+import httpx
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from fastapi import FastAPI, HTTPException, Request
 from pydantic import BaseModel
 from sqlalchemy import select
 
+import app_settings
 from audit import write_audit
 from db.accounts import import_legacy, save_account
 from brain.profile import adopt_brand_file
@@ -93,6 +95,7 @@ async def lifespan(app: FastAPI):
     # Bring the database up to date before anything reads it. The unpooled URL is
     # preferred: a migration should not go through a connection pooler.
     await migrate(settings.DATABASE_URL_UNPOOLED or settings.DATABASE_URL)
+    await app_settings.load()
 
     await _seed_templates()
     if await adopt_brand_file():
@@ -182,6 +185,26 @@ app = FastAPI(
 async def health():
     """Health check endpoint for Docker/container orchestration."""
     return {"status": "ok", "jobs": len(scheduler.get_jobs())}
+
+
+@app.get("/settings")
+async def read_settings(request: Request):
+    _require_secret(request, "x-internal-secret")
+    return await app_settings.current()
+
+
+@app.put("/settings")
+async def change_settings(request: Request):
+    _require_secret(request, "x-internal-secret")
+    changes = await request.json()
+    try:
+        saved = await app_settings.save(changes if isinstance(changes, dict) else {})
+    except app_settings.Refused as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except httpx.HTTPError:
+        raise HTTPException(status_code=502, detail="OpenRouter did not answer, so the model could not be checked")
+    await write_audit("dashboard", "system_settings_changed", "system", changes)
+    return saved
 
 
 @app.get("/jobs")

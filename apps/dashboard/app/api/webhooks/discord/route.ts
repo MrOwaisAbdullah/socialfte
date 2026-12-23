@@ -181,7 +181,7 @@ export async function POST(req: NextRequest) {
         }
 
         // The same place it would get in the dashboard: the next free one within the daily limit.
-        const [brand] = await db.select({ id: brands.id, timezone: brands.timezone, caps: brands.caps }).from(brands).where(eq(brands.id, current.brandId));
+        const [brand] = await db.select({ id: brands.id, timezone: brands.timezone, caps: brands.caps, posting: brands.posting }).from(brands).where(eq(brands.id, current.brandId));
         const { changed, scheduledAt } = await db.transaction(async (tx) => {
           const scheduledAt = newState === "approved" ? await nextPlace(tx, brand, current) : current.scheduledAt;
           const changed = await tx.update(posts)

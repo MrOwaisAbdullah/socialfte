@@ -1,4 +1,5 @@
 // A post's versions: reading the newest, and saving an edit as a new one.
+import { ASPECT_SIZES } from '@/components/templates/aspect';
 import { and, desc, eq, isNotNull } from 'drizzle-orm';
 import { db } from '@/lib/db/client';
 import { auditLog, draftVersions, facts, posts, renditions, sources } from '@/lib/db/schema';
@@ -6,7 +7,7 @@ import { validateTemplateProps, templateEntry } from '@/components/templates/reg
 import { renderImage } from '@/lib/render/render';
 import { applyEdits, hashOf, unbackedNumbers, type Edits, type Page } from '@/lib/review';
 
-export type Content = Record<string, unknown> & { pages?: Page[]; brand?: unknown };
+export type Content = Record<string, unknown> & { pages?: Page[]; brand?: unknown; shape?: 'feed' | 'square' };
 type Post = typeof posts.$inferSelect;
 
 export async function latestVersion(postId: string) {
@@ -39,7 +40,7 @@ export async function saveEdit(post: Post, edits: Edits, origin: string) {
     urls = [];
     for (const page of pages) {
       const request = { origin, templateId: page.layout, props: page.props, brand: content.brand, brandId: post.brandId };
-      const output = await renderImage({ ...request, requestId: hashOf(request).slice(0, 40) }, 'feed');
+      const output = await renderImage({ ...request, requestId: hashOf(request).slice(0, 40) }, content.shape ?? 'feed');
       // The same measurements as a new draft: nothing clipped or unreadable is saved.
       if (output.measured?.failures.length) return { error: `It does not fit: ${output.measured.failures.slice(0, 3).join('. ')}` };
       urls.push(output.url);
@@ -68,7 +69,7 @@ export async function saveEdit(post: Post, edits: Edits, origin: string) {
     if (rows.length) {
       await db.insert(renditions).values(rows.map((r) => ({
         brandId: post.brandId, draftVersionId: saved.id, role: r.role, position: r.position, url: r.url,
-        mime: 'image/jpeg', width: 1080, height: 1350, status: 'ready', checks: r.checks,
+        mime: 'image/jpeg', ...ASPECT_SIZES[content.shape ?? 'feed'], status: 'ready', checks: r.checks,
       })));
     }
   }

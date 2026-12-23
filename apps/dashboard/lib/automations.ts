@@ -1,7 +1,7 @@
 // What each one does, for a person who did not write it. The order is that of a post's life.
 export const KNOWN: Record<string, [string, string]> = {
   compose_batch: ['Make drafts', 'Drafts new posts for each brand at 4:00 on its own clock. It checks often whose turn it is.'],
-  create_concepts: ['Think of photo ideas', 'For brands on the first drafting engine.'],
+  create_concepts: ['Think of photo ideas', 'Only for brands that post video alone.'],
   notify_review: ['Tell you about new drafts', 'Sends the posts waiting for review to Discord.'],
   publish_due: ['Publish approved posts', 'Sends every approved post whose time has come.'],
   collect_metrics: ['Collect results', 'Reads likes, reach and comments from each platform.'],
@@ -14,7 +14,7 @@ export const KNOWN: Record<string, [string, string]> = {
   refresh_tokens: ['Renew sign-ins', 'Keeps the connected accounts signed in.'],
 };
 export const TRIALS: Record<string, [string, string]> = {
-  shadow_drafts: ['Make 3 test posts', 'Shows what the new drafting engine does. Test posts appear in Review and can never be published.'],
+  shadow_drafts: ['Make 3 test posts', 'Shows what drafting makes. Test posts appear in Review and can never be published.'],
   shadow_reel: ['Make 1 test reel', 'The same for a video. It can take ten minutes or more.'],
 };
 

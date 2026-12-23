@@ -6,13 +6,14 @@ import { db } from '@/lib/db/client';
 import { posts } from '@/lib/db/schema';
 import { fromZone, partsIn } from '@/lib/zone';
 
-export type SlotBrand = { id: string; timezone: string; caps: Record<string, number> | null };
+export type SlotBrand = { id: string; timezone: string; caps: Record<string, number> | null; posting?: { times?: string[]; days?: number[] } | null };
 /** The database, or a transaction on it. */
 export type Reader = Pick<typeof db, 'select' | 'execute'>;
 
 export const clockOf = (brand: SlotBrand): Clock => ({
   capOf: (platform, format) => getDailyCap(platform, format, brand.caps), dateOf: (at) => partsIn(at, brand.timezone).date,
   at: (date, time) => fromZone(date, time, brand.timezone),
+  times: brand.posting?.times, days: brand.posting?.days,
 });
 
 /** Scheduled posts, and those that already used up a place today, as publish_due.py counts them. */

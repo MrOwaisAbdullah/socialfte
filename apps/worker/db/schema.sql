@@ -511,3 +511,15 @@ CREATE TABLE usage_costs (
   CONSTRAINT usage_costs_post_id_fkey FOREIGN KEY (post_id) REFERENCES posts(id) ON DELETE SET NULL
 );
 CREATE INDEX ix_usage_costs_brand_created ON usage_costs (brand_id, created_at);
+
+-- ═════ Settings from the dashboard (same as db/migrations/008_settings.sql) ═════
+
+-- How often a brand posts, when and in what shape. Empty means the built-in way.
+ALTER TABLE brands ADD COLUMN IF NOT EXISTS posting JSONB;
+
+-- Settings for the whole installation, changed on the System page. A row wins over the environment.
+CREATE TABLE IF NOT EXISTS app_settings (
+  name       TEXT PRIMARY KEY,
+  value      JSONB NOT NULL,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);

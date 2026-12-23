@@ -20,25 +20,29 @@ export type Taken = Map<string, number[]>;
 export type Clock = {
   /** The platform's daily limit, the brand's date at a moment, and the moment of a brand's date and time. */
   capOf: (platform: string, format: string) => number; dateOf: (at: Date) => string; at: (date: string, time: string) => Date; now?: Date;
+  /** The brand's own posting times, best first, and its posting days (1 is Monday). */
+  times?: string[]; days?: number[];
 };
 
 /**
  * The planned time if it is ahead and that day has room. Otherwise the next free place:
  * later the same day, the day after, or as many days on as the daily limit needs.
  */
-export function freePlace(post: { platform: string; format: string; scheduledAt: Date | null }, taken: Taken, { capOf, dateOf, at: moment, now = new Date() }: Clock): Date {
+export function freePlace(post: { platform: string; format: string; scheduledAt: Date | null }, taken: Taken, { capOf, dateOf, at: moment, now = new Date(), times, days }: Clock): Date {
   const cap = Math.max(1, capOf(post.platform, post.format));
   const apart = (cap > 10 ? 30 : 45) * MINUTE;
   const soonest = now.getTime() + 10 * MINUTE;
   const wanted = post.scheduledAt && post.scheduledAt.getTime() >= now.getTime() + MINUTE ? post.scheduledAt : null;
   const used = (date: string) => taken.get(slotKey(post.platform, post.format, date)) ?? [];
-  const fits = (at: Date, date: string) => used(date).length < cap && used(date).every((t) => Math.abs(t - at.getTime()) >= apart);
+  const open = (date: string) => !days?.length || days.includes(new Date(`${date}T00:00:00Z`).getUTCDay() || 7);
+  const hours = times?.length ? times : HOURS;
+  const fits = (at: Date, date: string) => open(date) && used(date).length < cap && used(date).every((t) => Math.abs(t - at.getTime()) >= apart);
   if (wanted && fits(wanted, dateOf(wanted))) return wanted;
   const first = Date.parse(`${dateOf(wanted ?? now)}T00:00:00Z`);
   for (let day = 0; ; day++) {
     const date = new Date(first + day * DAY_MS).toISOString().slice(0, 10);
-    if (used(date).length >= cap) continue;
-    for (const time of [...HOURS, ...BETWEEN]) {
+    if (!open(date) || used(date).length >= cap) continue;
+    for (const time of [...hours, ...BETWEEN]) {
       const at = moment(date, time);
       if (at.getTime() >= soonest && fits(at, date)) return at;
     }

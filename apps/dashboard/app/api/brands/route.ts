@@ -18,9 +18,9 @@ export async function POST(request: NextRequest) {
   // Everything the guided setup asked, checked as the settings form checks it.
   const parsed = parseBrandUpdate({ ...body, name: body?.name ?? '' });
   if ('error' in parsed) return NextResponse.json({ error: parsed.error }, { status: 400 });
-  const { guide, reelVoice, learn, newEngine, status: _status, ...values } = parsed.values;
+  const { guide, reelVoice, learn, status: _status, ...values } = parsed.values;
   const name = values.name as string;
-  const voice = { ...(guide ? { guide } : {}), ...(reelVoice ? { reel_voice: reelVoice as string } : {}), ...(newEngine ? { engine: 'v2' } : {}) };
+  const voice = { ...(guide ? { guide } : {}), ...(reelVoice ? { reel_voice: reelVoice as string } : {}) };
 
   const taken = (await db.select({ slug: brands.slug }).from(brands)).map((b) => b.slug);
   const [created] = await db

@@ -13,6 +13,8 @@ import logging
 import os
 from pathlib import Path
 
+from agents import Model
+
 from config import settings
 
 # LiteLLM's openrouter/ provider reads these from the process environment directly.
@@ -55,15 +57,37 @@ MODEL_MAP = {role: usable(role, name) for role, name in {
 }.items()}
 
 
-def model(name: str) -> str:
-    """Return the litellm/openrouter/<model> string for a given role.
+class RoleModel(Model):
+    """The model of a role at the moment of each call, so a change on the System
+    page takes effect without a restart."""
+
+    def __init__(self, role: str):
+        self.role = role
+
+    def __str__(self) -> str:
+        return f"litellm/openrouter/{MODEL_MAP[self.role]}"
+
+    def _now(self):
+        from agents.extensions.models.litellm_model import LitellmModel
+
+        return LitellmModel(model=f"openrouter/{MODEL_MAP[self.role]}")
+
+    async def get_response(self, *args, **kwargs):
+        return await self._now().get_response(*args, **kwargs)
+
+    def stream_response(self, *args, **kwargs):
+        return self._now().stream_response(*args, **kwargs)
+
+
+def model(name: str) -> RoleModel:
+    """The model an agent uses for a role.
 
     Raises KeyError with the valid role names if `name` isn't one of them —
     callers should never pass a raw provider/model string.
     """
     if name not in MODEL_MAP:
         raise KeyError(f"Unknown model role {name!r}; valid roles: {sorted(MODEL_MAP)}")
-    return f"litellm/openrouter/{MODEL_MAP[name]}"
+    return RoleModel(name)
 
 
 async def embed(text: str) -> list[float]:
@@ -72,7 +96,7 @@ async def embed(text: str) -> list[float]:
     Uses LiteLLM's own `aembedding()` directly rather than the Agents SDK's
     Agent/Runner (which is chat-completion-only, no embeddings support) — so the
     model string here is LiteLLM-native (`openrouter/<model>`), NOT the
-    `litellm/openrouter/<model>` prefix `model()` returns for Agents.
+    `litellm/openrouter/<model>` form `model()` stands for.
     """
     import litellm
 

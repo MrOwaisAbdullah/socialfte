@@ -22,7 +22,7 @@ def test_model_map_covers_every_role():
 
     for role in ("caption", "judgement", "vision", "embed", "free"):
         assert role in MODEL_MAP
-        assert model(role) == f"litellm/openrouter/{MODEL_MAP[role]}"
+        assert str(model(role)) == f"litellm/openrouter/{MODEL_MAP[role]}"
 
 
 def test_a_withdrawn_model_name_is_replaced():

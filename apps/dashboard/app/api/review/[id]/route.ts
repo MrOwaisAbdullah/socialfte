@@ -22,7 +22,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   // The request names its brand; a post of another brand does not exist for it.
   const [post] = await db.select().from(posts).where(and(eq(posts.id, id), eq(posts.brandId, body.brandId)));
   if (!post) return refuse('post not found', 404);
-  const [brand] = await db.select({ id: brands.id, status: brands.status, timezone: brands.timezone, caps: brands.caps }).from(brands).where(eq(brands.id, post.brandId));
+  const [brand] = await db.select({ id: brands.id, status: brands.status, timezone: brands.timezone, caps: brands.caps, posting: brands.posting }).from(brands).where(eq(brands.id, post.brandId));
   if (!brand || brand.status === 'archived') return refuse('post not found', 404);
 
   // live and not_live settle a post that may or may not have been sent.

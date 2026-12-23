@@ -15,7 +15,7 @@ export async function brandOverviews(): Promise<BrandOverview[]> {
   const { rows } = await db.execute<BrandOverview>(sql`
     SELECT b.id, COALESCE(NULLIF(b.name, ''), b.slug) AS name, b.slug, b.status, b.vertical, b.about,
       b.primary_color AS "primaryColor", b.logo_url AS "logoUrl", b.timezone, b.publishing_paused AS "publishingPaused",
-      b.target_platforms AS "targetPlatforms", COALESCE(b.voice->>'engine', 'v1') AS engine,
+      b.target_platforms AS "targetPlatforms", CASE WHEN b.target_platforms IS NULL OR b.target_platforms && ARRAY['instagram','facebook'] THEN 'v2' ELSE 'v1' END AS engine,
       p.waiting, p.scheduled, p.published, p.problems, to_char(p.next_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS "nextAt",
       (SELECT COUNT(*)::int FROM assets a WHERE a.brand_id = b.id AND a.kind = 'photo' AND a.reject_reason IS NULL) AS photos,
       (SELECT COUNT(*)::int FROM facts f WHERE f.brand_id = b.id AND (f.valid_until IS NULL OR f.valid_until > now())) AS facts,

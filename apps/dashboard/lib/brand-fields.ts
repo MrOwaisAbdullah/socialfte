@@ -30,12 +30,37 @@ function isTimeZone(value: string): boolean {
   }
 }
 
+const within = (n: unknown, low: number, high: number) => Number.isInteger(n) && (n as number) >= low && (n as number) <= high;
+const isMap = (v: unknown): v is Record<string, unknown> => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
+
+function badCaps(raw: unknown): string | null {
+  if (!isMap(raw)) return 'The daily limits are not readable.';
+  const known = [...PLATFORM_IDS, 'instagram_stories'];
+  return Object.entries(raw).every(([k, n]) => known.includes(k) && within(n, 1, 25)) ? null : 'Each daily limit must be from 1 to 25.';
+}
+
+function badPosting(raw: unknown): string | null {
+  if (!isMap(raw) || Object.keys(raw).some((k) => !['per_day', 'times', 'days', 'shapes'].includes(k))) return 'The posting schedule is not readable.';
+  const { per_day: perDay = 1, times = [], days = [1], shapes = {} } = raw;
+  if (!within(perDay, 1, 10)) return 'New posts a day must be from 1 to 10.';
+  if (!Array.isArray(times) || times.length > 25 || !times.every((t) => typeof t === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(t))) return 'Write posting times like 09:00 or 18:30.';
+  if (!Array.isArray(days) || !days.length || !days.every((d) => within(d, 1, 7))) return 'Choose at least one posting day.';
+  if (!isMap(shapes) || !Object.values(shapes).every((v) => v === 'feed' || v === 'square')) return 'Pictures can be portrait or square.';
+  return null;
+}
+
 export function parseBrandUpdate(body: unknown): { values: BrandUpdate } | { error: string } {
   if (!body || typeof body !== 'object') return { error: 'Nothing to change.' };
   const values: BrandUpdate = {};
 
   for (const [key, raw] of Object.entries(body as Record<string, unknown>)) {
-    if (key === 'publishingPaused' || key === 'aiImages' || key === 'learn' || key === 'newEngine' || key === 'showBrandMark') {
+    if (key === 'caps' || key === 'posting') {
+      const problem = key === 'caps' ? badCaps(raw) : badPosting(raw);
+      if (problem) return { error: problem };
+      values[key] = raw;
+      continue;
+    }
+    if (key === 'publishingPaused' || key === 'aiImages' || key === 'learn' || key === 'showBrandMark') {
       if (typeof raw !== 'boolean') return { error: `${key} must be true or false.` };
       values[key] = raw;
       continue;

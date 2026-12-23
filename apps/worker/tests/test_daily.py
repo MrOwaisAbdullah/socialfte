@@ -29,8 +29,8 @@ def wire(monkeypatch, briefs, draft=None):
 
 def test_only_a_brand_that_chose_it_and_posts_pictures_uses_it():
     assert daily.uses_new_engine(brand())
-    assert not daily.uses_new_engine(SimpleNamespace(voice=None, target_platforms=None))
-    assert not daily.uses_new_engine(SimpleNamespace(voice={"engine": "v2"}, target_platforms=["tiktok"]))
+    assert daily.uses_new_engine(SimpleNamespace(voice=None, target_platforms=None))
+    assert not daily.uses_new_engine(SimpleNamespace(voice=None, target_platforms=["tiktok"]))
 
 
 @pytest.mark.asyncio
