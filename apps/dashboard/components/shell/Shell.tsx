@@ -12,7 +12,8 @@ import {
 import { api, setPageBrand } from '@/lib/api';
 import type { BrandOverview } from '@/lib/overview';
 import { colorOf, deep, inkOn } from '@/lib/when';
-import { Button, Count, Dialog, Loading } from '@/components/ui';
+import { FrameSkeleton } from '@/components/Skeleton';
+import { Button, Count, Dialog } from '@/components/ui';
 import BrandMark from './BrandMark';
 
 type Data = { current: string; brands: BrandOverview[] };
@@ -111,15 +112,12 @@ export default function Shell({ initial, children }: { initial: Data | null; chi
   );
 
   if (!value || !known) {
+    if (!failed && !data) return <FrameSkeleton />;
     return (
       <main id="main" className="mx-auto flex max-w-md flex-col items-start gap-4 px-4 pt-24">
-        {failed || data ? (
-          <>
-            <h1 className="text-2xl font-semibold">The dashboard cannot load your brands</h1>
-            <p className="text-sm text-muted">{failed || 'The chosen brand was not found.'} If this stays, check that the database is running and DATABASE_URL is set.</p>
-            <Button onClick={reload}>Try again</Button>
-          </>
-        ) : <Loading what="your brands" />}
+        <h1 className="text-2xl font-semibold">The dashboard cannot load your brands</h1>
+        <p className="text-sm text-muted">{failed || 'The chosen brand was not found.'} If this stays, check that the database is running and DATABASE_URL is set.</p>
+        <Button onClick={reload}>Try again</Button>
       </main>
     );
   }

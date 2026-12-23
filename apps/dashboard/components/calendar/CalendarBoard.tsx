@@ -6,7 +6,8 @@ import { FormEvent, useCallback, useEffect, useState } from 'react';
 import { ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 import { useShell } from '@/components/shell/Shell';
 import Thumb from '@/components/Thumb';
-import { Button, ButtonLink, Dialog, Empty, Field, INPUT, Loading, PageHead, Problem, StateTag } from '@/components/ui';
+import { WeekSkeleton } from '@/components/Skeleton';
+import { Button, ButtonLink, Dialog, Empty, Field, INPUT, PageHead, Problem, StateTag } from '@/components/ui';
 import { api } from '@/lib/api';
 import { formatName, platformName } from '@/lib/platforms';
 import { fromZone, partsIn } from '@/lib/zone';
@@ -78,7 +79,7 @@ export default function CalendarBoard() {
         {start !== mondayOf(today) && <Button kind="plain" onClick={() => setStart(mondayOf(today))}>This week</Button>}
       </div>
       {error && <Problem>{error}</Problem>}
-      {!week && !error && <Loading what="the week" />}
+      {!week && !error && <WeekSkeleton />}
       {week && days.every((d) => d.posts.length === 0) && (
         <Empty title="Nothing is planned this week" action={brand.waiting > 0 && <ButtonLink href="/review">Review posts</ButtonLink>}>
           {brand.waiting > 0 ? `${brand.waiting} ${brand.waiting === 1 ? 'post is' : 'posts are'} waiting for review. Choose a time when you approve one, and it shows up here.` : 'Press the plus on a day to put a post there.'}

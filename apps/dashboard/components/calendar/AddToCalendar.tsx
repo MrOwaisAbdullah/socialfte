@@ -5,7 +5,8 @@
 import { useEffect, useState } from 'react';
 import { useShell } from '@/components/shell/Shell';
 import Thumb from '@/components/Thumb';
-import { Button, Dialog, Field, INPUT, Loading, StateTag } from '@/components/ui';
+import { RowsSkeleton } from '@/components/Skeleton';
+import { Button, Dialog, Field, INPUT, StateTag } from '@/components/ui';
 import { api } from '@/lib/api';
 import { PLATFORMS, platformName } from '@/lib/platforms';
 import { when } from '@/lib/when';
@@ -59,7 +60,7 @@ export default function AddToCalendar({ date, onClose, onAdded }: { date: string
         <Field label="Platform"><select value={platform} onChange={(e) => setPlatform(e.target.value)} className={INPUT}>{targets.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></Field>
         <Field label="Time"><input type="time" required value={time} onChange={(e) => setTime(e.target.value || '18:00')} className={INPUT} /></Field>
       </div>
-      {!lists ? <Loading what="posts" /> : (
+      {!lists ? <RowsSkeleton what="posts" count={3} picture /> : (
         <div className="flex flex-col gap-5">
           <section><h3 className="font-semibold">Made for {platformName(platform)}</h3>
             {lists.own.length ? <ul className="divide-y divide-line">{lists.own.map((p) => row(p, false))}</ul> : <p className="mt-1 text-sm text-muted">Nothing is waiting for this platform.</p>}</section>

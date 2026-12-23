@@ -5,7 +5,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useShell } from '@/components/shell/Shell';
 import Thumb from '@/components/Thumb';
-import { Button, Empty, Loading, PageHead, Problem, Tabs } from '@/components/ui';
+import { PostSkeleton } from '@/components/Skeleton';
+import { Button, Empty, PageHead, Problem, Tabs } from '@/components/ui';
 import { api } from '@/lib/api';
 import { day } from '@/lib/when';
 
@@ -56,7 +57,7 @@ export default function IdeasPage() {
       <PageHead title="Photo ideas" intro="Ways to post about one of your photos. Drafts are made from the ideas you approve." action={<Button busy={making} onClick={make}>{making ? 'Making ideas' : 'Make new ideas'}</Button>} />
       <Tabs label="Which ideas" value={state} onChange={setState} items={[{ id: 'draft', label: 'To decide' }, { id: 'approved', label: 'Approved' }, { id: 'used', label: 'Used' }, { id: 'rejected', label: 'Rejected' }]} />
       {error && <Problem>{error}</Problem>}
-      {!ideas && !error && <Loading what="ideas" />}
+      {!ideas && !error && <PostSkeleton what="ideas" count={2} shape="aspect-square" />}
       {ideas?.length === 0 && <Empty title="No ideas here">{EMPTY[state]}</Empty>}
       <ul className="flex flex-col gap-4">
         {ideas?.map((idea) => (

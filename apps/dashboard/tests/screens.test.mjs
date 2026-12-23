@@ -81,7 +81,10 @@ before(async () => {
 });
 after(() => browser?.close());
 
-async function open(path, { width = 1366, brand = ONE } = {}) {
+/** `hold` keeps every answer back until release() is called, as a slow server would. */
+async function open(path, { width = 1366, brand = ONE, hold = false } = {}) {
+  let release = () => {};
+  const gate = hold ? new Promise((resolve) => { release = resolve; }) : null;
   const context = await browser.createBrowserContext();
   const page = await context.newPage();
   await page.setViewport({ width, height: width < 600 ? 780 : 690 });
@@ -91,7 +94,7 @@ async function open(path, { width = 1366, brand = ONE } = {}) {
   page.on('pageerror', (e) => state.errors.push(String(e)));
   page.on('console', (m) => m.type() === 'error' && state.errors.push(m.text()));
   await page.setRequestInterception(true);
-  page.on('request', (request) => {
+  page.on('request', async (request) => {
     const url = new URL(request.url());
     if (url.href.startsWith(VIDEO)) {
       // In parts, as storage does. Without that a browser cannot jump to a later frame.
@@ -101,12 +104,13 @@ async function open(path, { width = 1366, brand = ONE } = {}) {
       return request.respond({ status: 206, contentType: 'video/mp4', headers: { 'accept-ranges': 'bytes', 'content-range': `bytes ${from}-${end}/${file.length}` }, body: file.subarray(Number(from), end + 1) });
     }
     if (!url.pathname.startsWith('/api/')) return request.continue();
+    if (gate && url.pathname !== '/api/brands/overview') await gate;
     let body = null;
     try { body = JSON.parse(request.postData() ?? 'null'); } catch { /* a file */ }
     request.respond({ contentType: 'application/json', body: JSON.stringify(answer(state, request.method(), url.pathname, url.searchParams, request.headers(), body)) });
   });
-  await page.goto(BASE + path, { waitUntil: 'networkidle0' });
-  return { page, state, done: () => context.close() };
+  await page.goto(BASE + path, { waitUntil: hold ? 'domcontentloaded' : 'networkidle0' });
+  return { page, state, release, done: () => context.close() };
 }
 const shot = (page, name) => process.env.SHOTS && page.screenshot({ path: `${process.env.SHOTS}/${name}.png`, fullPage: false });
 const press = async (page, text, scope = '') => {
@@ -146,6 +150,20 @@ for (const width of [1366, 375]) {
       await done();
     });
   }
+}
+
+for (const path of SCREENS.filter((p) => p !== '/brands/new')) {
+  test(`${path} holds its place while it loads`, { skip }, async () => {
+    const { page, release, done } = await open(path, { hold: true });
+    // The page's own shapes, not those of the window around it.
+    await page.waitForSelector('[data-skeleton]:not([data-skeleton="the page"])', { timeout: 8000 });
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    await shot(page, `loading-${path.slice(1) || 'home'}`);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth));
+    release();
+    await page.waitForFunction(() => !document.querySelector('[data-skeleton]'), { timeout: 5000 });
+    await done();
+  });
 }
 
 test('approving uses the planned time, names the brand, and can be undone', { skip }, async () => {

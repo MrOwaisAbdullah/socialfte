@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import ScheduleEditor from '@/components/ScheduleEditor';
 import { useShell } from '@/components/shell/Shell';
-import { Button, Loading, PageHead, Tag } from '@/components/ui';
+import { RowsSkeleton } from '@/components/Skeleton';
+import { Button, PageHead, Tag } from '@/components/ui';
 import { api } from '@/lib/api';
 import { KNOWN, TRIALS } from '@/lib/automations';
 import { when } from '@/lib/when';
@@ -80,7 +81,7 @@ export default function AutomationsPage() {
           <Button kind="plain" className="mt-3" onClick={load}>Try again</Button>
         </div>
       )}
-      {!jobs && !error && <Loading what="automations" />}
+      {!jobs && !error && <RowsSkeleton what="automations" count={8} />}
       {jobs && (
         <>
           <ul className={list}>{jobs.filter((j) => !TRIALS[j.id]).sort((a, b) => place(a) - place(b)).map((j) => row(j, KNOWN[j.id] ?? [j.name, '']))}</ul>

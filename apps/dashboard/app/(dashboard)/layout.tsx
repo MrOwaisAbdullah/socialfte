@@ -1,4 +1,6 @@
+import { Suspense } from 'react';
 import { cookies } from 'next/headers';
+import { FrameSkeleton } from '@/components/Skeleton';
 import Shell from '@/components/shell/Shell';
 import { currentBrandId } from '@/lib/brand';
 import { brandOverviews } from '@/lib/overview';
@@ -16,6 +18,11 @@ async function brandData() {
   }
 }
 
-export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
+async function Loaded({ children }: { children: React.ReactNode }) {
   return <Shell initial={await brandData()}>{children}</Shell>;
+}
+
+// The frame is sent at once and the brands follow, so a slow database is never a blank page.
+export default function DashboardLayout({ children }: { children: React.ReactNode }) {
+  return <Suspense fallback={<FrameSkeleton />}><Loaded>{children}</Loaded></Suspense>;
 }

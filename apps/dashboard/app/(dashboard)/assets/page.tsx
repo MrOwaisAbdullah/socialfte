@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Upload } from 'lucide-react';
 import { useShell } from '@/components/shell/Shell';
 import Thumb from '@/components/Thumb';
+import { TilesSkeleton } from '@/components/Skeleton';
 import { Button, Dialog, Empty, Loading, PageHead, Problem, Tag } from '@/components/ui';
 import { api } from '@/lib/api';
 import { PHOTOS_NEEDED } from '@/lib/setup-steps';
@@ -104,7 +105,7 @@ export default function PhotosPage() {
         </div>
       )}
       {error && <Problem>{error}</Problem>}
-      {!assets && !error && <Loading what="photos" />}
+      {!assets && !error && <TilesSkeleton what="photos" shape="aspect-square" />}
       {assets?.length === 0 && waiting === 0 && <Empty title="No photos yet">Add at least {PHOTOS_NEEDED} to start. Each photo is used again only after 10 other posts, so more photos mean more variety.</Empty>}
       <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
         {assets?.map((asset) => (

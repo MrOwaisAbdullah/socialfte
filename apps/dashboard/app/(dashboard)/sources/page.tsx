@@ -2,7 +2,8 @@
 
 import { FormEvent, useCallback, useEffect, useState } from 'react';
 import { useShell } from '@/components/shell/Shell';
-import { Button, Dialog, Empty, Field, INPUT, Loading, PageHead, Problem, Tag, type Tone } from '@/components/ui';
+import { RowsSkeleton } from '@/components/Skeleton';
+import { Button, Dialog, Empty, Field, INPUT, PageHead, Problem, Tag, type Tone } from '@/components/ui';
 import { api } from '@/lib/api';
 import { TRUST } from '@/lib/source-fields';
 import { day } from '@/lib/when';
@@ -57,7 +58,7 @@ export default function SourcesPage() {
     <div className="flex flex-col gap-5">
       <PageHead title="News sources" intro="Only needed for posts about news or statistics. Such a post needs one original, or two different sites telling the same story. News older than 7 days is not used." action={<Button onClick={open}>Add a source</Button>} />
       {error && <Problem>{error}</Problem>}
-      {!list && !error && <Loading what="sources" />}
+      {!list && !error && <RowsSkeleton what="sources" count={3} />}
       {list?.length === 0 && <Empty title="No sources yet" action={<Button kind="plain" onClick={open}>Add a web page</Button>}>Most brands do not need any. Without them, no news or statistics posts are planned.</Empty>}
       {list && list.length > 0 && (
         <ul className="divide-y divide-line rounded-xl border border-line bg-light">

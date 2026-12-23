@@ -3,7 +3,8 @@
 import { useEffect, useState } from 'react';
 import type { PostResult } from '@/app/api/results/route';
 import { useShell } from '@/components/shell/Shell';
-import { ButtonLink, Empty, Loading, PageHead, Panel, Problem } from '@/components/ui';
+import { PanelSkeleton, RowsSkeleton } from '@/components/Skeleton';
+import { ButtonLink, Empty, PageHead, Panel, Problem } from '@/components/ui';
 import Thumb from '@/components/Thumb';
 import { api } from '@/lib/api';
 import { formatName, platformName } from '@/lib/platforms';
@@ -28,7 +29,7 @@ export default function ResultsPage() {
     <div className="flex flex-col gap-6">
       <PageHead title="Results" intro="How published posts did. The numbers come from each platform every 6 hours." />
       {error && <Problem>{error}</Problem>}
-      {!data && !error && <Loading what="results" />}
+      {!data && !error && <><PanelSkeleton what="what has worked" /><RowsSkeleton what="results" picture /></>}
       {data && data.posts.length === 0 && (
         <Empty title="No results yet" action={<ButtonLink href="/review" kind="plain">Go to review</ButtonLink>}>
           Results appear here a few hours after {brand.name}&apos;s first post goes out.

@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Check, Circle } from 'lucide-react';
 import type { Item } from '@/components/review/DraftCard';
 import { useShell } from '@/components/shell/Shell';
+import { RowsSkeleton, TilesSkeleton } from '@/components/Skeleton';
 import { Button, ButtonLink, Empty, PageHead, Panel } from '@/components/ui';
 import Thumb from '@/components/Thumb';
 import { api } from '@/lib/api';
@@ -19,6 +20,7 @@ export default function HomePage() {
   const { brand, reload, toast } = useShell();
   const [waiting, setWaiting] = useState<Item[]>([]);
   const [next, setNext] = useState<Item[]>([]);
+  const [loaded, setLoaded] = useState(false);
   // Set when drafts are asked for, until a newer outcome than the one before arrives.
   const [asked, setAsked] = useState<{ before: string | undefined } | null>(null);
 
@@ -27,6 +29,7 @@ export default function HomePage() {
       api<{ items: Item[] }>('/api/review?state=review'), api<{ items: Item[] }>('/api/review?state=approved'),
     ]);
     if (a.ok) setWaiting(a.data.items.filter((i) => !i.isTest));
+    setLoaded(true);
     if (b.ok) setNext(b.data.items.filter((i) => i.scheduledAt).slice(0, 5));
   }, []);
   useEffect(() => {
@@ -93,6 +96,7 @@ export default function HomePage() {
         </ul>
       )}
 
+      {!loaded && brand.waiting > 0 && <TilesSkeleton what="posts to review" count={Math.min(brand.waiting, 4)} columns="sm:grid-cols-4" />}
       {waiting.length > 0 && (
         <section aria-label="Waiting for you">
           <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -126,6 +130,7 @@ export default function HomePage() {
         </Panel>
       )}
 
+      {!loaded && brand.scheduled > 0 && <RowsSkeleton what="what goes out next" count={Math.min(brand.scheduled, 3)} picture />}
       {next.length > 0 ? (
         <Panel title="Going out next" action={<ButtonLink href="/calendar" kind="plain">Open calendar</ButtonLink>}>
           <ul className="flex flex-col divide-y divide-line">

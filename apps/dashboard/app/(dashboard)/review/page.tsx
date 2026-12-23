@@ -4,7 +4,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import DraftCard, { type Item } from '@/components/review/DraftCard';
 import { useShell } from '@/components/shell/Shell';
-import { Button, ButtonLink, Empty, Loading, PageHead, Problem, Tabs } from '@/components/ui';
+import { PostSkeleton } from '@/components/Skeleton';
+import { Button, ButtonLink, Empty, PageHead, Problem, Tabs } from '@/components/ui';
 import Thumb from '@/components/Thumb';
 import { api } from '@/lib/api';
 import { formatName, platformName } from '@/lib/platforms';
@@ -84,7 +85,7 @@ export default function ReviewPage() {
         ...(data?.counts.publish_unknown || state === 'publish_unknown' ? [tab('publish_unknown', 'Check if live')] : []),
       ]} />
       {error && <Problem>{error}</Problem>}
-      {!data && !error && <Loading what="posts" />}
+      {!data && !error && <PostSkeleton what="posts" strip />}
       {data?.items.length === 0 && (
         <Empty title={EMPTY[state][0]} action={state === 'review' && <ButtonLink href="/" kind="plain">Go to Home</ButtonLink>}>{EMPTY[state][1]}</Empty>
       )}

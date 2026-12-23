@@ -3,6 +3,7 @@
 // What needs attention across every brand, and the switch that stops them all.
 import { useCallback, useEffect, useState } from 'react';
 import { useShell } from '@/components/shell/Shell';
+import { PanelSkeleton } from '@/components/Skeleton';
 import { Button } from '@/components/ui';
 import { api } from '@/lib/api';
 
@@ -11,14 +12,17 @@ type State = { problems: string[]; spentUsd: number; allPaused: boolean };
 export default function Health() {
   const { ask, toast, reload } = useShell();
   const [state, setState] = useState<State | null>(null);
+  const [failed, setFailed] = useState(false);
   const load = useCallback(async () => {
     const reply = await api<State>('/api/health');
     if (reply.ok) setState(reply.data);
+    setFailed(!reply.ok);
   }, []);
   useEffect(() => {
     load();
   }, [load]);
-  if (!state) return null;
+  if (failed) return null; // the brands below still say how each one is
+  if (!state) return <PanelSkeleton what="what needs attention" />;
 
   async function pause() {
     const paused = !state!.allPaused;

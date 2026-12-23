@@ -36,3 +36,15 @@ html {
   scrollbar-width: thin;
   scrollbar-color: rgb(255 255 255 / 0.3) transparent;
 }
+
+/* Shapes that stand in for content. They wait a moment first, so a quick answer shows no flicker. */
+.skeleton {
+  background: #dfe5e9;
+  animation: skeleton-in 0.2s 0.12s both, skeleton-breathe 1.6s 0.4s ease-in-out infinite;
+}
+@keyframes skeleton-in {
+  from { opacity: 0; }
+}
+@keyframes skeleton-breathe {
+  50% { opacity: 0.45; }
+}

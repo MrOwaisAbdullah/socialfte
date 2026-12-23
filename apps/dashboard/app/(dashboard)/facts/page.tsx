@@ -2,7 +2,8 @@
 
 import { FormEvent, useCallback, useEffect, useState } from 'react';
 import { useShell } from '@/components/shell/Shell';
-import { Button, Dialog, Empty, Field, INPUT, Loading, PageHead, Problem } from '@/components/ui';
+import { RowsSkeleton } from '@/components/Skeleton';
+import { Button, Dialog, Empty, Field, INPUT, PageHead, Problem } from '@/components/ui';
 import { api } from '@/lib/api';
 import { FACT_KINDS } from '@/lib/fact-fields';
 import { day } from '@/lib/when';
@@ -63,7 +64,7 @@ export default function FactsPage() {
     <div className="flex flex-col gap-5">
       <PageHead title="Prices and facts" intro={`Posts for ${brand.name} may only state prices, offers and results written here. Anything else is left out or marked for you to check.`} action={<Button onClick={() => start('price')}>Add a fact</Button>} />
       {error && <Problem>{error}</Problem>}
-      {!facts && !error && <Loading what="facts" />}
+      {!facts && !error && <RowsSkeleton what="facts" />}
       {facts && current.length === 0 && <Empty title="No facts yet" action={<Button kind="plain" onClick={() => start('price')}>Add a price</Button>}>Start with the prices of your three best sellers. Write each the way you would say it to a customer.</Empty>}
       {FACT_KINDS.filter((kind) => current.some((f) => f.kind === kind)).map((kind) => (
         <section key={kind} aria-label={KINDS[kind].plural}>

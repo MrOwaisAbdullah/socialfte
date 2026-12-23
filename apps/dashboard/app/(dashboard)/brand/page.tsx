@@ -7,7 +7,8 @@ import AgentKeys from '@/components/brands/AgentKeys';
 import { Colors, Language, LineOfBusiness, LogoPicker, TimeZone, TypeStyle } from '@/components/brands/fields';
 import Sample from '@/components/brands/Sample';
 import { useShell } from '@/components/shell/Shell';
-import { Button, Check, Field, INPUT, Loading, PageHead, Panel, Problem } from '@/components/ui';
+import { FormSkeleton } from '@/components/Skeleton';
+import { Button, Check, Field, INPUT, PageHead, Panel, Problem } from '@/components/ui';
 import { api } from '@/lib/api';
 import { pairOf } from '@/lib/brand-fields';
 import { PLATFORMS } from '@/lib/platforms';
@@ -67,7 +68,7 @@ export default function BrandPage() {
   };
 
   if (error) return <Problem>{error}</Problem>;
-  if (!brand) return <Loading what="the settings" />;
+  if (!brand) return <FormSkeleton what="the settings" />;
 
   const input = (key: string, more: React.ComponentProps<'input'> = {}) => <input value={text(key)} onChange={(e) => set({ [key]: e.target.value })} className={INPUT} {...more} />;
   /** The save row of one part. It wakes up when something in that part changed. */

@@ -4,7 +4,8 @@ import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { useShell } from '@/components/shell/Shell';
 import Thumb, { isVideo, Player } from '@/components/Thumb';
-import { Button, ButtonLink, Dialog, Empty, INPUT, Loading, PageHead, Problem, StateTag, Tabs, Tag } from '@/components/ui';
+import { TilesSkeleton } from '@/components/Skeleton';
+import { Button, ButtonLink, Dialog, Empty, INPUT, PageHead, Problem, StateTag, Tabs, Tag } from '@/components/ui';
 import { api } from '@/lib/api';
 import { formatName, PLATFORMS, platformName } from '@/lib/platforms';
 import { canMove } from '@/lib/post-states';
@@ -123,7 +124,7 @@ export default function PostsPage() {
       )}
 
       {error && <Problem>{error}</Problem>}
-      {!posts && !error && <Loading what="posts" />}
+      {!posts && !error && <TilesSkeleton what="posts" />}
       {posts && visible.length === 0 && (
         <Empty title={show === 'all' && !platform ? 'No posts yet' : 'No posts here'} action={show === 'all' && !platform && <ButtonLink href="/" kind="plain">Go to Home</ButtonLink>}>
           {show === 'all' && !platform ? 'Make the first drafts from Home.' : 'Choose another tab or platform.'}

@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { useShell } from '@/components/shell/Shell';
-import { Button, Empty, Loading, PageHead, Problem } from '@/components/ui';
+import { RowsSkeleton } from '@/components/Skeleton';
+import { Button, Empty, PageHead, Problem } from '@/components/ui';
 import { api } from '@/lib/api';
 
 type Entry = { actor: string; action: string; subjectId: string | null; createdAt: string; payload: Record<string, unknown> | null };
@@ -59,7 +60,7 @@ export default function ActivityPage() {
         </section>
       ))}
       {!busy && !error && entries.length === 0 && <Empty title="Nothing has happened yet">Actions show up here as they happen.</Empty>}
-      {busy && <Loading what="the log" />}
+      {busy && <RowsSkeleton what="the log" count={8} />}
       {more && !busy && <div><Button kind="plain" onClick={() => load(entries.length)}>Show older</Button></div>}
     </div>
   );
