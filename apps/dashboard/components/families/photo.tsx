@@ -2,6 +2,7 @@
 import { ICONS } from '@/lib/design/icons';
 import { resolveAspect } from '../templates/aspect';
 import { Badge, Canvas, Eyebrow, Footer, Headline, Mark, Photo, Support, fitSize, headingWeight, look, type FamilyProps } from './parts';
+import { Words, by } from './setting';
 
 const size = (p: FamilyProps) => resolveAspect(p.aspect ?? 'feed');
 
@@ -106,6 +107,7 @@ export function SplitPanel(p: FamilyProps) {
   const l = look(p, 'deep');
   const { width, height } = size(p);
   const bleed = p.aspect === 'reel' ? 220 : p.aspect === 'square' ? 60 : 72;
+  const square = p.aspect === 'square'; // too short for a badge below the words
   return (
     <Canvas p={p} l={l} width={width} height={height}>
       <div style={{ flex: '1 1 0', minHeight: 0, display: 'flex', gap: 44, marginInlineEnd: -72, marginTop: -bleed }}>
@@ -113,13 +115,15 @@ export function SplitPanel(p: FamilyProps) {
           <Mark l={l} />
           <div style={{ display: 'flex', flexDirection: 'column', gap: 30 }}>
             <Eyebrow text={p.eyebrow} l={l} />
-            <Headline p={p} l={l} size={l.urdu ? 72 : 88} />
-            <Support text={p.support} l={l} style={{ fontSize: 32 }} />
+            <Words p={p} l={l} width={462} height={by(p, 470, 330, 640)} max={by(p, 150, 108, 170)} maxLines={5} vary={1.5} />
+            <Support text={p.support} l={l} style={{ fontSize: 34 }} />
           </div>
-          <Badge value={p.badge} label={p.badgeLabel} l={l} />
+          {!square && <Badge value={p.badge} label={p.badgeLabel} l={l} />}
           <span />
         </div>
-        <Photo src={p.imageUrl} focus={p.focus} radius="0 0 0 220px" style={{ flex: 1 }} />
+        <Photo src={p.imageUrl} focus={p.focus} radius="0 0 0 220px" style={{ flex: 1 }}>
+          {square && <Badge value={p.badge} label={p.badgeLabel} l={l} style={{ position: 'absolute', right: 56, bottom: 40 }} />}
+        </Photo>
       </div>
       <Footer cta={p.cta} l={l} rule={false} />
     </Canvas>
@@ -188,6 +192,7 @@ export function SpecGrid(p: FamilyProps) {
   const points = (p.points ?? []).filter(Boolean).slice(0, 6);
   return (
     <Canvas p={p} l={l} {...size(p)}>
+      <Mark l={l} />
       <Photo src={p.imageUrl} focus={p.focus} />
       <Eyebrow text={p.eyebrow} l={l} />
       <Headline p={p} l={l} size={l.urdu ? 72 : 80} />

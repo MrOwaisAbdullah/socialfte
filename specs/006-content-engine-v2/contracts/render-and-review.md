@@ -61,6 +61,23 @@ One JSON file read by dashboard, worker and video code: `packages/templates/regi
 
 Existing templates map into families 1, 2, 3, 10, 11, 12 and 14. Weak ones are retired.
 
+Added in December 2026. The registry (`packages/templates/registry.json`) is the full list.
+
+| Family | Carries | Photo |
+|---|---|---|
+| Poster | 3 to 7 words as large as the page allows | None |
+| Number poster | A figure that fills the page | None |
+| Versus | Two halves, matching rows | None |
+| Myth, crossed out | The myth struck through, the fact below | None |
+| Bands | 3 to 5 steps, one coloured band each | None |
+| Speech | A customer's words in a speech bubble | None |
+| Chat | A customer's question and the answer | None |
+| Photo trio | Three photos of one thing | Required, at least 2 |
+| Ticket | A saving or a price, as a ticket | None |
+| Tiles | Photo and words in a grid | Required |
+| Strips | Full photo, each line on its own strip | Required |
+| Front page | News set as a newspaper | Optional |
+
 ### Design rules for all layouts
 
 - One focal point. Headline at least three times the size of supporting text.
@@ -78,8 +95,23 @@ differ.
 
 1. Remove layouts that cannot carry the content, photo, script or format.
 2. Remove those that break repeat limits.
-3. Score the rest: content fit 40, photo fit 30, time since last use 20, results 10.
-4. Choose at random among the top three, weighted by score. Store the scores and seed.
+3. Score the rest: whether the photo shows the subject, time since last use, whether the last two
+   posts were built the same way, an amount on record that can be the picture, and what this
+   brand's reviewer and readers thought of the layout.
+4. Choose at random among the top three, the better ones more often. Store the scores and seed.
+
+### Making and comparing two designs
+
+1. The writer proposes eight headlines. Those that break a rule or repeat a recent one are
+   dropped, and a second model puts the rest in order.
+2. Two finished designs are made, each with its own layout, colours and headline. A design that
+   fails its measurements is replaced, at most twice.
+3. The vision model sees both together, in a random order, scores each and names the better one.
+4. A winner that scores below 3.5 gets one repair and is compared with its repair.
+5. The scores are stored with the picture. A person still approves every post.
+
+If the vision model is not available the first design is used. If only one design can be made, it
+is used.
 
 ## 3. Render request
 

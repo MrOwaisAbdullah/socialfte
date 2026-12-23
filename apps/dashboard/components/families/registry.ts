@@ -2,7 +2,9 @@
 // templates in packages/templates/registry.json.
 import type { ComponentType } from 'react';
 import { CircleWindow, FramedProduct, Magazine, PhotoHero, PricePlate, ScreenFrame, ShapeWindow, SpecGrid, SplitPanel } from './photo';
-import { BigNumber, CarouselBody, CarouselCover, CarouselEnd, Checklist, Comparison, MythFact, NewsCard, QuoteCard, TypeLed } from './type';
+import { CarouselBody, CarouselCover, CarouselEnd } from './carousel';
+import { BigNumber, Checklist, Comparison, MythFact, NewsCard, QuoteCard, TypeLed } from './type';
+import { Bands, Chat, FrontPage, MythStrike, NumberPoster, PhotoTrio, Poster, Speech, Strips, Ticket, Tiles, Versus } from './poster';
 import type { FamilyProps } from './parts';
 
 type Entry = { Component: ComponentType<FamilyProps>; requiredProps: string[] };
@@ -31,4 +33,16 @@ export const FAMILY_REGISTRY: Record<string, Entry> = {
   carousel_cover: family(CarouselCover),
   carousel_body: family(CarouselBody),
   carousel_end: family(CarouselEnd, 'cta'),
+  poster: family(Poster),
+  number_poster: family(NumberPoster, 'number', 'source'),
+  versus: family(Versus, 'leftTitle', 'rightTitle', 'left', 'right'),
+  myth_strike: family(MythStrike, 'support'),
+  bands: family(Bands, 'points'),
+  speech: family(Speech, 'attribution'),
+  chat: family(Chat, 'support'),
+  photo_trio: family(PhotoTrio, 'imageUrl', 'gallery'),
+  ticket: family(Ticket),
+  tiles: family(Tiles, 'imageUrl'),
+  strips: family(Strips, 'imageUrl'),
+  front_page: family(FrontPage, 'source'),
 };

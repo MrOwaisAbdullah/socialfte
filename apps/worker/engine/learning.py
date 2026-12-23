@@ -9,6 +9,7 @@ from db.models import Brief, ContentPillar, DraftVersion, Metric, Post, ReviewDe
 MIN_RESULTS = 20  # published posts with numbers before results change the plan
 EXPLORE = 0.2  # this much of every plan ignores what has worked so far
 LAYOUT_PENALTY, MAX_PENALTY = 10, 30
+MIN_DECISIONS, LIKED = 3, 12  # decisions on a layout before they count, and the most points they add
 RECENT = 40
 
 REASON_NOTES = {
@@ -41,6 +42,36 @@ def layout_penalties(rejections: list[tuple[str, str]]) -> dict[str, int]:
     return {layout: min(MAX_PENALTY, LAYOUT_PENALTY * n) for layout, n in counts.items()}
 
 
+def layout_points(decisions: list[tuple[str, str]]) -> dict[str, float]:
+    """`decisions` are (layout, decision). A layout approved more often than this brand's
+    usual gains up to LIKED points."""
+    decisions = [(layout, decision) for layout, decision in decisions if layout and decision in ("approve", "reject")]
+    if not decisions:
+        return {}
+    usual = sum(decision == "approve" for _, decision in decisions) / len(decisions)
+    points = {}
+    for layout in {name for name, _ in decisions}:
+        own = [decision == "approve" for name, decision in decisions if name == layout]
+        if len(own) >= MIN_DECISIONS and (better := sum(own) / len(own) - usual) > 0:
+            points[layout] = round(LIKED * better, 1)
+    return points
+
+
+def reader_points(results: list[tuple[str, float]]) -> dict[str, float]:
+    """`results` are (layout, engagement rate), one per published post. Up to LIKED points
+    either way for a layout that does better or worse with readers than the brand's average."""
+    results = [(layout, rate) for layout, rate in results if layout]
+    overall = sum(rate for _, rate in results) / len(results) if results else 0
+    if len(results) < MIN_RESULTS or overall <= 0:
+        return {}
+    points = {}
+    for layout in {name for name, _ in results}:
+        own = [rate for name, rate in results if name == layout]
+        if len(own) >= MIN_DECISIONS:
+            points[layout] = round(LIKED * max(-1.0, min(1.0, sum(own) / len(own) / overall - 1)), 1)
+    return points
+
+
 def adjusted_shares(base: dict[str, float], results: list[tuple[str, float]]) -> dict[str, float]:
     """`results` are (pillar, engagement rate), one per published post."""
     results = [(name, rate) for name, rate in results if name in base]
@@ -67,7 +98,7 @@ def _headline(content: dict) -> str:
 
 
 async def lessons(session, brand_id) -> tuple[str, dict[str, int]]:
-    """(notes for the writer, points taken off layouts)."""
+    """(notes for the writer, points taken off layouts). A layout people like has points below zero."""
     rows = (await session.execute(
         select(ReviewDecision.decision, ReviewDecision.reason_code, ReviewDecision.note, DraftVersion.layout_family)
         .join(DraftVersion, ReviewDecision.draft_version_id == DraftVersion.id)
@@ -81,14 +112,18 @@ async def lessons(session, brand_id) -> tuple[str, dict[str, int]]:
         first = await session.scalar(select(DraftVersion.content).where(
             DraftVersion.post_id == version.post_id, DraftVersion.version == 1))
         edits.append((_headline(first or {}), _headline(version.content)))
-    return (writer_notes([(d, c, n) for d, c, n, _ in rows], edits),
-            layout_penalties([(layout, code) for decision, code, _, layout in rows if decision == "reject"]))
+    points: Counter = Counter(layout_penalties([(layout, code) for decision, code, _, layout in rows if decision == "reject"]))
+    for liked in (layout_points([(layout, decision) for decision, _, _, layout in rows]),
+                  reader_points(await _results(session, brand_id, DraftVersion.layout_family))):
+        for layout, gained in liked.items():
+            points[layout] -= gained
+    return writer_notes([(d, c, n) for d, c, n, _ in rows], edits), dict(points)
 
 
-async def pillar_results(session, brand_id) -> list[tuple[str, float]]:
-    """One (pillar, rate) per published post that has numbers, the latest taken."""
+async def _results(session, brand_id, label) -> list[tuple[str, float]]:
+    """One (label, rate) per published post that has numbers, the latest taken."""
     rows = (await session.execute(
-        select(Post.id, ContentPillar.name, Metric)
+        select(Post.id, label, Metric)
         .join(Metric, Metric.post_id == Post.id)
         .join(DraftVersion, DraftVersion.post_id == Post.id)
         .join(Brief, Brief.id == DraftVersion.content["brief_id"].astext.cast(Brief.id.type))
@@ -97,3 +132,7 @@ async def pillar_results(session, brand_id) -> list[tuple[str, float]]:
         .order_by(Metric.collected_at))).all()
     latest = {post_id: (name, engagement(metric)) for post_id, name, metric in rows}
     return [(name, rate) for name, rate in latest.values() if rate is not None]
+
+
+async def pillar_results(session, brand_id) -> list[tuple[str, float]]:
+    return await _results(session, brand_id, ContentPillar.name)

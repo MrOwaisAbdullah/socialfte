@@ -7,7 +7,7 @@ import random
 import uuid
 from datetime import datetime, timedelta, timezone
 
-from agents import Agent, Runner
+from agents import Agent, ModelSettings, Runner
 from pydantic import BaseModel
 from sqlalchemy import select
 
@@ -61,7 +61,8 @@ class Script(BaseModel):
     claims: list[writer.Claim]
 
 
-script_agent = Agent(name="Reel writer", instructions=load_prompt("reel.md"), model=model("caption"), output_type=Script)
+script_agent = Agent(name="Reel writer", instructions=load_prompt("reel.md"), model=model("caption"), output_type=Script,
+                     model_settings=ModelSettings(max_tokens=5000))
 
 
 def pick_motion(recent: list) -> str:
@@ -77,18 +78,6 @@ async def recent_motions(session, brand_id) -> list[str]:
         .where(DraftVersion.brand_id == brand_id, DraftVersion.layout_family == "scene_reel")
         .order_by(DraftVersion.created_at.desc()).limit(40))
     return [name for name in rows.scalars() if name]
-
-
-def more_photos(assets: list, photo, topic: str) -> list:
-    """Up to two other photos of the same thing, so the camera has more than one to look at."""
-    piece = (photo.piece or "").strip().lower() if photo else ""
-    if not piece:
-        return []
-    others = [a for a in assets if a.id != photo.id and (a.piece or "").strip().lower() == piece]
-    found = []
-    while len(found) < 2 and (one := ground.pick_photo([a for a in others if a not in found], topic)):
-        found.append(one)
-    return found
 
 
 async def _kept(photo) -> dict | None:
@@ -214,7 +203,7 @@ async def draft_reel(brand: Brand, brief_id: uuid.UUID, send_at: datetime | None
     pack = pack_for(brand.vertical)
     topic = payload.get("topic") or ""
     chosen = ground.pick_facts(facts, payload.get("fact_ids") or [], topic)
-    photo = ground.pick_photo(assets, topic)
+    photo = ground.pick_photo(assets, topic, subjects=pack.subjects)
     voice_name = voice.voice_of(brand)
     urdu_voice = voice.needs_urdu_script(voice_name)
     script = await write_script(brand, {**payload, "content_type": brief.content_type}, chosen, pack, story, urdu_voice)
@@ -230,7 +219,7 @@ async def draft_reel(brand: Brand, brief_id: uuid.UUID, send_at: datetime | None
                 item["disclosure"] = label
     # Every other scene in the middle shows another photo. The words keep the scenes between.
     used = [photo] if photo else []
-    for item, other in zip(scenes[2:-1:2], more_photos(assets, photo, topic)):
+    for item, other in zip(scenes[2:-1:2], ground.more_photos(assets, photo, topic)):
         item["imageUrl"] = get_public_url(other.r2_key)
         if other_keep := await _kept(other):
             item["protect"] = other_keep

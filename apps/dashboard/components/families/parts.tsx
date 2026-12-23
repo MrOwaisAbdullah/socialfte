@@ -21,6 +21,7 @@ export type FamilyProps = {
   points?: string[];
   icons?: string[]; // one concept per point, from lib/design/icons.ts
   imageUrl?: string;
+  gallery?: { url: string; focus?: string }[]; // other photos of the same thing
   focus?: string; // where the photo's subject sits, as CSS object-position
   // Chosen by the renderer when the usual place would hide something (lib/render/place.mjs).
   placement?: 'top';
@@ -101,8 +102,8 @@ function Artwork({ l }: { l: Look }) {
 }
 
 /** The canvas. Stories and reels keep clear of the platform's own controls. */
-export function Canvas({ p, l, width, height, style, children }: {
-  p: FamilyProps; l: Look; width: number; height: number; style?: CSSProperties; children: ReactNode;
+export function Canvas({ p, l, width, height, style, plain, children }: {
+  p: FamilyProps; l: Look; width: number; height: number; style?: CSSProperties; plain?: boolean; children: ReactNode;
 }) {
   const story = p.aspect === 'reel';
   return (
@@ -116,7 +117,7 @@ export function Canvas({ p, l, width, height, style, children }: {
         ...style,
       }}
     >
-      <Artwork l={l} />
+      {!plain && <Artwork l={l} />}
       {children}
       {p.disclosure && (
         <span style={{
@@ -330,7 +331,7 @@ export function Badge({ value, label, l, style }: { value?: string; label?: stri
   const c = l.colors;
   return (
     <span data-badge style={{
-      width: 210, height: 210, borderRadius: '50%', background: c.button, color: c.buttonText,
+      width: 210, height: 210, flexShrink: 0, borderRadius: '50%', background: c.button, color: c.buttonText,
       display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
       transform: 'rotate(-8deg)', boxShadow: '0 14px 36px rgba(0,0,0,.28)', textAlign: 'center', ...style,
     }}>

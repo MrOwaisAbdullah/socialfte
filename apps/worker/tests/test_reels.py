@@ -144,5 +144,5 @@ def test_more_photos_show_the_same_thing_and_are_fit_to_use():
 
     first = photo(1)
     others = [first, photo(2), photo(3, piece="Sofa"), photo(4, reject_reason="dark"), photo(5, piece="bed"), photo(6)]
-    assert [p.id for p in reels.more_photos(others, first, "a bed")] == [2, 5]
-    assert reels.more_photos(others, None, "a bed") == [] == reels.more_photos(others, photo(1, piece=None), "a bed")
+    assert [p.id for p in reels.ground.more_photos(others, first, "a bed")] == [2, 5]
+    assert reels.ground.more_photos(others, None, "a bed") == [] == reels.ground.more_photos(others, photo(1, piece=None), "a bed")

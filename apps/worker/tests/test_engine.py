@@ -64,7 +64,10 @@ def test_only_approved_photos_fill_photo_slots():
     assert ground.pick_photo([clip, rejected], "bed") is None
     bed, sofa = asset("bed", used=3), asset("sofa")
     assert ground.pick_photo([clip, sofa, bed], "a solid wood bed") is bed
-    assert ground.pick_photo([bed, sofa], "a bed", recent_ids=[bed.id]) is sofa
+    assert ground.pick_photo([bed, sofa], "a bed", recent_ids=[bed.id]) is None, "a sofa is not a bed"
+    assert ground.pick_photo([bed, sofa], "our workshop", recent_ids=[bed.id]) is sofa
+    assert ground.pick_photo([sofa], "a new couch", subjects=(("sofa", ("couch",)),)) is sofa
+    assert ground.pick_photo([sofa], "a wardrobe", subjects=(("wardrobe", ("almirah",)),)) is None
     assert ground.pick_photo([bed, sofa], "a bed", recent_ids=[sofa.id, bed.id]) is bed, "oldest use when all are recent"
 
 

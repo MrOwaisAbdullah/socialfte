@@ -8,7 +8,7 @@ Runs on WEEKLY_DIGEST_CRON (default Sundays at 05:00).
 import logging
 from datetime import datetime, timedelta, timezone
 
-from agents import Agent, Runner
+from agents import Agent, ModelSettings, Runner
 from sqlalchemy import select, func as sqlfunc
 
 from audit import write_audit
@@ -84,6 +84,7 @@ async def _write_digest(weekly_data: dict, brand_id=None) -> str:
         name="WeeklyDigestWriter",
         instructions="You write short, factual performance summaries for a social media operator.",
         model=model("caption"),
+        model_settings=ModelSettings(max_tokens=2000),
     )
     result = await Runner.run(agent, prompt)
     await usage.record(brand_id, "digest", MODEL_MAP["caption"], result)

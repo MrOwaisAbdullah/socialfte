@@ -10,7 +10,12 @@ import { layoutName, surfaceName } from '@/lib/design/names';
 import { SURFACES } from '@/lib/design/tokens';
 
 // Layouts that can show the same words, so one can stand in for another.
-const SWAPS = ['photo_hero', 'framed_product', 'shape_window', 'circle_window', 'split_panel', 'magazine', 'type_led'];
+const SWAPS = [
+  ['photo_hero', 'strips', 'framed_product', 'shape_window', 'circle_window', 'split_panel', 'magazine', 'tiles', 'poster', 'type_led'],
+  ['checklist', 'bands'], ['comparison', 'versus'], ['myth_fact', 'myth_strike'], ['big_number', 'number_poster'],
+  ['news_card', 'front_page'], ['quote_card', 'speech'],
+];
+const swapsFor = (layout: string | null) => SWAPS.find((group) => layout && group.includes(layout)) ?? [];
 type Version = { version: number; by: string; createdAt: string };
 type Photo = { id: string; piece: string | null; kind: string; rejectReason: string | null };
 
@@ -80,10 +85,10 @@ export default function EditPanel({ item, onSaved }: { item: Item; onSaved: () =
               {SURFACES.map((s) => <option key={s} value={s}>{surfaceName(s)}</option>)}
             </select>
           </Field>
-          {item.layout && SWAPS.includes(item.layout) && (
+          {item.layout && swapsFor(item.layout).length > 0 && (
             <Field label="Layout">
               <select name="layout" defaultValue={item.layout} className={INPUT}>
-                {SWAPS.map((s) => <option key={s} value={s}>{layoutName(s)}</option>)}
+                {swapsFor(item.layout).map((s) => <option key={s} value={s}>{layoutName(s)}</option>)}
               </select>
             </Field>
           )}

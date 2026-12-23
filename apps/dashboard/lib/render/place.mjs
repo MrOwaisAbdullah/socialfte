@@ -6,7 +6,7 @@ export const STEP = 0.88; // one type size down
 /** The positions worth trying for these props, the usual one first. */
 export function placements(templateId, props) {
   const found = [props];
-  if (templateId === 'photo_hero' && props.protect) found.push({ ...props, placement: 'top' });
+  if ((templateId === 'photo_hero' || templateId === 'strips') && props.protect) found.push({ ...props, placement: 'top' });
   return found;
 }
 

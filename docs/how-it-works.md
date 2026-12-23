@@ -1374,10 +1374,12 @@ stays on the old drafting. Details and acceptance state: `specs/006-content-engi
 
 | Step | Code (`apps/worker`) | What it does |
 |---|---|---|
-| Plan | `engine/planner.py`, `engine/packs.py`, `verticals/*.yaml` | Picks dated topics by pillar share, facts and sources |
-| Ground | `engine/ground.py`, `engine/sources.py` | Attaches confirmed facts, approved photos and fetched pages |
+| Plan | `engine/planner.py`, `engine/packs.py`, `verticals/*.yaml` | Picks dated topics by pillar share, facts and sources. Three ideas for each slot, and one too close to an old topic is passed over |
+| Ground | `engine/ground.py`, `engine/sources.py` | Attaches confirmed facts, approved photos and fetched pages. A post about a bed never gets a photo of a sofa |
+| Headline | `engine/hooks.py` | Eight headlines, the rule breakers dropped, the rest put in order by a second model |
 | Write | `engine/writer.py`, `engine/reels.py` | One structured message, checked by `engine/guard.py` |
-| Design and render | `engine/designer.py`, dashboard `/api/internal/render` | Chooses a layout and measures the picture for overflow, overlap, size and contrast |
+| Design and render | `engine/designer.py`, dashboard `/api/internal/render` | Chooses a layout and colours unlike the last posts, and measures the picture for overflow, overlap, size and contrast |
+| Compare | `engine/review.py` | Two finished designs are made for each post and the vision model picks the better one |
 | Daily drafting | `engine/daily.py` | Drafts topics two days ahead, one reel on Mondays |
 | Protect photos | `engine/protect.py`, `lib/render/measure.mjs` | Finds faces and the subject, keeps them in view and uncovered |
 | Placement search | `lib/render/place.mjs` | Tries the words at the bottom or top and one size down, keeps the best picture that hides nothing |

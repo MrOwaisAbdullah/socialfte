@@ -1,8 +1,9 @@
 // The families where the words are the design.
 import { ICONS } from '@/lib/design/icons';
+import { glyphsOf, widthOf } from '@/lib/design/fit';
 import { resolveAspect } from '../templates/aspect';
 import { roles } from '@/lib/design/tokens';
-import { Button, Canvas, Eyebrow, Footer, Headline, Icon, Mark, Photo, Support, fitSize, headingWeight, look, supportHeight, type FamilyProps, type Look } from './parts';
+import { Canvas, Eyebrow, Footer, Headline, Icon, Mark, Photo, Support, fitSize, headingWeight, look, supportHeight, type FamilyProps, type Look } from './parts';
 
 const size = (p: FamilyProps) => resolveAspect(p.aspect ?? 'feed');
 
@@ -45,7 +46,7 @@ export function BigNumber(p: FamilyProps) {
       <Middle gap={24} low={low(l)}>
         <Eyebrow text={p.eyebrow} l={l} />
         <span data-block dir="ltr" style={{
-          fontFamily: p.brand.fonts.heading, fontWeight: headingWeight({ ...l, bold: false }), fontSize: Math.min({ feed: 460, square: 280, reel: 560 }[p.aspect ?? 'feed'], Math.floor(930 / ((p.number?.length || 1) * 0.6))), lineHeight: 0.95,
+          fontFamily: p.brand.fonts.heading, fontWeight: headingWeight({ ...l, bold: false }), fontSize: Math.min({ feed: 460, square: 280, reel: 560 }[p.aspect ?? 'feed'], Math.floor(930 / widthOf(p.number || '0', glyphsOf(p.brand.fonts.heading)))), lineHeight: 0.95,
           color: l.colors.emphasis, whiteSpace: 'nowrap', alignSelf: l.urdu ? 'flex-end' : 'flex-start', flexShrink: 0,
         }}>
           {p.number}
@@ -195,65 +196,6 @@ export function QuoteCard(props: FamilyProps) {
         </div>
       </Middle>
       <Footer cta={p.cta} l={l} />
-    </Canvas>
-  );
-}
-
-function SlideNumber({ p, l }: { p: FamilyProps; l: Look }) {
-  if (!p.slide) return null;
-  return <span data-block dir="ltr" style={{ fontFamily: p.brand.fonts.body, fontSize: 28, fontWeight: 600, color: l.colors.text }}>{p.slide}</span>;
-}
-
-/** 17. Carousel: the slide that makes someone swipe. */
-export function CarouselCover(p: FamilyProps) {
-  const l = look(p, 'deep');
-  return (
-    <Canvas p={p} l={l} {...size(p)}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <Mark l={l} />
-        <SlideNumber p={p} l={l} />
-      </div>
-      {p.imageUrl && <Photo src={p.imageUrl} focus={p.focus} />}
-      <div style={{ flex: p.imageUrl ? '0 0 auto' : '1 1 0', display: 'flex', flexDirection: 'column', justifyContent: low(l) ? 'flex-end' : 'center', gap: 30 }}>
-        <Eyebrow text={p.eyebrow} l={l} />
-        <Headline p={p} l={l} lines={p.imageUrl ? 3 : 4} fitted={p.imageUrl ? undefined : fitSize(p.headline, l, { height: room(p) })} />
-      </div>
-      <Footer cta={l.urdu ? 'آگے دیکھیں' : 'Swipe'} l={l} />
-    </Canvas>
-  );
-}
-
-/** 18. Carousel: one point to a slide. */
-export function CarouselBody(p: FamilyProps) {
-  const l = look(p, 'light');
-  return (
-    <Canvas p={p} l={l} {...size(p)}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <Mark l={l} />
-        <SlideNumber p={p} l={l} />
-      </div>
-      {p.imageUrl && <Photo src={p.imageUrl} focus={p.focus} />}
-      <div style={{ flex: p.imageUrl ? '0 0 auto' : '1 1 0', display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 30 }}>
-        {p.number && <span data-block dir="ltr" style={{ alignSelf: l.urdu ? 'flex-end' : 'flex-start', fontFamily: p.brand.fonts.heading, fontWeight: headingWeight({ ...l, bold: false }), fontSize: p.imageUrl ? 120 : l.square ? 180 : 300, lineHeight: 0.9, color: l.colors.emphasis }}>{p.number}</span>}
-        <Headline p={p} l={l} size={l.urdu ? 72 : 108} lines={p.imageUrl ? 3 : 4} fitted={p.imageUrl ? fitSize(p.headline, l, { height: 170, lines: 2, max: 92 }) : fitSize(p.headline, l, { height: room(p, supportHeight(p.support, 44) + (p.number ? (l.square ? 200 : 310) : 0)), max: 170 })} />
-        <Support text={p.support} l={l} style={{ fontSize: l.urdu || l.square || p.imageUrl ? 36 : 44 }} />
-      </div>
-    </Canvas>
-  );
-}
-
-/** 19. Carousel: what to do next. */
-export function CarouselEnd(p: FamilyProps) {
-  const l = look(p, 'brand');
-  return (
-    <Canvas p={p} l={l} {...size(p)}>
-      <Mark l={l} />
-      <Middle gap={40}>
-        <Headline p={p} l={l} lines={4} fitted={fitSize(p.headline, l, { height: room(p, supportHeight(p.support, 40) + 150) })} />
-        <Support text={p.support} l={l} style={{ fontSize: l.urdu ? 36 : 40 }} />
-        {p.cta && <div data-block style={{ alignSelf: 'flex-start' }}><Button text={p.cta} l={l} /></div>}
-      </Middle>
-      <Footer l={l} />
     </Canvas>
   );
 }

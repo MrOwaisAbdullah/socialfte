@@ -228,7 +228,8 @@ async def test_a_test_draft_is_saved_whole_and_is_never_published(db, publishing
         await s.commit()
     with patch.object(pipeline, "SessionLocal", Session), patch.object(pipeline, "write_audit", AsyncMock()), \
          patch.object(pipeline, "render", AsyncMock(return_value={"url": "https://r.example/a.jpg", "measured": {}})), \
-         patch.object(pipeline.review, "look_at", AsyncMock(side_effect=RuntimeError("no model"))), \
+         patch.object(pipeline.review, "compare", AsyncMock(side_effect=RuntimeError("no model"))), \
+         patch.object(pipeline.hooks, "propose", AsyncMock(side_effect=RuntimeError("no model"))), \
          patch.object(pipeline.writer, "write", AsyncMock(
              return_value=message(body_points=["One", "Two", "Three"]))):
         post_id = await pipeline.draft_brief(brand, brief.id, seed=1)
@@ -237,7 +238,7 @@ async def test_a_test_draft_is_saved_whole_and_is_never_published(db, publishing
         version = (await s.execute(select(DraftVersion))).scalar_one()
         assert (await s.execute(select(Rendition))).scalar_one().url == post.render_url
         assert (await s.get(Brief, brief.id)).status == "drafted"
-        assert post.is_test and post.state == "review" and version.layout_family in ("checklist", "type_led")
+        assert post.is_test and post.state == "review" and version.layout_family in ("chat", "poster", "checklist", "type_led")
         post.state = "approved"  # even if something marks it approved
         await s.commit()
     await publishing["job"].publish_due()

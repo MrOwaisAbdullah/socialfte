@@ -38,6 +38,7 @@ function content(limits, long, words) {
   for (const [key, short] of Object.entries(SHORT)) {
     if (limits[key]) props[key] = long ? (LONGEST[key]?.slice(0, limits[key]) ?? text(limits[key])) : short;
   }
+  props.gallery = [{ url: PHOTO }, { url: PHOTO }];
   const rows = (count, length) => Array.from({ length: count }, (_, i) => `${i + 1} ${text(length - 2)}`);
   if (limits.point) [props.points, props.icons] = [rows(long ? 5 : 3, limits.point), ['delivery', 'warranty', '', 'size', 'time']];
   if (limits.row) [props.left, props.right] = [rows(long ? 4 : 2, limits.row), rows(long ? 4 : 2, limits.row)];
@@ -91,7 +92,7 @@ const CASES = {
   bold: (f) => ({ ...content(f.limits, true), emphasis: ['wood'], heading: 'bold', highlight: 'box' }),
   nophoto: (f) => ({ ...content(f.limits, true), imageUrl: undefined }),
 };
-const NEEDS_PHOTO = ['photo_hero', 'framed_product', 'shape_window', 'circle_window', 'split_panel', 'magazine', 'price_plate', 'spec_grid', 'screen_frame'];
+const NEEDS_PHOTO = ['photo_hero', 'framed_product', 'shape_window', 'circle_window', 'split_panel', 'magazine', 'price_plate', 'spec_grid', 'screen_frame', 'photo_trio', 'tiles', 'strips'];
 
 describe('every shape', { concurrency: AT_ONCE }, () => {
 for (const [family, spec] of Object.entries(families)) {
@@ -172,7 +173,7 @@ test('a subject in any corner, or two subjects, stays whole and uncovered', asyn
   cases.two = { ...scene(150, 300, 250, 350), imageUrl: scene(150, 300, 250, 350).imageUrl, protect: { faces: [], subject: [150 / 1200, 300 / 900, 900 / 1200, 350 / 900] } };
   const failures = [];
   for (const [name, photo] of Object.entries(cases)) {
-    for (const family of ['photo_hero', 'framed_product']) {
+    for (const family of ['photo_hero', 'framed_product', 'strips']) {
       for (const aspect of Object.keys(SIZES)) {
         const { measured } = await placed(family, aspect, { ...content(families[family].limits, false), ...photo });
         failures.push(...measured.failures.map((p) => `${family} ${aspect} ${name}: ${p}`));
@@ -191,7 +192,7 @@ test('words move to the top when that shows the subject larger', async () => {
 
 test('a picture that is not a photograph says so without covering anything', async () => {
   const failures = [];
-  for (const family of ['photo_hero', 'framed_product']) {
+  for (const family of ['photo_hero', 'framed_product', 'strips']) {
     for (const aspect of Object.keys(SIZES)) {
       const { measured } = await placed(family, aspect, { ...content(families[family].limits, false), ...scene(350, 250, 400, 350), disclosure: "Artist's impression" });
       failures.push(...measured.failures.map((p) => `${family} ${aspect}: ${p}`));
@@ -202,7 +203,7 @@ test('a picture that is not a photograph says so without covering anything', asy
 
 test('one very long word stays inside the picture', async () => {
   const failures = [];
-  for (const family of ['photo_hero', 'framed_product', 'type_led']) {
+  for (const family of ['photo_hero', 'framed_product', 'type_led', 'poster', 'split_panel', 'carousel_body']) {
     const { measured } = await placed(family, 'feed', { ...content(families[family].limits, false), headline: 'Handcraftedfurniture' });
     failures.push(...measured.failures.map((p) => `${family}: ${p}`));
   }

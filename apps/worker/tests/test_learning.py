@@ -41,6 +41,14 @@ def test_a_layout_rejected_for_its_look_is_chosen_less():
     assert after["type_led"] == plain["type_led"] - 30 and after["checklist"] == plain["checklist"]
 
 
+def test_a_layout_people_like_is_chosen_more():
+    said = [("poster", "approve")] * 4 + [("chat", "reject")] * 4 + [("bands", "approve")]
+    assert learning.layout_points(said) == {"poster": 5.3}, "one approval is too little to go on"
+    read = [("poster", 0.09)] * 10 + [("chat", 0.03)] * 10
+    points = learning.reader_points(read)
+    assert points["poster"] > 0 > points["chat"] and learning.reader_points(read[:15]) == {}
+
+
 def test_the_owner_can_switch_it_off():
     assert learning.enabled(SimpleNamespace(voice=None))
     assert not learning.enabled(SimpleNamespace(voice={"learn": False}))

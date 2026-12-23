@@ -204,7 +204,7 @@ caption_agent = Agent(
     name="CaptionWriter",
     instructions=load_prompt("caption-writer.md"),
     model=model("caption"),
-    model_settings=ModelSettings(temperature=0.8),
+    model_settings=ModelSettings(temperature=0.8, max_tokens=4000),
     output_type=CaptionOutput,
 )
 
