@@ -16,17 +16,17 @@ export const clockOf = (brand: SlotBrand): Clock => ({
 });
 
 /** Scheduled posts, and those that already used up a place today, as publish_due.py counts them. */
-export async function takenBy(from: Reader, brands: SlotBrand[]): Promise<Map<string, Taken>> {
+export async function takenBy(from: Reader, brands: SlotBrand[], /** Posts about to get another place. */ moving = new Set<string>()): Promise<Map<string, Taken>> {
   const all = new Map(brands.map((b) => [b.id, new Map() as Taken]));
   if (!brands.length) return all;
   const now = new Date();
   const lately = new Date(now.getTime() - 86_400_000);
-  const rows = await from.select({ brandId: posts.brandId, platform: posts.platform, format: posts.format, state: posts.state, scheduledAt: posts.scheduledAt, publishedAt: posts.publishedAt, updatedAt: posts.updatedAt })
+  const rows = (await from.select({ id: posts.id, brandId: posts.brandId, platform: posts.platform, format: posts.format, state: posts.state, scheduledAt: posts.scheduledAt, publishedAt: posts.publishedAt, updatedAt: posts.updatedAt })
     .from(posts).where(and(inArray(posts.brandId, brands.map((b) => b.id)), eq(posts.isTest, false), or(
       eq(posts.state, 'approved'),
       and(eq(posts.state, 'published'), gte(posts.publishedAt, lately)),
       and(inArray(posts.state, ['publishing', 'publish_unknown', 'tiktok_ready']), gte(posts.updatedAt, lately)),
-    )));
+    )))).filter((r) => !moving.has(r.id));
   const known = new Map(brands.map((b) => [b.id, b]));
   const late = (row: (typeof rows)[number]) => row.state === 'approved' && !(row.scheduledAt && row.scheduledAt > now);
   // Approved posts whose time has passed go out as soon as the limit allows, so each holds the next free place.

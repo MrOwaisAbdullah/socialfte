@@ -60,7 +60,9 @@ function answer(state, method, path, query, headers, body) {
     }
     return { ok: true };
   }
+  if (path !== '/api/review/all' && (path === '/api/review' || path === '/api/posts')) state.asked = query.toString();
   if (path === '/api/review/all') {
+    if (query.get('states').startsWith('approved')) return { seenAt: days(0), total: 40, tests: 0, live: 0, platforms: [], scheduled: 40, spread: { count: 40, planned: 2, spread: 38, last: days(19), left: { test: 0, picture: 0, role: 0, claims: 0, news: 0 } } };
     const plan = (claims) => ({ count: 120 + claims, planned: 40, spread: 80 + claims, last: days(30), left: { test: 1, picture: 0, role: 0, claims: 16 - claims, news: 0 } });
     return query.get('states') === 'review' ? { seenAt: days(0), total: 137, tests: 1, live: 0, platforms: ['instagram', 'tiktok'], approve: plan(0), approveClaims: plan(16) } : { seenAt: days(0), total: 14, tests: 0, live: 14, platforms: [] };
   }
@@ -327,6 +329,33 @@ test('all posts are decided together only after a clear yes', { skip }, async ()
   await press(page, 'Cancel', 'dialog');
   assert.equal(state.sent.length, 0);
   await done();
+});
+
+test('scheduled posts are filtered, spread out or taken back together', { skip }, async () => {
+  for (const [width, path] of [[1366, '/review'], [375, '/review'], [1366, '/posts?show=scheduled']]) {
+    const { page, state, done } = await open(path, { width });
+    if (path === '/review') await press(page, 'Scheduled');
+    await sees(page, 'Move or remove all');
+    await page.select('select[aria-label=Platform]', 'instagram');
+    await page.select('select[aria-label=Type]', 'picture');
+    await page.select('select[aria-label=Day]', 'today');
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    assert.match(state.asked, /platform=instagram&type=picture&day=today/);
+    await shot(page, `${width}-scheduled${path === '/review' ? '' : '-posts'}`);
+    await press(page, 'Move or remove all');
+    await sees(page, 'pictures only for Instagram, set for today');
+    await press(page, 'Spread out', 'dialog');
+    await sees(page, '38 posts move to the next free places');
+    await shot(page, `${width}-spread${path === '/review' ? '' : '-posts'}`);
+    await press(page, 'Back to review', 'dialog');
+    await sees(page, 'do not go out unless you approve them again');
+    assert.equal(state.sent.length, 0, 'nothing is sent before the yes');
+    await press(page, 'Take back 40 posts', 'dialog');
+    await sees(page, 'taken back to review.');
+    const { body } = state.sent[0];
+    assert.deepEqual([body.action, body.states[0], body.platform, body.type, body.day], ['back', 'approved', 'instagram', 'picture', 'today']);
+    await done();
+  }
 });
 
 test('a link to one draft opens that draft', { skip }, async () => {

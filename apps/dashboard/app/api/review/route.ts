@@ -6,13 +6,14 @@ import { currentBrandId } from '@/lib/brand';
 import { freePlace } from '@/lib/bulk';
 import { getDailyCap } from '@/lib/cap-limits';
 import { clockOf, takenBy } from '@/lib/slots';
+import { filterOf, filterSql } from '@/lib/post-filter';
 import { postHash, type Content } from '@/lib/versions';
 
 export const runtime = 'nodejs';
 
 const QUEUE = ['review', 'approved', 'failed', 'publish_unknown'];
 
-// GET /api/review?all=1&state=review — drafts with what a reviewer needs to judge them.
+// GET /api/review?all=1&state=review&platform=&type=&day=today — drafts with what a reviewer needs to judge them.
 export async function GET(request: NextRequest) {
   const all = request.nextUrl.searchParams.get('all') === '1';
   const state = QUEUE.includes(request.nextUrl.searchParams.get('state') ?? '') ? request.nextUrl.searchParams.get('state')! : 'review';
@@ -22,10 +23,14 @@ export async function GET(request: NextRequest) {
   const open = await db.select().from(brands).where(ne(brands.status, 'archived'));
   const ids = all ? open.map((b) => b.id) : [await currentBrandId()];
 
+  const filter = filterOf(request.nextUrl.searchParams);
+  if (!filter) return NextResponse.json({ error: 'invalid request' }, { status: 400 });
+  const wanted = filterSql(filter, open.filter((b) => ids.includes(b.id)));
+
   const counted = await db.select({ state: posts.state, value: count() }).from(posts)
-    .where(and(inArray(posts.brandId, ids), inArray(posts.state, QUEUE))).groupBy(posts.state);
+    .where(and(inArray(posts.brandId, ids), inArray(posts.state, QUEUE), wanted)).groupBy(posts.state);
   const rows = await db.select().from(posts)
-    .where(and(inArray(posts.brandId, ids), eq(posts.state, state)))
+    .where(and(inArray(posts.brandId, ids), eq(posts.state, state), wanted))
     .orderBy(...asked, state === 'approved' ? asc(posts.scheduledAt) : desc(posts.createdAt)).limit(50);
 
   const versions = rows.length

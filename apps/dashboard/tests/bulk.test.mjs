@@ -106,6 +106,49 @@ test('rejecting all needs a reason, leaves tests, and tells the writer nothing b
   assert.deepEqual(rows, [{ reason_code: 'not_now', note: null }]);
 });
 
+test('scheduled posts can be spread out, taken back or rejected, filtered by platform, type and day', { skip }, async () => {
+  const [brand, other] = [await newBrand(), await newBrand()]; // two Instagram posts a day
+  const soon = () => new Date(Date.now() + 60_000 * 5);
+  const many = [];
+  for (let i = 0; i < 7; i++) many.push(await add(brand, { state: 'approved', at: i < 2 ? new Date(Date.now() - DAY) : soon() }));
+  const [far, reel, theirs, handed] = [await add(brand, { state: 'approved', at: new Date(Date.now() + 9 * DAY) }), await add(brand, { state: 'approved', at: soon() }), await add(other, { state: 'approved', at: soon() }), await add(brand, { state: 'tiktok_ready' })];
+  await db.query("UPDATE posts SET format = 'reel', platform = 'facebook' WHERE id = $1", [reel]);
+  const list = async (query) => (await call(brand, 'GET', `?state=approved${query}`, undefined, '/api/review')).data;
+  assert.deepEqual((await list('&type=video')).items.map((i) => i.id), [reel]);
+  assert.deepEqual((await list('&platform=facebook')).counts, { approved: 1 });
+  assert.equal((await call(brand, 'GET', '?state=approved&type=nonsense', undefined, '/api/review')).status, 400);
+  assert.deepEqual((await call(brand, 'GET', '?type=video', undefined, '/api/posts')).data.map((p) => p.id), [reel]);
+
+  const states_ = ['approved', 'publishing', 'tiktok_ready'];
+  const act = async (action, filter = {}, more = {}) => {
+    const { data } = await call(brand, 'GET', `?states=${states_.join()}&${new URLSearchParams(filter)}`);
+    return { seen: data, done: await call(brand, 'POST', '', { brandId: brand, action, states: states_, ...filter, seenAt: data.seenAt, ...more }) };
+  };
+  const spread = await act('spread', { platform: 'instagram' });
+  assert.equal(spread.seen.scheduled, 8);
+  assert.equal(spread.done.data.count, spread.seen.spread.spread);
+  const { rows } = await db.query("SELECT id, scheduled_at FROM posts WHERE brand_id = $1 AND platform = 'instagram' AND state = 'approved'", [brand]);
+  const perDay = {};
+  for (const r of rows) {
+    const day = r.scheduled_at.toLocaleDateString('en-CA', { timeZone: 'Asia/Karachi' });
+    perDay[day] = (perDay[day] ?? 0) + 1;
+    assert.ok(r.scheduled_at > new Date(), 'nothing is overdue any more');
+  }
+  assert.ok(rows.length === 8 && Object.values(perDay).every((n) => n <= 2), JSON.stringify(perDay));
+
+  const { rows: [late] } = await db.query('UPDATE posts SET scheduled_at = now() - interval \'1 hour\' WHERE id = $1 RETURNING id', [many[0]]);
+  await db.query("UPDATE posts SET scheduled_at = now() + interval '3 days' WHERE id = ANY($1)", [[...many.slice(1), reel]]);
+  assert.equal((await act('back', { day: 'today' })).done.data.count, 1);
+  let now = await states(brand);
+  assert.deepEqual([now[late.id], now[many[1]], now[far], now[handed]], ['review', 'approved', 'approved', 'tiktok_ready']);
+  assert.equal((await act('reject', { type: 'video' }, { reasonCode: 'not_now' })).done.data.count, 1);
+  assert.equal((await act('back')).done.data.count, 7);
+  now = await states(brand);
+  assert.deepEqual([now[reel], now[far], now[handed]], ['rejected', 'review', 'tiktok_ready']);
+  assert.equal((await states(other))[theirs], 'approved');
+  assert.equal((await act('approve')).done.status, 400);
+});
+
 test('deleting all takes the tab it was asked for, results included, and never a post being sent', { skip }, async () => {
   const [brand, other] = [await newBrand(), await newBrand()];
   const [live, waiting, sending, theirs] = [await add(brand, { state: 'published' }), await add(brand), await add(brand, { state: 'publishing' }), await add(other)];

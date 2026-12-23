@@ -1,6 +1,6 @@
 // One decision for every post of a brand in a tab.
-// GET  ?states=review&platform=  what would happen, for the confirmation
-// POST {brandId, action: approve|reject|delete|undo, states, platform, seenAt, claimsToo, reasonCode, ids}
+// GET  ?states=review&platform=&type=&day=  what would happen, for the confirmation
+// POST {brandId, action: approve|spread|back|reject|delete|undo, states, platform, type, day, seenAt, claimsToo, reasonCode, ids}
 import { NextRequest, NextResponse } from 'next/server';
 import { and, desc, eq, inArray, lte, ne, type SQL } from 'drizzle-orm';
 import { currentBrand } from '@/lib/brand';
@@ -9,7 +9,7 @@ import { planApproval, summarize } from '@/lib/bulk';
 import { db } from '@/lib/db/client';
 import { deletePosts } from '@/lib/delete-posts';
 import { auditLog, draftVersions, facts, posts, reviewDecisions } from '@/lib/db/schema';
-import { PLATFORMS } from '@/lib/platforms';
+import { filterSql, readFilter, type PostFilter } from '@/lib/post-filter';
 import { STATE_LABELS } from '@/lib/post-states';
 import { REJECT_REASONS } from '@/lib/reasons';
 import { clockOf, holdPlaces, takenBy, type Reader } from '@/lib/slots';
@@ -19,21 +19,26 @@ export const runtime = 'nodejs';
 
 const refuse = (error: string, status: number) => NextResponse.json({ error }, { status });
 type Brand = Awaited<ReturnType<typeof currentBrand>>;
+type Scope = { states: string[]; filter: PostFilter };
+const SCHEDULED = ['approved', 'publishing', 'tiktok_ready'];
+const isScheduled = ({ states }: Scope) => states.includes('approved') && states.every((s) => SCHEDULED.includes(s));
+/** Of a list of scheduled posts, those that can still be moved or taken back. */
+const movable = and(eq(posts.state, 'approved'), eq(posts.isTest, false));
 
 /** The posts meant. One that is being sent right now is never among them. */
-function chosen(brand: Brand, states: string[], platform: string): SQL | undefined {
+function chosen(brand: Brand, { states, filter }: Scope): SQL | undefined {
   return and(
     eq(posts.brandId, brand.id), ne(posts.state, 'publishing'),
     states.length ? inArray(posts.state, states) : undefined,
-    platform ? eq(posts.platform, platform) : undefined,
+    filterSql(filter, [brand]),
   );
 }
 
-function readScope(states: unknown, platform: unknown) {
+function readScope(states: unknown, asked: Parameters<typeof readFilter>[0]): Scope | null {
   const list = Array.isArray(states) ? states : [];
   if (!list.every((s) => typeof s === 'string' && s in STATE_LABELS)) return null;
-  if (platform && !PLATFORMS.some((p) => p.id === platform)) return null;
-  return { states: list as string[], platform: (platform as string) || '' };
+  const filter = readFilter(asked);
+  return filter && { states: list as string[], filter };
 }
 
 async function newestVersions(ids: string[], from: Reader = db) {
@@ -45,17 +50,18 @@ async function newestVersions(ids: string[], from: Reader = db) {
   return newest;
 }
 
-async function readyToApprove(brand: Brand, where: SQL | undefined, from: Reader = db) {
+/** With `moving` the posts are approved already and only get other places. */
+async function readyToApprove(brand: Brand, where: SQL | undefined, from: Reader = db, moving = false) {
   const rows = await from.select().from(posts).where(where).orderBy(posts.createdAt);
   const versions = await newestVersions(rows.map((r) => r.id), from);
   const known = new Set((await from.select({ id: facts.id }).from(facts).where(eq(facts.brandId, brand.id))).map((f) => f.id));
-  const taken = (await takenBy(from, [brand])).get(brand.id)!;
+  const taken = (await takenBy(from, [brand], new Set(moving ? rows.map((r) => r.id) : []))).get(brand.id)!;
   const candidates = rows.map((post) => {
     const version = versions.get(post.id);
     const content = (version?.content ?? {}) as Content;
     return {
       id: post.id, platform: post.platform, format: post.format, scheduledAt: post.scheduledAt, isTest: post.isTest, hasPicture: !!post.renderUrl,
-      role: (content.review_role as string | undefined) || null, expiresAt: content.expires_at ? new Date(content.expires_at as string) : null,
+      role: moving ? null : (content.review_role as string | undefined) || null, expiresAt: content.expires_at ? new Date(content.expires_at as string) : null,
       unbacked: ((version?.claims ?? []) as { fact_id: string }[]).filter((c) => !known.has(c.fact_id)).length,
     };
   });
@@ -65,14 +71,18 @@ async function readyToApprove(brand: Brand, where: SQL | undefined, from: Reader
 
 export async function GET(request: NextRequest) {
   const query = request.nextUrl.searchParams;
-  const scope = readScope((query.get('states') ?? '').split(',').filter(Boolean), query.get('platform'));
+  const scope = readScope((query.get('states') ?? '').split(',').filter(Boolean), { platform: query.get('platform'), type: query.get('type'), day: query.get('day') });
   if (!scope) return refuse('invalid request', 400);
   const seenAt = new Date().toISOString();
   const brand = await currentBrand();
-  const where = chosen(brand, scope.states, scope.platform);
+  const where = chosen(brand, scope);
   if (scope.states.join() !== 'review') {
     const rows = await db.select({ isTest: posts.isTest, state: posts.state }).from(posts).where(where);
-    return NextResponse.json({ seenAt, total: rows.length, tests: rows.filter((r) => r.isTest).length, live: rows.filter((r) => r.state === 'published').length, platforms: [] });
+    const moves = isScheduled(scope) ? await readyToApprove(brand, and(where, movable), db, true) : null;
+    return NextResponse.json({
+      seenAt, total: rows.length, tests: rows.filter((r) => r.isTest).length, live: rows.filter((r) => r.state === 'published').length, platforms: [],
+      ...(moves ? { scheduled: moves.rows.length, spread: summarize(moves.plan(true)) } : {}),
+    });
   }
   const { rows, plan } = await readyToApprove(brand, where);
   return NextResponse.json({
@@ -113,11 +123,11 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ count: back.length });
   }
 
-  const scope = readScope(body.states, body.platform);
+  const scope = readScope(body.states, body);
   const seenAt = new Date(body.seenAt ?? NaN);
   if (!scope || Number.isNaN(seenAt.getTime())) return refuse('invalid request', 400);
   // Only what the confirmation counted. A draft made or changed since then waits for its own decision.
-  const where = and(chosen(brand, scope.states, scope.platform), lte(posts.updatedAt, seenAt));
+  const where = and(chosen(brand, scope), lte(posts.updatedAt, seenAt));
 
   if (body.action === 'delete') {
     const gone = await db.transaction(async (tx) => {
@@ -133,15 +143,41 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ count: gone.length });
   }
 
-  if (scope.states.join() !== 'review') return refuse('Only posts that need review can be approved or rejected together.', 400);
+  const scheduled = isScheduled(scope);
+  if (scheduled && body.action === 'back') {
+    const count = await db.transaction(async (tx) => {
+      const changed = await tx.update(posts).set({ state: 'review', updatedAt: new Date() }).where(and(where, movable)).returning({ id: posts.id });
+      await record(tx, 'undo', 'review', changed, await newestVersions(changed.map((r) => r.id), tx));
+      return changed.length;
+    });
+    return NextResponse.json({ count });
+  }
+  if (scheduled && body.action === 'spread') {
+    const count = await db.transaction(async (tx) => {
+      await holdPlaces(tx, brand.id);
+      const { plan } = await readyToApprove(brand, and(where, movable), tx, true);
+      const changed: { id: string; at: Date }[] = [];
+      for (const one of plan(true).ready.filter((r) => !r.planned)) {
+        const [row] = await tx.update(posts).set({ scheduledAt: one.at, updatedAt: new Date() })
+          .where(and(where, movable, eq(posts.id, one.id))).returning({ id: posts.id });
+        if (row) changed.push(one);
+      }
+      if (changed.length) await tx.insert(auditLog).values(changed.map(({ id, at }) => ({
+        brandId: brand.id, actor: 'dashboard', action: 'post_rescheduled', subjectId: id, payload: { scheduledAt: at, all: true },
+      })));
+      return changed.length;
+    });
+    return NextResponse.json({ count });
+  }
+
+  if (scope.states.join() !== 'review' && !(scheduled && body.action === 'reject')) return refuse('Only posts that need review can be approved or rejected together.', 400);
 
   if (body.action === 'reject') {
     if (!(body.reasonCode in REJECT_REASONS)) return refuse('Choose a reason.', 400);
-    const versions = await newestVersions((await db.select({ id: posts.id }).from(posts).where(where)).map((r) => r.id));
     const count = await db.transaction(async (tx) => {
       const changed = await tx.update(posts).set({ state: 'rejected', error: null, updatedAt: new Date() })
-        .where(and(where, eq(posts.isTest, false))).returning({ id: posts.id });
-      await record(tx, 'reject', 'rejected', changed, versions, body.reasonCode);
+        .where(and(where, eq(posts.isTest, false), scheduled ? movable : undefined)).returning({ id: posts.id });
+      await record(tx, 'reject', 'rejected', changed, await newestVersions(changed.map((r) => r.id), tx), body.reasonCode);
       return changed.length;
     });
     return NextResponse.json({ count });

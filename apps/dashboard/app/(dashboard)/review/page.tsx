@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import AllDialog from '@/components/review/AllDialog';
+import Filters, { filterQuery, NO_FILTER } from '@/components/review/Filters';
 import DraftCard, { type Decision, type Item } from '@/components/review/DraftCard';
 import { useShell } from '@/components/shell/Shell';
 import { PostSkeleton } from '@/components/Skeleton';
@@ -27,6 +28,8 @@ export default function ReviewPage() {
   const { brand, brands, reload, toast } = useShell();
   const [state, setState] = useState<State>('review');
   const [all, setAll] = useState(false);
+  const [filter, setFilter] = useState(NO_FILTER);
+  const narrowed = filterQuery({ ...filter, day: state === 'approved' ? filter.day : '' });
   const [data, setData] = useState<{ items: Item[]; counts: Record<string, number> } | null>(null);
   const [error, setError] = useState('');
   const [at, setAt] = useState(0);
@@ -46,14 +49,14 @@ export default function ReviewPage() {
 
   const load = useCallback(async () => {
     const mine = ++turn.current;
-    const reply = await api<{ items: Item[]; counts: Record<string, number> }>(`/api/review?state=${state}${all ? '&all=1' : ''}${window.location.hash ? `&first=${window.location.hash.slice(1)}` : ''}`);
+    const reply = await api<{ items: Item[]; counts: Record<string, number> }>(`/api/review?state=${state}${all ? '&all=1' : ''}${narrowed ? `&${narrowed}` : ''}${window.location.hash ? `&first=${window.location.hash.slice(1)}` : ''}`);
     if (mine !== turn.current) return;
     if (!reply.ok) return setError(reply.error);
     setError('');
     wanted.current ||= shown.current;
     setPlaceKnown(saving.current === 0);
     setData(reply.data);
-  }, [state, all]);
+  }, [state, all, narrowed]);
 
   useEffect(() => {
     setData(null);
@@ -160,6 +163,7 @@ export default function ReviewPage() {
       <PageHead title="Review" intro="Check the picture and the words, then approve or reject. Nothing goes out without your approval."
         action={<>
           {state === 'review' && !all && total > 1 && <Button kind="plain" onClick={() => setDeciding(true)}>Approve, reject or delete all</Button>}
+          {state === 'approved' && !all && total > 0 && <Button kind="plain" onClick={() => setDeciding(true)}>Move or remove all</Button>}
           {brands.length > 1 && (
           <div role="group" aria-label="Whose posts" className="flex rounded-md border border-dark/25 bg-white p-0.5 text-sm">
             {[false, true].map((value) => (
@@ -169,14 +173,19 @@ export default function ReviewPage() {
           </div>
           )}
         </>} />
+      <div className="flex flex-wrap items-end justify-between gap-3">
       <Tabs label="Which posts" value={state} onChange={setState} items={[
         tab('review', 'To review'), tab('approved', 'Scheduled'), tab('failed', 'Failed'),
         // Rare, so it is only offered when there is one.
         ...(data?.counts.publish_unknown || state === 'publish_unknown' ? [tab('publish_unknown', 'Check if live')] : []),
       ]} />
+      <Filters value={filter} onChange={setFilter} days={state === 'approved'} />
+      </div>
       {error && <Problem>{error}</Problem>}
       {!data && !error && <PostSkeleton what="posts" strip />}
-      {data && items.length === 0 && (total > 0 ? <PostSkeleton what="posts" strip /> : (
+      {data && items.length === 0 && (total > 0 ? <PostSkeleton what="posts" strip /> : narrowed ? (
+        <Empty title="No posts match" action={<Button kind="plain" onClick={() => setFilter(NO_FILTER)}>Show all posts</Button>}>Choose another platform, type or day.</Empty>
+      ) : (
         <Empty title={EMPTY[state][0]} action={state === 'review' && <ButtonLink href="/" kind="plain">Go to Home</ButtonLink>}>{EMPTY[state][1]}</Empty>
       ))}
       {item && (
@@ -201,7 +210,7 @@ export default function ReviewPage() {
           </div>
         </>
       )}
-      {deciding && <AllDialog states={['review']} where="to review" actions={['approve', 'reject', 'delete']} onClose={() => setDeciding(false)} onDone={() => latest.current()} />}
+      {deciding && <AllDialog states={[state]} filter={{ ...filter, day: state === 'approved' ? filter.day : '' }} where={state === 'approved' ? 'in “Scheduled”' : 'to review'} actions={state === 'approved' ? ['spread', 'back', 'reject', 'delete'] : ['approve', 'reject', 'delete']} onClose={() => setDeciding(false)} onDone={() => latest.current()} />}
     </div>
   );
 }

@@ -1,4 +1,4 @@
-// GET /api/posts — list all posts. state=a,b keeps only those states.
+// GET /api/posts — list all posts. state=a,b keeps only those states. platform, type and day=today narrow it.
 // GET /api/posts?weekStart=YYYY-MM-DD — Calendar week data (Week 5, US4, T039/T040).
 // GET /api/posts?schedulable=1&platform=<platform> — same-platform posts eligible
 // to be manually placed on the calendar (Add to Calendar picker, reschedule path):
@@ -13,6 +13,7 @@ import { posts, templates } from '@/lib/db/schema';
 import { getDailyCap } from '@/lib/cap-limits';
 import { PLATFORM_FORMATS } from '@/lib/platform-formats';
 import { currentBrand } from '@/lib/brand';
+import { filterOf, filterSql } from '@/lib/post-filter';
 import { partsIn } from '@/lib/zone';
 
 // A post's calendar day: the day it actually went out (publishedAt) if it
@@ -91,6 +92,10 @@ export async function GET(request: NextRequest) {
     );
   }
 
+  const filter = weekStartParam ? null : filterOf(request.nextUrl.searchParams);
+  if (!weekStartParam && !filter) return NextResponse.json({ error: 'invalid request' }, { status: 400 });
+  const wanted = filter ? filterSql(filter, [brand]) : undefined;
+
   // If no weekStart param, return all posts (for the /posts management page)
   if (!weekStartParam && !stateFilter) {
     const allPosts = await db
@@ -119,7 +124,7 @@ export async function GET(request: NextRequest) {
       })
       .from(posts)
       .leftJoin(templates, eq(posts.templateId, templates.id))
-      .where(mine)
+      .where(and(mine, wanted))
       .orderBy(desc(posts.createdAt))
       .limit(100);
     return NextResponse.json(allPosts.map(p => ({ ...p, scheduledAt: p.scheduledAt?.toISOString() ?? null, createdAt: p.createdAt?.toISOString() ?? null })));
@@ -153,7 +158,7 @@ export async function GET(request: NextRequest) {
       })
       .from(posts)
       .leftJoin(templates, eq(posts.templateId, templates.id))
-      .where(and(mine, inArray(posts.state, stateFilter.split(','))))
+      .where(and(mine, inArray(posts.state, stateFilter.split(',')), wanted))
       .orderBy(desc(posts.createdAt))
       .limit(100);
     return NextResponse.json(filteredPosts.map(p => ({ ...p, scheduledAt: p.scheduledAt?.toISOString() ?? null, createdAt: p.createdAt?.toISOString() ?? null })));

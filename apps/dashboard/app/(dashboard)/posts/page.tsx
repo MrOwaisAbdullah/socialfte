@@ -5,10 +5,11 @@ import { useCallback, useEffect, useState } from 'react';
 import { useShell } from '@/components/shell/Shell';
 import Thumb, { isVideo, Player } from '@/components/Thumb';
 import AllDialog from '@/components/review/AllDialog';
+import Filters, { filterQuery, NO_FILTER } from '@/components/review/Filters';
 import { TilesSkeleton } from '@/components/Skeleton';
-import { Button, ButtonLink, Dialog, Empty, INPUT, PageHead, Problem, StateTag, Tabs, Tag } from '@/components/ui';
+import { Button, ButtonLink, Dialog, Empty, PageHead, Problem, StateTag, Tabs, Tag } from '@/components/ui';
 import { api } from '@/lib/api';
-import { formatName, PLATFORMS, platformName } from '@/lib/platforms';
+import { formatName, platformName, POST_TYPES } from '@/lib/platforms';
 import { canMove } from '@/lib/post-states';
 import { when } from '@/lib/when';
 
@@ -29,7 +30,7 @@ type Show = keyof typeof SHOW;
 export default function PostsPage() {
   const { brand, ask, toast, reload } = useShell();
   const [show, setShow] = useState<Show | null>(null);
-  const [platform, setPlatform] = useState('');
+  const [chosen, setFilter] = useState(NO_FILTER);
   const [posts, setPosts] = useState<Post[] | null>(null);
   const [error, setError] = useState('');
   const [opened, setOpened] = useState<Post | null>(null);
@@ -42,6 +43,9 @@ export default function PostsPage() {
     const asked = new URLSearchParams(window.location.search).get('show');
     setShow(asked && asked in SHOW ? (asked as Show) : 'all');
   }, []);
+  // Only scheduled posts have a day to go out.
+  const filter = { ...chosen, day: show === 'scheduled' ? chosen.day : '' };
+  const narrowed = filterQuery(filter);
   const choose = (next: Show) => {
     setShow(next);
     setPicked(null);
@@ -51,17 +55,17 @@ export default function PostsPage() {
   const load = useCallback(async () => {
     if (!show) return;
     const states = SHOW[show].states;
-    const reply = await api<Post[]>(`/api/posts${states ? `?state=${states}` : ''}`);
+    const reply = await api<Post[]>(`/api/posts?${[states && `state=${states}`, narrowed].filter(Boolean).join('&')}`);
     if (!reply.ok) return setError(reply.error);
     setError('');
     setPosts(reply.data);
-  }, [show]);
+  }, [show, narrowed]);
   useEffect(() => {
     setPosts(null);
     load();
   }, [load]);
 
-  const visible = (posts ?? []).filter((p) => !platform || p.platform === platform);
+  const visible = (posts ?? []).filter((p) => (!filter.platform || p.platform === filter.platform) && (!filter.type || POST_TYPES.find((t) => t.id === filter.type)!.formats.includes(p.format)));
   const refresh = () => Promise.all([load(), reload()]);
 
   async function move(post: Post, state: string, said: string, now = false) {
@@ -111,14 +115,11 @@ export default function PostsPage() {
       <PageHead title="All posts" intro={`Every post made for ${brand.name}, newest first. To approve one, open it in Review.`}
         action={visible.length > 0 && <>
           <Button kind="plain" onClick={() => setPicked(picked ? null : new Set())}>{picked ? 'Stop selecting' : 'Select several'}</Button>
-          {!picked && show && <Button kind="plain" onClick={() => setDeciding(true)}>{show === 'review' ? 'Approve, reject or delete all' : 'Delete all'}</Button>}
+          {!picked && show && <Button kind="plain" onClick={() => setDeciding(true)}>{show === 'review' ? 'Approve, reject or delete all' : show === 'scheduled' ? 'Move or remove all' : 'Delete all'}</Button>}
         </>} />
       <div className="flex flex-wrap items-end justify-between gap-3">
         <Tabs label="Which posts" value={show ?? 'all'} onChange={choose} items={(Object.keys(SHOW) as Show[]).map((id) => ({ id, label: SHOW[id].label, count: id === 'review' ? brand.waiting : id === 'problems' ? brand.problems : undefined }))} />
-        <select value={platform} onChange={(e) => setPlatform(e.target.value)} aria-label="Platform" className={`${INPUT} !w-auto`}>
-          <option value="">All platforms</option>
-          {PLATFORMS.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-        </select>
+        <Filters value={filter} onChange={(next) => { setFilter(next); setPicked(null); }} days={show === 'scheduled'} />
       </div>
 
       {picked && (
@@ -133,8 +134,8 @@ export default function PostsPage() {
       {error && <Problem>{error}</Problem>}
       {!posts && !error && <TilesSkeleton what="posts" />}
       {posts && visible.length === 0 && (
-        <Empty title={show === 'all' && !platform ? 'No posts yet' : 'No posts here'} action={show === 'all' && !platform && <ButtonLink href="/" kind="plain">Go to Home</ButtonLink>}>
-          {show === 'all' && !platform ? 'Make the first drafts from Home.' : 'Choose another tab or platform.'}
+        <Empty title={show === 'all' && !narrowed ? 'No posts yet' : 'No posts here'} action={narrowed ? <Button kind="plain" onClick={() => setFilter(NO_FILTER)}>Show all posts</Button> : show === 'all' && <ButtonLink href="/" kind="plain">Go to Home</ButtonLink>}>
+          {show === 'all' && !narrowed ? 'Make the first drafts from Home.' : 'Choose another tab, platform or type.'}
         </Empty>
       )}
       <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
@@ -153,8 +154,8 @@ export default function PostsPage() {
       {posts?.length === 100 && <p className="text-sm text-muted">Showing the newest 100.</p>}
 
       {deciding && show && (
-        <AllDialog states={SHOW[show].states.split(',').filter(Boolean)} platform={platform} where={`${show === 'all' ? 'posts' : `in “${SHOW[show].label}”`}${platform ? ` for ${platformName(platform)}` : ''}`}
-          actions={show === 'review' ? ['approve', 'reject', 'delete'] : ['delete']} onClose={() => setDeciding(false)} onDone={refresh} />
+        <AllDialog states={SHOW[show].states.split(',').filter(Boolean)} filter={filter} where={show === 'all' ? 'posts' : `in “${SHOW[show].label}”`}
+          actions={show === 'review' ? ['approve', 'reject', 'delete'] : show === 'scheduled' ? ['spread', 'back', 'reject', 'delete'] : ['delete']} onClose={() => setDeciding(false)} onDone={refresh} />
       )}
 
       {opened && (
