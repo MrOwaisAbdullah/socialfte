@@ -31,6 +31,6 @@ export function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    '/((?!login|api/internal/|api/agent/|api/webhooks/|api/render-complete|render-preview|_next/static|_next/image|icon.svg|favicon.ico).*)',
+    '/((?!login|api/internal/|api/agent/|api/webhooks/|api/render-complete|render-preview|_next/static|_next/image|icon.svg|apple-icon|favicon.ico).*)',
   ],
 };

@@ -19,7 +19,7 @@ class Settings(BaseSettings):
     # ─────────────────────────────────────────────
     NODE_ENV: str = Field(default="production")
     APP_URL: str = Field(default="")               # e.g. https://social.example.com — operator-supplied per client
-    BRAND_NAME: str = Field(default="")             # display name shown in the dashboard shell/title (Week 5, FR-016)
+    BRAND_NAME: str = Field(default="")             # the first brand's name on posts, while its settings have none
     SESSION_SECRET: str = Field(default="")
     TZ: str = Field(default="Asia/Karachi")
 

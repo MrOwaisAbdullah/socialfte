@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { Instrument_Serif, Archivo, Noto_Nastaliq_Urdu, Oswald, Fraunces, Plus_Jakarta_Sans, Playfair_Display } from 'next/font/google';
+import { PRODUCT_FULL } from '@/lib/product';
 import './globals.css';
 
 // Brand fonts (BRAND.md). Only the weights actually used — Instrument Serif
@@ -32,15 +33,10 @@ const urdu = Noto_Nastaliq_Urdu({
   preload: false,
 });
 
-// Per-client display name (FR-016) — an unconfigured deployment still
-// renders a sensible title instead of a hardcoded brand.
-const brandName = process.env.BRAND_NAME;
-
 export const metadata: Metadata = {
-  title: brandName ? `${brandName}, SocialFTE` : 'SocialFTE',
-  description: brandName
-    ? `Draft, review, and publish social content for ${brandName}.`
-    : 'Draft, review, and publish social content.',
+  title: { default: PRODUCT_FULL, template: `%s | ${PRODUCT_FULL}` },
+  description: 'Draft, review and publish social posts for every brand you run.',
+  applicationName: PRODUCT_FULL,
 };
 
 // Bare root layout — fonts, globals, nothing else. Route groups add their own

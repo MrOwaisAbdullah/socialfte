@@ -328,9 +328,9 @@ per platform, backed by two API routes:
 
 ### Generalisation (no more hardcoded brand)
 
-The dashboard's title, header wordmark, and login heading now read from a
-`BRAND_NAME` env var (falling back to a generic default if unset) instead of
-a literal "Yousuf Living" string; `next.config.ts`'s allowed image hostname
+The dashboard's title and login page carry the product's own name, SocialFTE by
+Octively (`apps/dashboard/lib/product.ts`), and the menu shows the brand being
+worked on; `next.config.ts`'s allowed image hostname
 derives from `R2_PUBLIC_URL` instead of a hardcoded domain. `apps/worker/bootstrap/`
 now accepts `--env=<path>` (an isolated client's `.env` file), threading a
 `root: Path` through every step instead of always writing to the real repo

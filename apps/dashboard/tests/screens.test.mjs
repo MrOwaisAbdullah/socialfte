@@ -166,6 +166,33 @@ for (const path of SCREENS.filter((p) => p !== '/brands/new')) {
   });
 }
 
+test('the login page and every tab carry the product name', { skip }, async () => {
+  const context = await browser.createBrowserContext();
+  for (const width of [1366, 375]) {
+    const page = await context.newPage();
+    await page.setViewport({ width, height: width < 600 ? 780 : 690 });
+    await page.goto(`${BASE}/login`, { waitUntil: 'networkidle0' });
+    await shot(page, `${width}-login`);
+    assert.equal(await page.title(), 'Sign in | SocialFTE by Octively');
+    const text = await page.evaluate(() => document.body.innerText);
+    assert.match(text, /SocialFTE\s+by Octively/);
+    assert.ok(!text.includes('Client Name'), 'a brand is not the product');
+  }
+  await context.close();
+  // Without a session: a phone asks for these before anyone signs in.
+  for (const icon of ['/icon.svg', '/apple-icon.png']) assert.match((await fetch(BASE + icon, { redirect: 'manual' })).headers.get('content-type') ?? '', /^image/);
+
+  const { page, done } = await open('/review');
+  const titled = (name) => page.waitForFunction((t) => document.title === t, { timeout: 5000 }, `${name} | SocialFTE by Octively`);
+  await titled('Review');
+  await press(page, 'Calendar', 'aside');
+  await titled('Calendar');
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  await titled('Calendar'); // and nothing puts the old one back
+  await sees(page, 'by Octively');
+  await done();
+});
+
 test('approving uses the planned time, names the brand, and can be undone', { skip }, async () => {
   const { page, state, done } = await open('/review');
   await press(page, 'Approve for', 'article');

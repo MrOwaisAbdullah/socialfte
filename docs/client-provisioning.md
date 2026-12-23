@@ -122,9 +122,9 @@ notification channel, sets posting cadence, and finally runs 4 live checks
 
 ### 5. Hand over the dashboard URL + Discord invite (~5 min)
 
-1. Confirm the client's dashboard is reachable at its assigned domain and the
-   login page shows the new client's `BRAND_NAME` (not the first client's) —
-   a quick visual proof the isolation actually took.
+1. Confirm the client's dashboard is reachable at its assigned domain, then
+   sign in and check that the menu shows the new client's brand (not the first
+   client's). The login page always says SocialFTE by Octively.
 2. Create a Discord bot application scoped to the new client's own Discord
    server (never reuse the first client's bot/application — each client's
    approval flow must be independently revocable).
@@ -143,7 +143,7 @@ shared unless a specific client needs a different value.
 
 | Variable | Where it's set | Why it must be per-client |
 |---|---|---|
-| `BRAND_NAME` | dashboard `.env.local`, worker `.env` | Shown in the dashboard shell/title (Week 5, FR-016) |
+| `BRAND_NAME` | worker `.env` | The first brand's name on its posts while Brand settings has none |
 | `APP_URL` | dashboard `.env.local`, worker `.env` | The client's own dashboard domain |
 | `SESSION_SECRET` | dashboard `.env.local` | A shared secret scoped to one client's login — reusing it across clients would let one client's session cookie work on another's dashboard |
 | `DATABASE_URL` | both | Separate Neon project — data isolation between clients |

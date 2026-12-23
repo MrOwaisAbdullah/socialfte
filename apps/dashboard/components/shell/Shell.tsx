@@ -12,6 +12,8 @@ import {
 import { api, setPageBrand } from '@/lib/api';
 import type { BrandOverview } from '@/lib/overview';
 import { colorOf, deep, inkOn } from '@/lib/when';
+import { PRODUCT_FULL } from '@/lib/product';
+import Logo from '@/components/Logo';
 import { FrameSkeleton } from '@/components/Skeleton';
 import { Button, Count, Dialog } from '@/components/ui';
 import BrandMark from './BrandMark';
@@ -57,6 +59,16 @@ const SYSTEM: Item[] = [
   { href: '/activity', label: 'Activity log', Icon: Activity },
 ];
 
+/** What the browser tab says before the product's name. */
+const NAMES: Record<string, string> = {
+  review: 'Review', calendar: 'Calendar', posts: 'All posts', performance: 'Results', assets: 'Photos and videos', facts: 'Prices and facts',
+  sources: 'News sources', concepts: 'Photo ideas', brand: 'Brand settings', brands: 'All brands', jobs: 'Automations', activity: 'Activity log',
+};
+const titleOf = (path: string) => {
+  const name = path === '/' ? 'Home' : path === '/brands/new' ? 'Add a brand' : NAMES[path.split('/')[1]];
+  return name ? `${name} | ` : '';
+};
+
 export default function Shell({ initial, children }: { initial: Data | null; children: ReactNode }) {
   const path = usePathname();
   const [data, setData] = useState<Data | null>(initial);
@@ -84,6 +96,10 @@ export default function Shell({ initial, children }: { initial: Data | null; chi
   }, [initial, reload]);
 
   useEffect(() => setMenu(false), [path]);
+
+  useEffect(() => {
+    document.title = `${titleOf(path)}${PRODUCT_FULL}`;
+  }, [path]);
 
   useEffect(() => {
     if (!toast) return;
@@ -173,9 +189,10 @@ export default function Shell({ initial, children }: { initial: Data | null; chi
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-primary focus:px-4 focus:py-2 focus:text-white">Skip to main content</a>
       <div className="lg:grid lg:min-h-dvh lg:grid-cols-[15.5rem_minmax(0,1fr)]">
         <aside className="hidden lg:block" style={{ background: deep(back) }}>
-          <div className="sticky top-0 flex max-h-dvh flex-col">
+          <div className="sticky top-0 flex h-dvh flex-col">
             {brandButton(false)}
-            <nav aria-label="Main" className="thin-bar overflow-y-auto p-2">{nav(true)}</nav>
+            <nav aria-label="Main" className="thin-bar min-h-0 flex-1 overflow-y-auto p-2">{nav(true)}</nav>
+            <div className="border-t border-white/15 px-4 py-3 text-white"><Logo /></div>
           </div>
         </aside>
         <header className="sticky top-0 z-30 lg:hidden">{brandButton(true)}</header>
@@ -206,7 +223,7 @@ export default function Shell({ initial, children }: { initial: Data | null; chi
         </ul>
       </nav>}
 
-      {menu && <Dialog title="Go to" onClose={() => setMenu(false)}><nav aria-label="Everything" onClick={() => setMenu(false)}>{nav(false)}</nav></Dialog>}
+      {menu && <Dialog title="Go to" onClose={() => setMenu(false)}><nav aria-label="Everything" onClick={() => setMenu(false)}>{nav(false)}</nav><div className="border-t border-line pt-4"><Logo /></div></Dialog>}
       {picking && (
         <Dialog title="Switch brand" onClose={() => setPicking(false)}>
           <ul className="flex flex-col gap-1">

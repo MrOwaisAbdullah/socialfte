@@ -317,7 +317,7 @@ docker compose up -d
 
 | Symptom | Likely cause |
 |---|---|
-| Dashboard shows old brand name / wrong colors | `BRAND_NAME`/`R2_PUBLIC_URL` not set in `apps/dashboard/.env.local`, or `.next/` cache is stale — restart `npm run dev` |
+| Dashboard shows old brand name / wrong colors | The brand's name and colours are not saved in Brand settings, `R2_PUBLIC_URL` is not set in `apps/dashboard/.env.local`, or `.next/` cache is stale — restart `npm run dev` |
 | Calendar screen is empty despite posts existing | `apps/dashboard/.env.local`'s `DATABASE_URL` points at a different database than the one the worker/BOOTSTRAP wrote to |
 | Discord approve/reject buttons silently do nothing | Check `apps/dashboard/proxy.ts`'s matcher excludes `api/webhooks` — a session-gate redirect there returns HTML instead of the JSON Discord expects, and Discord will eventually disable the endpoint |
 | `process_footage.py` jobs never seem to run or immediately fail | `ffmpeg`/`ffprobe` not on `PATH` in whatever environment the worker process runs in |
