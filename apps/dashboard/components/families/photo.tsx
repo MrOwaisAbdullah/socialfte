@@ -1,7 +1,7 @@
 // The families built around a photo.
 import { ICONS } from '@/lib/design/icons';
 import { resolveAspect } from '../templates/aspect';
-import { Badge, Canvas, Eyebrow, Footer, Headline, Mark, Photo, Support, look, type FamilyProps } from './parts';
+import { Badge, Canvas, Eyebrow, Footer, Headline, Mark, Photo, Support, fitSize, headingWeight, look, type FamilyProps } from './parts';
 
 const size = (p: FamilyProps) => resolveAspect(p.aspect ?? 'feed');
 
@@ -20,7 +20,7 @@ export function PhotoHero(p: FamilyProps) {
       <img src={p.imageUrl} alt="" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', objectPosition: p.focus }} />
       <div style={{ position: 'relative', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
         {p.brand.showBrandMark !== false && p.brand.wordmark ? (
-          <div style={{ background: c.surface, borderRadius: 999, padding: '12px 32px 12px 14px' }}>
+          <div style={{ background: c.surface, borderRadius: 24, padding: '12px 28px 12px 12px' }}>
             <Mark l={l} />
           </div>
         ) : <span />}
@@ -54,7 +54,7 @@ export function FramedProduct(p: FamilyProps) {
       <Headline p={p} l={l} />
       {/* A second frame offset behind the photo. */}
       <Photo src={p.imageUrl} focus={p.focus} style={{ marginInlineEnd: 18, marginBottom: 18 }}>
-        <span style={{ position: 'absolute', inset: '18px -18px -18px 18px', border: `3px solid ${l.colors.button}`, borderRadius: 28, zIndex: -1 }} />
+        <span style={{ position: 'absolute', inset: '18px -18px -18px 18px', background: l.colors.button, borderRadius: 28, zIndex: -1 }} />
         <Badge value={p.badge} label={p.badgeLabel} l={l} style={{ position: 'absolute', right: -24, top: 24 }} />
       </Photo>
       <Support text={p.support} l={l} />
@@ -95,7 +95,7 @@ export function CircleWindow(p: FamilyProps) {
         }} />
         <Badge value={p.badge} label={p.badgeLabel} l={l} style={{ position: 'absolute', left: -40, top: '45%' }} />
       </div>
-      <Headline p={p} l={l} size={l.urdu ? 72 : 88} />
+      <Headline p={p} l={l} size={72} fitted={fitSize(p.headline, l, { height: l.square ? 190 : 260, lines: 2, max: 132 })} />
       <Footer cta={p.cta} l={l} />
     </Canvas>
   );
@@ -135,7 +135,7 @@ export function Magazine(p: FamilyProps) {
       <Photo src={p.imageUrl} focus={p.focus} radius={0} style={{ margin: `-${p.aspect === 'square' ? 60 : top}px -72px 0` }}>
         <Badge value={p.badge} label={p.badgeLabel} l={l} style={{ position: 'absolute', right: 56, bottom: 24, zIndex: 1 }} />
         {p.brand.showBrandMark !== false && p.brand.wordmark && (
-          <span style={{ position: 'absolute', left: 72, top, background: l.colors.surface, borderRadius: 999, padding: '12px 32px 12px 14px' }}>
+          <span style={{ position: 'absolute', left: 72, top, background: l.colors.surface, borderRadius: 24, padding: '12px 28px 12px 12px' }}>
             <Mark l={l} />
           </span>
         )}
@@ -156,21 +156,21 @@ export function PricePlate(p: FamilyProps) {
       <Mark l={l} />
       <Photo src={p.imageUrl} focus={p.focus} />
       <Eyebrow text={p.eyebrow} l={l} />
-      <Headline p={p} l={l} size={l.urdu ? 72 : 80} />
+      <Headline p={p} l={l} size={72} fitted={fitSize(p.headline, l, { height: l.square ? 80 : 170, lines: l.square ? 1 : 2, max: 84 })} />
       {p.price && (
         <div data-block style={{
           display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '8px 28px', flexShrink: 0,
-          background: `${l.colors.text}12`, borderInlineStart: `8px solid ${l.colors.button}`, borderRadius: 16, padding: l.square ? '6px 28px' : '10px 32px',
+          background: `${l.colors.text}12`, borderRadius: 16, padding: l.square ? '6px 28px' : '10px 32px',
         }}>
           <span data-block dir="ltr" style={{
             // Prices are written in Latin digits, so they keep the Latin face.
-            fontFamily: p.brand.fonts.heading, fontSize: l.square ? 72 : 96, lineHeight: 1.1,
+            fontFamily: p.brand.fonts.heading, fontWeight: headingWeight({ ...l, bold: false }), fontSize: l.square ? (p.price.length > 9 ? 54 : 72) : p.price.length > 9 ? 76 : 96, lineHeight: 1.1,
             color: l.colors.emphasis, whiteSpace: 'nowrap',
           }}>
             {p.price}
           </span>
           {p.validity && (
-            <span data-block style={{ fontFamily: l.body, fontSize: 28, lineHeight: l.urdu ? 2 : 1.4, color: l.colors.text }}>
+            <span data-block style={{ fontFamily: l.body, fontSize: l.square ? 26 : 34, lineHeight: l.urdu ? 2 : 1.4, color: l.colors.text }}>
               {p.validity}
             </span>
           )}

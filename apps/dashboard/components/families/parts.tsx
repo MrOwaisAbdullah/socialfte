@@ -2,7 +2,7 @@
 // empty field takes no space and blocks cannot lie on top of each other.
 // Sizes are for a 1080 px wide canvas (contracts/render-and-review.md).
 import type { CSSProperties, ReactNode } from 'react';
-import { mix, readable, roles, type Roles, type Surface } from '@/lib/design/tokens';
+import { contrast, mix, readable, roles, type Roles, type Surface } from '@/lib/design/tokens';
 import type { Aspect, BrandTokens } from '../templates/aspect';
 
 export type FamilyProps = {
@@ -61,13 +61,43 @@ export function look(p: FamilyProps, fallback: Surface) {
 
 export type Look = ReturnType<typeof look>;
 
-/** A quiet stripe on the deep colours, a soft glow on the pale ones. */
-function texture(l: Look): string {
-  const { surface, text } = l.colors;
-  if (['dark', 'brand', 'deep', 'bold'].includes(l.surface)) {
-    return `repeating-linear-gradient(90deg, ${text}08 0 36px, transparent 36px 72px), ${surface}`;
+/**
+ * Each background colour has its own artwork, so two posts in different colours do
+ * not look like one template. Shapes stay within a few percent of the background:
+ * they are seen, and the words on them keep their contrast.
+ */
+function Artwork({ l }: { l: Look }) {
+  const { surface, text, button } = l.colors;
+  const onDark = contrast('#ffffff', surface) > contrast('#000000', surface);
+  const hint = mix(surface, button, 0.1);
+  const away = mix(surface, onDark ? '#000000' : '#ffffff', onDark ? 0.2 : 0.38);
+  const shape = (style: CSSProperties) => <span aria-hidden style={{ position: 'absolute', zIndex: -2, ...style }} />;
+  switch (l.surface) {
+    case 'light':
+      return shape({ right: -260, bottom: -300, width: 980, height: 980, borderRadius: '50%', background: hint });
+    case 'tint':
+      return <>
+        {shape({ right: -340, top: -220, width: 760, height: 1100, borderRadius: 120, transform: 'rotate(24deg)', background: away })}
+        {shape({ left: -420, bottom: -420, width: 760, height: 1000, borderRadius: 120, transform: 'rotate(24deg)', background: hint })}
+      </>;
+    case 'sand':
+      return shape({ right: -90, bottom: 0, width: 640, height: '74%', borderRadius: '320px 320px 0 0', background: away });
+    case 'brand':
+      return <>{[1180, 820, 460].map((d, i) => (
+        <span key={d} aria-hidden style={{ position: 'absolute', zIndex: -2, right: -d / 2, top: -d / 2, width: d, height: d, borderRadius: '50%', background: mix(surface, i === 1 ? surface : '#000000', 0.18) }} />
+      ))}</>;
+    case 'deep':
+      return shape({
+        right: 0, top: 0, width: 620, height: 620, backgroundImage: `radial-gradient(${mix(surface, button, 0.55)} 4px, transparent 5px)`, backgroundSize: '44px 44px',
+        maskImage: 'radial-gradient(circle at 100% 0%, #000, transparent 72%)', opacity: 0.55,
+      });
+    case 'dark':
+      return shape({ inset: 0, background: `linear-gradient(118deg, transparent 34%, ${mix(surface, text, 0.07)} 34% 62%, transparent 62%)` });
+    case 'accent':
+      return shape({ inset: 0, background: `linear-gradient(152deg, transparent 58%, ${away} 58%)` });
+    case 'bold':
+      return shape({ inset: 0, background: `repeating-conic-gradient(from 0deg at 100% 0%, ${away} 0 6deg, transparent 6deg 12deg)`, opacity: 0.38 });
   }
-  return `radial-gradient(120% 80% at 100% 0%, ${mix(surface, '#ffffff', 0.45)}, transparent 60%), ${surface}`;
 }
 
 /** The canvas. Stories and reels keep clear of the platform's own controls. */
@@ -81,11 +111,12 @@ export function Canvas({ p, l, width, height, style, children }: {
       dir={l.urdu ? 'rtl' : 'ltr'}
       style={{
         width, height, boxSizing: 'border-box', overflow: 'hidden', position: 'relative',
-        display: 'flex', flexDirection: 'column', gap: l.square ? 20 : 34, background: texture(l),
+        display: 'flex', flexDirection: 'column', gap: l.square ? 20 : 34, background: l.colors.surface, isolation: 'isolate',
         padding: `${story ? 220 : l.square ? 60 : MARGIN}px ${MARGIN}px ${story ? 300 : l.square ? 60 : MARGIN}px`,
         ...style,
       }}
     >
+      <Artwork l={l} />
       {children}
       {p.disclosure && (
         <span style={{
@@ -99,48 +130,76 @@ export function Canvas({ p, l, width, height, style, children }: {
   );
 }
 
-/** Logo (or first letter) in a ring, with the name beside it, stacked. */
+/** The whole logo on white (or the first letter on the button colour), with the name beside it. */
 export function Mark({ l, color }: { l: Look; color?: string }) {
   const brand = l.brand;
   if (brand.showBrandMark === false || !brand.wordmark) return null;
-  const c = color ?? l.colors.text;
-  const [first, ...rest] = brand.wordmark.split(' ');
   return (
     <div data-block data-logo dir="ltr" style={{ display: 'flex', alignItems: 'center', gap: 18, flexShrink: 0, alignSelf: l.urdu ? 'flex-end' : 'flex-start' }}>
       <span style={{
-        width: 68, height: 68, borderRadius: '50%', border: `2px solid ${l.colors.button}`, overflow: 'hidden',
-        display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: brand.fonts.heading, fontSize: 36, color: c,
+        width: 68, height: 68, borderRadius: 16, overflow: 'hidden', flexShrink: 0, boxSizing: 'border-box',
+        display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: brand.fonts.body, fontSize: 38, fontWeight: 600,
+        background: brand.logoUrl ? '#ffffff' : l.colors.button, color: l.colors.buttonText, padding: brand.logoUrl ? 6 : 0,
       }}>
         {brand.logoUrl
           // eslint-disable-next-line @next/next/no-img-element
-          ? <img src={brand.logoUrl} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-          : first[0]}
+          ? <img src={brand.logoUrl} alt="" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
+          : brand.wordmark.trim()[0].toUpperCase()}
       </span>
-      <span style={{ display: 'flex', flexDirection: 'column', fontFamily: brand.fonts.body, textTransform: 'uppercase', lineHeight: 1.2 }}>
-        <span style={{ fontSize: 28, fontWeight: 600, letterSpacing: 1, color: c }}>{first}</span>
-        {rest.length > 0 && <span style={{ fontSize: 18, letterSpacing: 6, color: c }}>{rest.join(' ')}</span>}
+      <span style={{ fontFamily: brand.fonts.body, fontSize: brand.wordmark.length > 20 ? 26 : 32, fontWeight: 600, lineHeight: 1.15, maxWidth: 380, color: color ?? l.colors.text }}>
+        {brand.wordmark}
       </span>
     </div>
   );
 }
 
-/** Small spaced label above a headline. */
+/** A few words above a headline that say what it is about. */
 export function Eyebrow({ text, l, center, color }: { text?: string; l: Look; center?: boolean; color?: string }) {
   if (!text) return null;
-  const c = color ?? l.colors.text;
-  const rule = <span style={{ width: 48, height: 3, background: l.colors.button, flexShrink: 0 }} />;
+  const c = l.colors;
   return (
     <div data-block style={{
-      display: 'flex', alignItems: 'center', gap: 18, flexShrink: 0, justifyContent: center ? 'center' : 'flex-start',
-      fontFamily: l.body, fontSize: 26, fontWeight: 600, letterSpacing: l.urdu ? 0 : 5, textTransform: 'uppercase',
-      color: c, lineHeight: l.urdu ? 2.2 : 1.3, whiteSpace: 'nowrap',
+      flexShrink: 0, textAlign: center ? 'center' : 'start', fontFamily: l.body, fontSize: 34, fontWeight: 600,
+      color: color ?? (contrast(c.emphasis, c.surface) >= 5.4 ? c.emphasis : c.text), lineHeight: l.urdu ? 2 : 1.25, whiteSpace: 'nowrap',
     }}>
-      {rule}
-      <span>{text}</span>
-      {center && rule}
+      {text}
     </div>
   );
 }
+
+/** A serif is drawn to be large and light. A plain face needs weight to hold a poster. */
+export function headingWeight(l: Look): number {
+  const face = l.brand.fonts.heading;
+  return l.bold ? 600 : l.urdu ? 400 : face.includes('jakarta') ? 700 : face.includes('fraunces') || face.includes('playfair') ? 500 : 400;
+}
+
+/** How wide a letter is on average in each face, as a share of its size. A little generous. */
+function letterWidth(l: Look): number {
+  if (l.bold) return 0.53;
+  const face = l.brand.fonts.heading;
+  return face.includes('jakarta') ? 0.61 : face.includes('fraunces') ? 0.56 : face.includes('playfair') ? 0.53 : face.includes('font-heading') ? 0.445 : 0.55;
+}
+
+/** The largest size at which a line of words fills the space it is given, in at most `lines` lines. */
+export function fitSize(text: string, l: Look, { width = 1080 - 2 * MARGIN, height, lines = 4, max = 230 }: { width?: number; height: number; lines?: number; max?: number }): number {
+  if (l.urdu) return headlineSize(text, l);
+  const letter = letterWidth(l), room = width - (l.box ? 44 : 0);
+  const words = text.split(/\s+/).map((word) => word.length);
+  for (let size = max; size > 72; size -= 4) {
+    const perLine = room / (size * letter);
+    let rows = 1, used = 0;
+    for (const word of words) {
+      if (used && used + 1 + word > perLine) { rows++; used = 0; }
+      used += (used ? 1 : 0) + word;
+    }
+    if (Math.max(...words) <= perLine && rows <= lines && rows * size * (l.bold || l.box ? 1.16 : 1.04) <= height) return size;
+  }
+  return 72;
+}
+
+/** Roughly how much height a supporting line takes, with the gap above it. */
+export const supportHeight = (text: string | undefined, size = 36, width = 1080 - 2 * MARGIN) =>
+  text ? Math.ceil((text.length * size * 0.53) / width) * size * 1.4 + 34 : 0;
 
 /** Longer headlines step down a size instead of running to a fourth line. */
 export function headlineSize(text: string, l: Look): number {
@@ -149,13 +208,14 @@ export function headlineSize(text: string, l: Look): number {
 }
 
 /** The largest size at which the longest word still fits its line: words are never broken. */
-function wordSize(text: string): number {
+function wordSize(text: string, l: Look): number {
   const longest = Math.max(1, ...text.split(/\s+/).map((word) => word.length));
-  return Math.floor((1080 - 2 * MARGIN) / (longest * 0.5));
+  return Math.floor((1080 - 2 * MARGIN) / (longest * Math.max(0.5, letterWidth(l) + 0.02)));
 }
 
-export function Headline({ p, l, color, size, style }: {
-  p: FamilyProps; l: Look; color?: string; size?: number; style?: CSSProperties;
+/** `fitted` is a size from fitSize, which already knows the face. `lines` is how many the layout has room for. */
+export function Headline({ p, l, color, size, fitted, lines, style }: {
+  p: FamilyProps; l: Look; color?: string; size?: number; fitted?: number; lines?: number; style?: CSSProperties;
 }) {
   const marked = (p.emphasis ?? []).filter((e) => e && p.headline.includes(e));
   const pattern = marked.length
@@ -172,11 +232,12 @@ export function Headline({ p, l, color, size, style }: {
     <h1
       data-block
       data-headline
+      data-lines={lines}
       style={{
-        margin: 0, flexShrink: 0, fontFamily: l.heading, fontWeight: l.bold ? 600 : 400,
+        margin: 0, flexShrink: 0, fontFamily: l.heading, fontWeight: headingWeight(l),
         textTransform: l.bold ? 'uppercase' : 'none',
         // Capitals in the bold face take more room than the serif.
-        fontSize: Math.max(72, Math.min(wordSize(p.headline), Math.round((size ?? headlineSize(p.headline, l)) * (l.bold ? 0.82 : l.square ? 0.9 : 1) * (p.textStep ?? 1)))), lineHeight: l.urdu ? 1.9 : l.bold || l.box ? 1.16 : 1.04,
+        fontSize: Math.max(72, Math.min(wordSize(p.headline, l), Math.round((fitted && !l.urdu ? fitted : (size ?? headlineSize(p.headline, l)) * (l.bold ? 0.82 : l.square ? 0.9 : 1)) * (p.textStep ?? 1)))), lineHeight: l.urdu ? 1.9 : l.bold || l.box ? 1.16 : 1.04,
         color: color ?? l.colors.text, textWrap: 'balance', ...style,
       }}
     >
@@ -217,38 +278,45 @@ function Icon({ name, color, size = 26 }: { name: 'phone' | 'globe' | 'arrow' | 
 }
 export { Icon };
 
-export function Button({ text, l, colors }: { text: string; l: Look; colors?: Roles }) {
+/** Three ways to ask, one for each group of backgrounds. */
+type Ask = 'pill' | 'block' | 'line';
+const ASK: Record<Surface, Ask> = { light: 'pill', brand: 'pill', dark: 'pill', tint: 'block', deep: 'block', bold: 'block', sand: 'line', accent: 'line' };
+
+export function Button({ text, l, colors, ask = ASK[l.surface] }: { text: string; l: Look; colors?: Roles; ask?: Ask }) {
   const c = colors ?? l.colors;
-  // The gradient only ever moves away from the label's colour, so contrast holds.
-  const end = mix(c.button, c.buttonText === '#ffffff' || c.buttonText === l.brand.colors.light ? '#000000' : '#ffffff', 0.28);
+  const line = ask === 'line';
+  const arrow = !l.urdu && <Icon name="arrow" color={c.buttonText} size={28} />;
   return (
     <span data-button style={{
-      display: 'inline-flex', alignItems: 'center', gap: 14, fontFamily: l.body, fontSize: 32, fontWeight: 600,
-      whiteSpace: 'nowrap', background: `linear-gradient(135deg, ${end}, ${c.button})`, color: c.buttonText,
-      borderRadius: 999, padding: l.urdu ? '4px 40px 12px' : '22px 40px', lineHeight: l.urdu ? 2.2 : 1.25,
+      display: 'inline-flex', alignItems: 'center', gap: line ? 20 : 14, fontFamily: l.body, fontSize: line ? 38 : 34, fontWeight: 600,
+      whiteSpace: 'nowrap', lineHeight: l.urdu ? 2.2 : 1.25,
+      ...(line ? { color: c.text, flexDirection: 'row-reverse' } : {
+        background: c.button, color: c.buttonText, borderRadius: ask === 'pill' ? 999 : 14, padding: l.urdu ? '4px 40px 12px' : '22px 40px',
+      }),
     }}>
-      {text}
-      {!l.urdu && <Icon name="arrow" color={c.buttonText} />}
+      <span>{text}</span>
+      {line && !l.urdu ? <span style={{ width: 72, height: 72, borderRadius: '50%', background: c.button, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>{arrow}</span> : arrow}
     </span>
   );
 }
 
-/** Button on one side, contact on the other, over a hairline. */
+/** What to do on one side, how to reach the brand on the other. */
 export function Footer({ cta, l, colors, rule = true }: { cta?: string; l: Look; colors?: Roles; rule?: boolean }) {
   const c = colors ?? l.colors;
   const contact = ([['phone', l.brand.phone], ['globe', l.brand.website]] as const).filter(([, v]) => v);
   if (!cta && contact.length === 0) return null;
+  const line = rule && ASK[l.surface] === 'line';
   return (
     <div data-block style={{
-      display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 32, flexShrink: 0,
-      borderTop: rule ? `2px solid ${c.line}` : undefined, paddingTop: rule ? (l.square ? 18 : 28) : 0,
+      display: 'flex', alignItems: 'center', justifyContent: cta ? 'space-between' : 'flex-start', gap: 32, flexShrink: 0,
+      borderTop: line ? `3px solid ${c.text}` : undefined, paddingTop: line ? (l.square ? 18 : 28) : 0,
     }}>
-      {cta ? <Button text={cta} l={l} colors={c} /> : <span />}
-      <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 8 }}>
-        {contact.map(([icon, line]) => (
-          <span key={icon} dir="ltr" style={{ display: 'flex', alignItems: 'center', gap: 10, fontFamily: l.brand.fonts.body, fontSize: 26, color: c.text }}>
-            <Icon name={icon} color={c.emphasis} size={24} />
-            {line}
+      {cta && <Button text={cta} l={l} colors={c} />}
+      <span style={{ display: 'flex', flexDirection: 'column', alignItems: cta ? 'flex-end' : 'flex-start', gap: 8 }}>
+        {contact.map(([icon, value]) => (
+          <span key={icon} dir="ltr" style={{ display: 'flex', alignItems: 'center', gap: 12, fontFamily: l.brand.fonts.body, fontSize: 28, fontWeight: 500, color: c.text }}>
+            <Icon name={icon} color={c.emphasis} size={26} />
+            {value}
           </span>
         ))}
       </span>
@@ -266,8 +334,8 @@ export function Badge({ value, label, l, style }: { value?: string; label?: stri
       display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
       transform: 'rotate(-8deg)', boxShadow: '0 14px 36px rgba(0,0,0,.28)', textAlign: 'center', ...style,
     }}>
-      {label && <span style={{ fontFamily: l.body, fontSize: 26, fontWeight: 600, textTransform: 'uppercase' }}>{label}</span>}
-      <span style={{ fontFamily: l.heading, fontSize: 62, lineHeight: 1.1, whiteSpace: 'nowrap' }}>{value}</span>
+      {label && <span style={{ fontFamily: l.body, fontSize: 30, fontWeight: 600 }}>{label}</span>}
+      <span style={{ fontFamily: l.heading, fontWeight: headingWeight(l), fontSize: 74, lineHeight: 1.05, whiteSpace: 'nowrap' }}>{value}</span>
     </span>
   );
 }

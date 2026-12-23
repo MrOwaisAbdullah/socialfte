@@ -50,12 +50,12 @@ before(async () => {
 });
 after(() => browser?.close());
 
-async function measure(family, aspect, props, name) {
+async function measure(family, aspect, props, name, brand = BRAND) {
   const [width, height] = SIZES[aspect];
   const page = await browser.newPage();
   await page.setViewport({ width, height });
   const url = new URL('/render-preview', BASE);
-  url.search = new URLSearchParams({ templateId: family, aspect, props: JSON.stringify(props), brand: JSON.stringify(BRAND) });
+  url.search = new URLSearchParams({ templateId: family, aspect, props: JSON.stringify(props), brand: JSON.stringify(brand) });
   const response = await page.goto(url.toString(), { waitUntil: 'networkidle0' });
   assert.equal(response.status(), 200);
   await page.evaluate(() => document.fonts.ready);
@@ -86,6 +86,22 @@ for (const [family, spec] of Object.entries(families)) {
         const problems = await measure(family, aspect, make(spec), name);
         failures.push(...problems.map((p) => `${aspect} ${name}: ${p}`));
       }
+    }
+    assert.deepEqual(failures, []);
+  });
+}
+
+// The other faces a brand can choose are wider, and each background has its own artwork behind the words.
+const FACES = ['fraunces', 'jakarta', 'playfair'];
+const SURFACES = ['light', 'tint', 'sand', 'brand', 'deep', 'dark', 'accent', 'bold'];
+for (const [family, spec] of Object.entries(families)) {
+  test(`${family} holds its copy in every face and on every background`, async () => {
+    const failures = [];
+    for (const [i, surface] of SURFACES.entries()) {
+      const face = FACES[i % FACES.length];
+      const brand = { ...BRAND, wordmark: 'Karachi Heights Property Advisers', fonts: { ...BRAND.fonts, heading: `var(--font-${face}), serif` } };
+      const problems = await measure(family, ['feed', 'square', 'reel'][i % 3], { ...content(spec.limits, i % 2 === 0), surface, emphasis: ['wood', 'New'] }, `${surface}-${face}`, brand);
+      failures.push(...problems.map((p) => `${surface} ${face}: ${p}`));
     }
     assert.deepEqual(failures, []);
   });

@@ -176,6 +176,7 @@ test('the login page and every tab carry the product name', { skip }, async () =
     assert.equal(await page.title(), 'Sign in | SocialFTE by Octively');
     const text = await page.evaluate(() => document.body.innerText);
     assert.match(text, /SocialFTE\s+by Octively/);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth && document.documentElement.scrollHeight <= innerHeight + 1), `the login page fits at ${width}`);
     assert.ok(!text.includes('Client Name'), 'a brand is not the product');
   }
   await context.close();
@@ -219,6 +220,22 @@ test('review goes through the queue one post at a time', { skip }, async () => {
   await page.waitForFunction(() => document.querySelector('article video')?.readyState >= 2 && document.querySelector('article video').currentTime > 1, { timeout: 5000 });
   await shot(page, 'review-video');
   await done();
+});
+
+test('home shows the next seven days, the empty ones too', { skip }, async () => {
+  for (const [width, visible] of [[1366, 7], [375, 1]]) {
+    const { page, done } = await open('/', { width });
+    await sees(page, 'The next 7 days');
+    const days = await page.evaluate(() => {
+      const list = [...document.querySelectorAll('ol')].find((o) => o.innerText.includes('Today') || o.children.length === 7);
+      list.scrollIntoView({ block: 'center' });
+      return [...list.children].filter((li) => li.checkVisibility()).length;
+    });
+    assert.ok(width === 375 ? days >= visible && days < 7 : days === visible, `${days} days at ${width}`);
+    await new Promise((r) => setTimeout(r, 400));
+    await shot(page, `${width}-week`);
+    await done();
+  }
 });
 
 test('a link to one draft opens that draft', { skip }, async () => {

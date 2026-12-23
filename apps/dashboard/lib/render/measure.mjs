@@ -15,6 +15,8 @@ export const LAYOUT_SCRIPT = `((intended) => {
     const r = el.getBoundingClientRect();
     if (r.left < -0.5 || r.top < -0.5 || r.right > canvas.width + 0.5 || r.bottom > canvas.height + 0.5) overflow.push(name(el) + ' leaves the canvas');
     if (!el.hasAttribute('data-photo') && el.scrollWidth > el.clientWidth + 1) overflow.push(name(el) + ' is wider than its box');
+    // A list or column with a set height can be too full for it, and would run under what follows.
+    if (el.matches('ul, [data-fill]') && el.scrollHeight > el.clientHeight + 2) overflow.push(name(el) + ' is too full by ' + (el.scrollHeight - el.clientHeight) + ' px');
     if (el.hasAttribute('data-photo') && r.height < canvas.height * 0.25) overflow.push('photo is only ' + Math.round(r.height) + ' px high');
     for (const other of blocks.slice(i + 1)) {
       if (el.contains(other) || other.contains(el)) continue;
@@ -35,7 +37,7 @@ export const LAYOUT_SCRIPT = `((intended) => {
   const headline = canvasEl.querySelector('[data-headline]');
   if (headline) {
     const lines = Math.round(headline.getBoundingClientRect().height / parseFloat(getComputedStyle(headline).lineHeight));
-    if (lines > 3) overflow.push('headline runs to ' + lines + ' lines');
+    if (lines > Number(headline.dataset.lines || 3)) overflow.push('headline runs to ' + lines + ' lines');
   }
   const button = canvasEl.querySelector('[data-button]');
   if (button && button.getBoundingClientRect().height > 110) overflow.push('button text wraps');

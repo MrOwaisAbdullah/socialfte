@@ -134,11 +134,11 @@ export default function PostsPage() {
         {visible.map((post) => (
           <li key={post.id} className="min-w-0">
             <button type="button" onClick={() => (picked ? toggle(post.id) : setOpened(post))} aria-pressed={picked ? picked.has(post.id) : undefined}
-              className={`flex h-full w-full flex-col rounded-xl border bg-light p-2 text-left hover:border-dark/50 ${picked?.has(post.id) ? 'border-dark ring-2 ring-dark' : 'border-line'}`}>
-              <Thumb url={post.renderUrl} className="aspect-[4/5] w-full" />
-              <span className="mt-2 flex flex-wrap gap-1"><StateTag state={post.state} />{post.isTest && <Tag tone="info">Test</Tag>}</span>
-              <span className="mt-1.5 line-clamp-2 text-sm text-dark">{post.caption || 'No caption'}</span>
-              <span className="mt-auto pt-1 text-xs text-muted">{platformName(post.platform)}{post.scheduledAt ? `, ${when(post.scheduledAt, brand.timezone)}` : ''}</span>
+              className={`flex h-full w-full flex-col overflow-hidden rounded-xl border bg-light pb-3 text-left hover:border-dark/50 ${picked?.has(post.id) ? 'border-dark ring-2 ring-dark' : 'border-line'}`}>
+              <Thumb url={post.renderUrl} className="aspect-[4/5] w-full !rounded-none" />
+              <span className="mt-2.5 flex flex-wrap gap-1 px-3"><StateTag state={post.state} />{post.isTest && <Tag tone="info">Test</Tag>}</span>
+              <span className="mx-3 mt-1.5 line-clamp-2 text-sm text-dark">{post.caption || 'No caption'}</span>
+              <span className="mt-auto px-3 pt-1 text-xs text-muted">{platformName(post.platform)}{post.scheduledAt ? `, ${when(post.scheduledAt, brand.timezone)}` : ''}</span>
             </button>
           </li>
         ))}

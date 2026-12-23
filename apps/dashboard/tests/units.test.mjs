@@ -172,3 +172,9 @@ test('a failed automation is explained, not dumped', () => {
   assert.equal(explainFailure('notify_review', 'DISCORD_BOT_TOKEN not configured'), 'Discord messages are off. To get them, set DISCORD_BOT_TOKEN on the worker.');
   assert.match(explainFailure('publish_due', 'Token expired'), /^"Publish approved posts" failed last time: Token expired$/);
 });
+
+test('the video limit on the page is the one the server keeps', async () => {
+  const { MAX_CLIP_MB } = await import('../lib/upload-limits.ts');
+  const { MAX_CLIP_BYTES } = await import('../lib/upload.ts');
+  assert.equal(MAX_CLIP_MB * 1024 * 1024, MAX_CLIP_BYTES);
+});

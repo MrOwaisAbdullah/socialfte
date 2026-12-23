@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useShell } from '@/components/shell/Shell';
 import { RowsSkeleton } from '@/components/Skeleton';
 import { Button, Empty, PageHead, Problem } from '@/components/ui';
+import { actionName } from '@/lib/activity';
 import { api } from '@/lib/api';
 
 type Entry = { actor: string; action: string; subjectId: string | null; createdAt: string; payload: Record<string, unknown> | null };
@@ -45,7 +46,7 @@ export default function ActivityPage() {
                 <li key={i} className="grid grid-cols-[3.5rem_minmax(0,1fr)] gap-x-3 px-4 py-2.5 text-sm">
                   <time className="tabular-nums text-muted">{new Date(e.createdAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}</time>
                   <div>
-                    <p><span className="font-medium">{words(e.action)}</span> <span className="text-muted">by {WHO[e.actor] ?? words(e.actor)}</span></p>
+                    <p><span className="font-medium">{actionName(e.action)}</span> <span className="text-muted">by {WHO[e.actor] ?? words(e.actor)}</span></p>
                     {details.length > 0 && (
                       <details className="text-xs text-muted">
                         <summary className="cursor-pointer py-1">Details</summary>

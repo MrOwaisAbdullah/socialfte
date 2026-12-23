@@ -3,7 +3,7 @@
 export type Detected = { kind: 'photo' | 'clip'; ext: string; mime: string };
 
 export const MAX_PHOTO_BYTES = 25 * 1024 * 1024;
-export const MAX_CLIP_BYTES = 300 * 1024 * 1024;
+export const MAX_CLIP_BYTES = 95 * 1024 * 1024; // the page says so too, from lib/upload-limits.ts
 
 export function detectFile(b: Buffer): Detected | null {
   if (b.length < 12) return null;

@@ -7,6 +7,7 @@ import Thumb from '@/components/Thumb';
 import { TilesSkeleton } from '@/components/Skeleton';
 import { Button, Dialog, Empty, Loading, PageHead, Problem, Tag } from '@/components/ui';
 import { api } from '@/lib/api';
+import { MAX_CLIP_MB } from '@/lib/upload-limits';
 import { PHOTOS_NEEDED } from '@/lib/setup-steps';
 
 type Asset = {
@@ -44,7 +45,10 @@ export default function PhotosPage() {
       for (const { file, key } of list) {
         const body = new FormData();
         body.append('file', file);
-        const reply = await api('/api/assets/upload', { method: 'POST', body });
+        // Said before sending: a file this large is refused on the way, without a reason.
+        const reply = file.size > MAX_CLIP_MB * 1024 * 1024
+          ? { ok: false as const, error: `It is ${Math.round(file.size / 1024 / 1024)} MB. The limit is ${MAX_CLIP_MB} MB. Make it shorter or export it smaller.` }
+          : await api('/api/assets/upload', { method: 'POST', body });
         setSending((now) => (reply.ok ? now.filter((s) => s.key !== key) : now.map((s) => (s.key === key ? { ...s, error: reply.error } : s))));
       }
       await Promise.all([load(), reload()]);
@@ -90,7 +94,7 @@ export default function PhotosPage() {
         onDrop={(e) => { e.preventDefault(); setOver(false); if (e.dataTransfer.files.length) upload([...e.dataTransfer.files]); }}
         className={`flex flex-wrap items-center gap-x-5 gap-y-3 rounded-xl border-2 border-dashed p-5 ${over ? 'border-accent bg-info-soft' : 'border-dark/25 bg-light'}`}>
         <Button onClick={() => input.current?.click()}><Upload aria-hidden size={16} />Add photos or videos</Button>
-        <p className="text-sm text-muted">Or drop them here. JPG, PNG, WebP or AVIF up to 25 MB, videos up to 300 MB.</p>
+        <p className="text-sm text-muted">Or drop them here. JPG, PNG, WebP or AVIF up to 25 MB, videos up to {MAX_CLIP_MB} MB.</p>
         <input ref={input} type="file" accept="image/jpeg,image/png,image/webp,image/avif,video/mp4,video/quicktime,video/webm" multiple hidden onChange={(e) => { if (e.target.files?.length) upload([...e.target.files]); e.target.value = ''; }} />
       </div>
       <div aria-live="polite" className="flex flex-col gap-2 empty:hidden">
@@ -111,11 +115,11 @@ export default function PhotosPage() {
         {assets?.map((asset) => (
           <li key={asset.id} className="min-w-0">
             <button type="button" onClick={() => (picked ? toggle(asset.id) : setOpened(asset))} aria-pressed={picked ? picked.has(asset.id) : undefined}
-              className={`flex h-full w-full flex-col rounded-xl border bg-light p-2 text-left hover:border-dark/50 ${picked?.has(asset.id) ? 'border-dark ring-2 ring-dark' : 'border-line'}`}>
-              <Thumb url={asset.url} className="aspect-square w-full" />
-              <span className="mt-2 truncate text-sm font-medium first-letter:uppercase">{asset.piece || (asset.kind === 'clip' ? 'Video' : 'Not looked at yet')}</span>
-              <span className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-muted">
-                {asset.rejectReason ? <Tag tone="bad">Not used</Tag> : needsConsent(asset) ? <Tag tone="warn">Needs permission</Tag> : `Used ${asset.timesUsed} ${asset.timesUsed === 1 ? 'time' : 'times'}`}
+              className={`flex h-full w-full flex-col overflow-hidden rounded-xl border bg-light pb-3 text-left hover:border-dark/50 ${picked?.has(asset.id) ? 'border-dark ring-2 ring-dark' : 'border-line'}`}>
+              <Thumb url={asset.url} className="aspect-square w-full !rounded-none" />
+              <span className="mt-2.5 truncate px-3 text-sm font-medium first-letter:uppercase">{asset.piece || (asset.kind === 'clip' ? 'Video' : 'Not looked at yet')}</span>
+              <span className="mt-0.5 flex flex-wrap items-center gap-2 px-3 text-xs text-muted">
+                {asset.rejectReason ? <Tag tone="bad">Not used</Tag> : needsConsent(asset) ? <Tag tone="warn">Needs permission</Tag> : asset.timesUsed ? `Used ${asset.timesUsed} ${asset.timesUsed === 1 ? 'time' : 'times'}` : 'Not used yet'}
               </span>
             </button>
           </li>
@@ -134,7 +138,7 @@ export default function PhotosPage() {
                 The people in this photo agreed to its use
               </label>
             )}
-            <p className="text-muted">Used in {opened.timesUsed} {opened.timesUsed === 1 ? 'post' : 'posts'}.</p>
+            <p className="text-muted">{opened.timesUsed ? `Used in ${opened.timesUsed} ${opened.timesUsed === 1 ? 'post' : 'posts'}.` : 'Not used in a post yet.'}</p>
           </div>
           <Button kind="danger" busy={busy} className="self-start" onClick={() => remove([opened.id])}>Delete</Button>
         </Dialog>

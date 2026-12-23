@@ -6,6 +6,7 @@ import { Button, Field, INPUT } from '@/components/ui';
 import { api } from '@/lib/api';
 import { day } from '@/lib/when';
 import type { Item } from './DraftCard';
+import { layoutName, surfaceName } from '@/lib/design/names';
 import { SURFACES } from '@/lib/design/tokens';
 
 // Layouts that can show the same words, so one can stand in for another.
@@ -76,13 +77,13 @@ export default function EditPanel({ item, onSaved }: { item: Item; onSaved: () =
           {text('cta', 'Button', fields.cta)}
           <Field label="Background">
             <select name="surface" defaultValue={String(fields.surface ?? '')} className={INPUT}>
-              {SURFACES.map((s) => <option key={s} value={s}>{s.charAt(0).toUpperCase() + s.slice(1).replace(/_/g, ' ')}</option>)}
+              {SURFACES.map((s) => <option key={s} value={s}>{surfaceName(s)}</option>)}
             </select>
           </Field>
           {item.layout && SWAPS.includes(item.layout) && (
             <Field label="Layout">
               <select name="layout" defaultValue={item.layout} className={INPUT}>
-                {SWAPS.map((s) => <option key={s} value={s}>{s.replace(/_/g, ' ')}</option>)}
+                {SWAPS.map((s) => <option key={s} value={s}>{layoutName(s)}</option>)}
               </select>
             </Field>
           )}

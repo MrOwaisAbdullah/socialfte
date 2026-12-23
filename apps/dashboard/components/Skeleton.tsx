@@ -21,7 +21,7 @@ export function TilesSkeleton({ what, count = 8, shape = 'aspect-[4/5]', columns
   return (
     <Waiting what={what} className={`grid grid-cols-2 gap-3 ${columns}`}>
       {times(count).map((i) => (
-        <div key={i} className={`${CARD} p-2`}><Bar className={`w-full ${shape}`} /><Bar className="mt-3 h-3.5 w-3/4" /><Bar className="mb-1 mt-2 h-3 w-1/2" /></div>
+        <div key={i} className={`${CARD} overflow-hidden pb-4`}><Bar className={`w-full !rounded-none ${shape}`} /><Bar className="mx-3 mt-3 h-3.5 w-3/4" /><Bar className="mx-3 mt-2 h-3 w-1/2" /></div>
       ))}
     </Waiting>
   );
@@ -88,6 +88,15 @@ export function FormSkeleton({ what }: { what: string }) {
 
 export function PanelSkeleton({ what }: { what: string }) {
   return <Waiting what={what} className={`${CARD} p-4`}><Bar className="my-2 h-3.5 w-1/3" /><Bar className="mb-2 mt-3 h-3 w-2/3" /></Waiting>;
+}
+
+export function TotalsSkeleton() {
+  return (
+    <Waiting what="the totals" className={`${CARD} p-4 sm:p-6`}>
+      <Bar className="h-3.5 w-44" />
+      <div className="mt-4 grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-5">{times(5).map((i) => <div key={i}><Bar className="h-8 w-20" /><Bar className="mt-2 h-3 w-16" /></div>)}</div>
+    </Waiting>
+  );
 }
 
 /** Any screen, while it is on its way. */

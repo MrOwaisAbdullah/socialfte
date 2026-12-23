@@ -4,6 +4,7 @@
 // It follows the form as it is filled in, before anything is saved.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { FONT_PAIRS } from '@/lib/brand-fields';
+import { surfaceName } from '@/lib/design/names';
 import { SURFACES } from '@/lib/design/tokens';
 
 type Brand = Record<string, unknown>;
@@ -57,7 +58,7 @@ export default function Sample({ brand, headline = 'This is your headline', surf
         <div role="group" aria-label="Background of the sample" className="flex flex-wrap gap-1">
           {SURFACES.map((s) => (
             <button key={s} type="button" aria-pressed={s === surface} onClick={() => setSurface(s)}
-              className={`min-h-9 rounded px-2.5 text-xs ${s === surface ? 'bg-primary text-white' : 'bg-canvas text-dark'}`}>{s.replace(/_/g, ' ')}</button>
+              className={`min-h-9 rounded px-2.5 text-xs ${s === surface ? 'bg-primary text-white' : 'bg-canvas text-dark'}`}>{surfaceName(s)}</button>
           ))}
         </div>
       )}
