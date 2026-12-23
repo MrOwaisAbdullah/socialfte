@@ -487,3 +487,21 @@ async def test_a_published_post_can_be_deleted_once_its_results_are(publishing):
     async with Session() as s:
         assert (await s.execute(text("SELECT count(*) FROM posts WHERE id = :id"), {"id": post_id})).scalar() == 0
         assert (await s.execute(select(Publication.post_id))).scalars().all() == [None]
+
+
+@pytest.mark.asyncio
+async def test_how_a_brands_last_reels_moved_is_read_newest_first(publishing):
+    from datetime import datetime, timezone
+
+    from db.models import FIRST_BRAND, DraftVersion
+    from engine.reels import recent_motions
+
+    Session = publishing["Session"]
+    for day, content in enumerate(({"reel": {"motion": "glide"}}, {"reel": {}}, {"reel": {"motion": "drop"}}), 1):
+        post_id = await _add(Session, state="review")
+        async with Session() as s:
+            s.add(DraftVersion(brand_id=FIRST_BRAND, post_id=post_id, version=1, content=content, layout_family="scene_reel",
+                               created_by="engine", content_hash=str(day), created_at=datetime(2026, 1, day, tzinfo=timezone.utc)))
+            await s.commit()
+    async with Session() as s:
+        assert await recent_motions(s, FIRST_BRAND) == ["drop", "glide"]

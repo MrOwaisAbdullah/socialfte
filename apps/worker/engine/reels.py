@@ -3,6 +3,7 @@ if the brand has a voice, then rendered by the GitHub workflow (T081 to T085).""
 import hashlib
 import json
 import logging
+import random
 import uuid
 from datetime import datetime, timedelta, timezone
 
@@ -42,6 +43,8 @@ CONTENT_SHAPES = {
 MIN_SECONDS, MAX_SECONDS = 7, 45
 MAX_ON_SCREEN, MAX_SPOKEN = 70, 200
 RENDER_MINUTES = 30
+# How a reel moves, by name. Each is described in packages/remotion/src/camera.ts.
+MOTIONS = ("glide", "rise", "focus", "reveal", "punch", "drop", "drift", "sweep")
 MUSIC = "library/music/clips/ambient-pad.mp3"  # licence recorded in media/library/music/catalog.json
 
 
@@ -59,6 +62,43 @@ class Script(BaseModel):
 
 
 script_agent = Agent(name="Reel writer", instructions=load_prompt("reel.md"), model=model("caption"), output_type=Script)
+
+
+def pick_motion(recent: list) -> str:
+    """One the brand has not used yet, or the one it used longest ago. `recent` is newest first."""
+    fresh = [m for m in MOTIONS if m not in recent]
+    return random.choice(fresh) if fresh else max(MOTIONS, key=recent.index)
+
+
+async def recent_motions(session, brand_id) -> list[str]:
+    """How the brand's last reels moved, newest first."""
+    rows = await session.execute(
+        select(DraftVersion.content["reel"]["motion"].astext)
+        .where(DraftVersion.brand_id == brand_id, DraftVersion.layout_family == "scene_reel")
+        .order_by(DraftVersion.created_at.desc()).limit(40))
+    return [name for name in rows.scalars() if name]
+
+
+def more_photos(assets: list, photo, topic: str) -> list:
+    """Up to two other photos of the same thing, so the camera has more than one to look at."""
+    piece = (photo.piece or "").strip().lower() if photo else ""
+    if not piece:
+        return []
+    others = [a for a in assets if a.id != photo.id and (a.piece or "").strip().lower() == piece]
+    found = []
+    while len(found) < 2 and (one := ground.pick_photo([a for a in others if a not in found], topic)):
+        found.append(one)
+    return found
+
+
+async def _kept(photo) -> dict | None:
+    """Where the faces and the subject of a photo are, found once and remembered."""
+    if getattr(photo, "protect", None) is None:
+        try:
+            photo.protect = await protect.for_asset(photo)
+        except Exception as e:
+            logger.warning("Faces and subject not found in %s: %s", photo.r2_key, e)
+    return getattr(photo, "protect", None)
 
 
 def seconds_for(text: str, spoken_seconds: float = 0) -> float:
@@ -161,6 +201,7 @@ async def draft_reel(brand: Brand, brief_id: uuid.UUID, send_at: datetime | None
         brief = await session.get(Brief, brief_id)
         facts = list((await session.execute(select(Fact).where(Fact.brand_id == brand.id))).scalars())
         assets = list((await session.execute(select(Asset).where(Asset.brand_id == brand.id))).scalars())
+        moved = await recent_motions(session, brand.id)
         story = []
         if brief.content_type in sources.SOURCE_TYPES:
             wanted = [uuid.UUID(i) for i in (brief.payload or {}).get("source_ids") or []]
@@ -180,22 +221,26 @@ async def draft_reel(brand: Brand, brief_id: uuid.UUID, send_at: datetime | None
 
     post_id = uuid.uuid4()
     photo_url = get_public_url(photo.r2_key) if photo else None
-    if photo and getattr(photo, "protect", False) is None:
-        try:
-            photo.protect = await protect.for_asset(photo)
-        except Exception as e:
-            logger.warning("Faces and subject not found in %s: %s", photo.r2_key, e)
-    keep = getattr(photo, "protect", None) if photo else None
+    keep = await _kept(photo) if photo else None
     scenes = await _scenes(brand, script, photo_url, voice_name, str(post_id), keep)
     label = pack.render_label if photo and getattr(photo, "is_render", False) is True else None
     if label:
         for item in scenes:
             if item.get("imageUrl"):
                 item["disclosure"] = label
+    # Every other scene in the middle shows another photo. The words keep the scenes between.
+    used = [photo] if photo else []
+    for item, other in zip(scenes[2:-1:2], more_photos(assets, photo, topic)):
+        item["imageUrl"] = get_public_url(other.r2_key)
+        if other_keep := await _kept(other):
+            item["protect"] = other_keep
+        if pack.render_label and getattr(other, "is_render", False) is True:
+            item["disclosure"] = pack.render_label
+        used.append(other)
     tokens = await _build_brand_tokens(brand)
     brand_tokens = {k: v for k, v in tokens.items() if k not in ("id", "profile") and v is not None}
     urdu = (brand.caption_language or "").lower() in ("ur", "urdu")
-    props = {"scenes": scenes, "brand": brand_tokens, "music": MUSIC, "urdu": urdu}
+    props = {"scenes": scenes, "brand": brand_tokens, "music": MUSIC, "urdu": urdu, "motion": pick_motion(moved)}
 
     # The cover is a still, so it reads in the profile grid (FR-038).
     cover_props = {"headline": script.scenes[0].on_screen[:36 if urdu else 42], "surface": "dark", "emphasis": []}
@@ -240,7 +285,7 @@ async def draft_reel(brand: Brand, brief_id: uuid.UUID, send_at: datetime | None
             duration_ms=int(sum(s["seconds"] for s in scenes) * 1000), status="queued", attempt=1,
             deadline_at=datetime.now(timezone.utc) + timedelta(minutes=RENDER_MINUTES),
         ))
-        await ground.mark_used(session, [photo.id] if photo else [])
+        await ground.mark_used(session, [p.id for p in used])
         (await session.get(Brief, brief.id)).status = "drafted"
         await session.commit()
     await write_audit("engine", "reel_made" if send_at else "test_reel_made", str(post_id), {"scenes": len(scenes), "voice": voice_name})

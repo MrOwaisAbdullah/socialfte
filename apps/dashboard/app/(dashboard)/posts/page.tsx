@@ -64,14 +64,15 @@ export default function PostsPage() {
   const visible = (posts ?? []).filter((p) => !platform || p.platform === platform);
   const refresh = () => Promise.all([load(), reload()]);
 
-  async function move(post: Post, state: string, said: string) {
+  async function move(post: Post, state: string, said: string, now = false) {
     // Shown at once and saved meanwhile. A refusal is said, and the list is read again either way.
     setOpened(null);
     const states = SHOW[show ?? 'all'].states;
     setPosts((now) => now && (states && !states.split(',').includes(state) ? now.filter((p) => p.id !== post.id) : now.map((p) => (p.id === post.id ? { ...p, state, error: null } : p))));
     toast({ text: said });
-    const reply = await api(`/api/posts/${post.id}`, { method: 'PATCH', body: { state } });
+    const reply = await api<{ scheduledAt?: string | null }>(`/api/posts/${post.id}`, { method: 'PATCH', body: { state, ...(now ? { when: 'now' } : {}) } });
     if (!reply.ok) toast({ text: `Not saved: ${reply.error}`, bad: true });
+    else if (state === 'approved' && !now && reply.data?.scheduledAt) toast({ text: `Approved. It goes out ${when(reply.data.scheduledAt, brand.timezone)}.` });
     await refresh();
   }
 
@@ -175,9 +176,10 @@ export default function PostsPage() {
                 {opened.state === 'publish_unknown' && <ButtonLink href="/review">Settle it in review</ButtonLink>}
                 {!opened.isTest && opened.state === 'tiktok_ready' && <Button kind="good" onClick={() => move(opened, 'published', 'Marked as published.')}>It is live on TikTok</Button>}
                 {!opened.isTest && ['failed', 'rejected', 'skipped', 'draft', 'render'].includes(opened.state) && opened.renderUrl && (
-                  <Button kind="good" onClick={() => move(opened, 'approved', opened.scheduledAt && new Date(opened.scheduledAt) > new Date() ? `Approved for ${when(opened.scheduledAt, brand.timezone)}.` : 'Approved. It goes out in a few minutes.')}>
-                    {opened.scheduledAt && new Date(opened.scheduledAt) > new Date() ? `Approve for ${when(opened.scheduledAt, brand.timezone)}` : opened.state === 'failed' ? 'Send again now' : 'Approve and publish now'}
-                  </Button>
+                  <>
+                    <Button kind="good" onClick={() => move(opened, 'approved', 'Approved. It goes out in the next free place.')}>{opened.state === 'failed' ? 'Send again' : 'Approve'}</Button>
+                    <Button kind="plain" onClick={() => move(opened, 'approved', 'Approved. It goes out in a few minutes.', true)}>{opened.state === 'failed' ? 'Send now' : 'Publish now'}</Button>
+                  </>
                 )}
                 {!opened.isTest && opened.state === 'approved' && <Button kind="plain" onClick={() => move(opened, 'review', 'Taken back. It is waiting for review again.')}>Take back approval</Button>}
                 {opened.renderUrl && <Link href={opened.renderUrl} target="_blank" className="inline-flex min-h-11 items-center px-2 text-accent underline underline-offset-4">Open the file</Link>}

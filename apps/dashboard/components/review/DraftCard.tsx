@@ -15,7 +15,7 @@ import Preview from './Preview';
 
 export type Item = {
   id: string; brandId: string; brandName: string; timezone: string; platform: string; format: string; state: string;
-  caption: string; images: string[]; scheduledAt: string | null; error: string | null; isTest: boolean; aiImage: boolean;
+  caption: string; images: string[]; scheduledAt: string | null; slot?: string | null; cap?: number | null; error: string | null; isTest: boolean; aiImage: boolean;
   topic: string; reason: string; claims: { text: string; fact: string | null; kind: string | null }[];
   video: string | null;
   sources: { url: string; publisher: string; date: string }[]; reviewRole: string | null;
@@ -39,8 +39,8 @@ function Caption({ text }: { text: string }) {
 /** `extra` goes to the server with the decision. */
 export type Decision = { action: string; said: string; extra?: Record<string, unknown> };
 
-export default function DraftCard({ item, showBrand, problem = '', onDecide, onDone }: {
-  item: Item; showBrand: boolean; /** Why the last decision on it was refused. */ problem?: string; onDecide: (decision: Decision) => void; onDone: () => Promise<void>;
+export default function DraftCard({ item, showBrand, problem = '', placeKnown = true, onDecide, onDone }: {
+  item: Item; showBrand: boolean; /** Why the last decision on it was refused. */ problem?: string; /** False while a decision is being saved: it may take the place shown. */ placeKnown?: boolean; onDecide: (decision: Decision) => void; onDone: () => Promise<void>;
 }) {
   const { toast, brands } = useShell();
   const [error, setError] = useState(problem);
@@ -52,10 +52,13 @@ export default function DraftCard({ item, showBrand, problem = '', onDecide, onD
 
   const act = (action: string, said: string, extra?: Record<string, unknown>) => onDecide({ action, said, extra });
 
-  function approve(at: Date | null) {
+  const goesOut = placeKnown && item.slot ? when(item.slot, item.timezone) : null;
+
+  /** The next free place, right away, or a time the person chose. */
+  function approve(at: 'slot' | 'now' | Date) {
     if (item.reviewRole && !reviewer.trim()) return setError(`Write who is approving. This topic needs ${item.reviewRole}.`);
-    act('approve', at ? `Approved. It goes out ${when(at.toISOString(), item.timezone)}.` : 'Approved. It goes out in a few minutes.',
-      { when: at ? at.toISOString() : 'now', reviewerRole: reviewer });
+    act('approve', at === 'slot' ? (goesOut ? `Approved. It goes out ${goesOut}.` : 'Approved.') : at === 'now' ? 'Approved. It goes out in a few minutes.' : `Approved. It goes out ${when(at.toISOString(), item.timezone)}.`,
+      { when: typeof at === 'string' ? at : at.toISOString(), reviewerRole: reviewer });
   }
 
   async function again() {
@@ -66,8 +69,8 @@ export default function DraftCard({ item, showBrand, problem = '', onDecide, onD
     setError(reply.error);
   }
 
-  // The plan already gave most drafts a day. One that has passed is no use.
-  const planned = item.scheduledAt && new Date(item.scheduledAt).getTime() > Date.now() + 60_000 ? new Date(item.scheduledAt) : null;
+  const asPlanned = item.slot && item.scheduledAt && new Date(item.slot).getTime() === new Date(item.scheduledAt).getTime();
+  const failed = item.state === 'failed';
   const decide = (item.state === 'review' || item.state === 'failed') && !item.isTest;
   // The first brand can also have its keys on the worker, which this page cannot see.
   const connected = brands.find((b) => b.id === item.brandId)?.accounts.some((a) => a.platform === item.platform);
@@ -131,12 +134,16 @@ export default function DraftCard({ item, showBrand, problem = '', onDecide, onD
               </Field>
             )}
             <div className="flex flex-wrap gap-2">
-              {planned
-                ? <Button kind="good" onClick={() => approve(planned)}>Approve for {when(planned.toISOString(), item.timezone)}</Button>
-                : <Button kind="good" onClick={() => approve(null)}>{item.state === 'failed' ? 'Send again now' : 'Approve and publish now'}</Button>}
+              <Button kind="good" className="min-w-32" onClick={() => approve('slot')}>{failed ? 'Send again' : 'Approve'}</Button>
               <Button kind="danger" aria-expanded={open === 'reject'} onClick={() => toggle('reject')}>Reject</Button>
             </div>
+            <p className="text-muted">
+              {goesOut
+                ? <>Goes out <strong className="font-semibold text-dark">{goesOut}</strong>{asPlanned ? ', as planned.' : `, the next free place${item.cap ? ` with your limit of ${item.cap} a day` : ''}.`}</>
+                : 'Goes out in the next free place.'}
+            </p>
             <div className="flex flex-wrap gap-2">
+              <Button kind="plain" onClick={() => approve('now')}>{failed ? 'Send now' : 'Publish now'}</Button>
               <Button kind="plain" aria-expanded={open === 'time'} onClick={() => toggle('time')}>Choose another time</Button>
               <Button kind="plain" aria-expanded={open === 'edit'} onClick={() => toggle('edit')}>Edit</Button>
               {item.state === 'review' && item.version && item.layout && <Button kind="plain" disabled={asked} onClick={again}>{asked ? 'Making another version' : 'Make another version'}</Button>}
@@ -148,7 +155,6 @@ export default function DraftCard({ item, showBrand, problem = '', onDecide, onD
                 </Field>
                 <div className="flex flex-wrap gap-2 pb-[1.4rem]">
                   <Button type="submit">Approve for this time</Button>
-                  {planned && <Button kind="plain" onClick={() => approve(null)}>Publish now instead</Button>}
                 </div>
               </form>
             )}

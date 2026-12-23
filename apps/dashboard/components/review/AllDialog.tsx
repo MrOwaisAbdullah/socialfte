@@ -85,7 +85,7 @@ export default function AllDialog({ states, platform = '', where, actions, onClo
             <>
               {plan.count === 0 && <p>None of these can be approved together.</p>}
               {plan.planned > 0 && <p>{posts(plan.planned)} {plan.planned === 1 ? 'keeps its' : 'keep their'} planned time.</p>}
-              {plan.spread > 0 && <p>{posts(plan.spread)} {plan.spread === 1 ? 'has' : 'have'} no time ahead, so {plan.spread === 1 ? 'it goes' : 'they go'} out from tomorrow, within each platform’s daily limit.</p>}
+              {plan.spread > 0 && <p>{posts(plan.spread)} {plan.spread === 1 ? 'goes' : 'go'} out in the next free places, within each platform’s daily limit.</p>}
               {plan.last && <p className="font-semibold">The last one goes out {when(plan.last, brand.timezone)}.</p>}
               {left.length > 0 && <div><p>These stay in review:</p><ul className="ml-5 list-disc">{left.map((line) => <li key={line}>{line}</li>)}</ul></div>}
               {(counts.approve?.left.claims ?? 0) > 0 && (

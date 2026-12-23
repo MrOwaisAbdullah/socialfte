@@ -32,11 +32,11 @@ const BRANDS = [
 const post = (n, more = {}) => ({
   id: `10000000-0000-0000-0000-00000000000${n}`, brandId: ONE, brandName: 'Walnut Street Furniture', timezone: 'Asia/Karachi', platform: 'instagram', format: 'image', state: 'review',
   caption: 'Solid sheesham, made to order in four weeks.\n\nKing size bed, Rs 85,000. Message us for sizes.', images: [svg('#1B4332', `Post ${n}`)], renderUrl: svg('#1B4332', `Post ${n}`), slides: [],
-  scheduledAt: days(n), createdAt: days(-1), error: null, isTest: false, aiImage: false, topic: 'What a solid wood bed costs', reason: 'Prices get the most questions.', video: null, sources: [], reviewRole: null, note: null, layout: 'photo_hero',
+  scheduledAt: days(n), slot: days(n), cap: 2, createdAt: days(-1), error: null, isTest: false, aiImage: false, topic: 'What a solid wood bed costs', reason: 'Prices get the most questions.', video: null, sources: [], reviewRole: null, note: null, layout: 'photo_hero',
   claims: [{ text: 'King size bed, Rs 85,000', fact: 'King size bed, Rs 85,000', kind: 'price' }], fields: { headline: 'Solid wood', cta: 'Message us', surface: 'light' }, version: 1, contentHash: `h${n}`, time: '18:00', ...more,
 });
 // A long queue, as a real one is: videos, square pictures, an account that is not connected.
-const REVIEW = [post(1), post(2, { platform: 'facebook', claims: [{ text: 'Lasts 50 years', fact: null, kind: null }] }), post(3, { scheduledAt: null, images: [SQUARE], renderUrl: SQUARE, caption: 'Rs 45,000 only.\n\n#Beds #Karachi' }), post(4, { platform: 'tiktok', format: 'reel', images: [VIDEO], renderUrl: VIDEO, claims: [] }), post(5, { images: [SQUARE] }), post(6), post(7), post(8), post(9)];
+const REVIEW = [post(1), post(2, { platform: 'facebook', claims: [{ text: 'Lasts 50 years', fact: null, kind: null }] }), post(3, { scheduledAt: null, slot: days(9), images: [SQUARE], renderUrl: SQUARE, caption: 'Rs 45,000 only.\n\n#Beds #Karachi' }), post(4, { platform: 'tiktok', format: 'reel', images: [VIDEO], renderUrl: VIDEO, claims: [] }), post(5, { images: [SQUARE] }), post(6), post(7), post(8), post(9)];
 const week = (start) => ({
   weekStart: start, timezone: 'Asia/Karachi', platforms: ['instagram', 'facebook'],
   days: Array.from({ length: 7 }, (_, i) => ({
@@ -53,6 +53,7 @@ function answer(state, method, path, query, headers, body) {
     state.sent.push({ method, path, brand: headers['x-brand-id'], body });
     if (path === '/api/brands/select') state.current = body.id;
     if (path === '/api/review/all') return { count: 120, ids: ['a'] };
+    if (path.startsWith('/api/review/')) return { scheduledAt: state.placed ?? days(1) };
     if (path === '/api/brands' && method === 'POST') {
       state.brands = [...state.brands, overview({ ...body, id: NEW })];
       return { id: NEW };
@@ -201,16 +202,26 @@ test('the login page and every tab carry the product name', { skip }, async () =
   await done();
 });
 
-test('approving uses the planned time, names the brand, and can be undone', { skip }, async () => {
+test('approving takes the next free place, names the brand, and can be undone', { skip }, async () => {
   const { page, state, done } = await open('/review');
-  await press(page, 'Approve for', 'article');
+  const at = (n) => new Date(days(n)).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'Asia/Karachi' });
+  await sees(page, 'as planned.');
+  const order = await page.$$eval('article button', (all) => all.map((b) => b.innerText).filter((t) => ['Approve', 'Publish now'].includes(t)));
+  assert.deepEqual(order, ['Approve', 'Publish now'], 'approving comes first');
+  state.placed = days(12); // someone else took the place meanwhile
+  await press(page, 'Approve', 'article');
   await sees(page, 'Approved. It goes out');
+  await page.waitForFunction((day) => document.body.innerText.includes(`Approved. It goes out`) && document.body.innerText.includes(day), { timeout: 5000 }, at(12));
   const [approved] = state.sent;
   assert.equal(approved.brand, ONE);
-  assert.deepEqual([approved.body.action, approved.body.brandId, approved.body.contentHash, approved.body.when], ['approve', ONE, 'h1', REVIEW[0].scheduledAt]);
+  assert.deepEqual([approved.body.action, approved.body.brandId, approved.body.contentHash, approved.body.when], ['approve', ONE, 'h1', 'slot']);
   await press(page, 'Undo');
   await sees(page, 'Taken back');
   assert.equal(state.sent[1].body.action, 'undo');
+  await (await page.$('[aria-label="Next post"]')).click();
+  await press(page, 'Publish now', 'article');
+  await sees(page, 'in a few minutes');
+  assert.equal(state.sent[2].body.when, 'now');
   await done();
 });
 
@@ -218,7 +229,7 @@ test('review goes through the queue one post at a time', { skip }, async () => {
   const { page, done } = await open('/review');
   assert.equal((await page.$$('article')).length, 1);
   await sees(page, '1 of 137');
-  const approve = await page.waitForSelector('article ::-p-xpath(.//button[contains(., "Approve for")])');
+  const approve = await page.waitForSelector('article ::-p-xpath(.//button[normalize-space(.)="Approve"])');
   assert.ok((await approve.boundingBox()).y < 640, 'the decision is in view without scrolling');
   await (await page.$('[aria-label="Next post"]')).click();
   await sees(page, 'Lasts 50 years');
@@ -251,7 +262,7 @@ test('a decision shows at once, however slow the server is, and a refused one co
   state.slow = new Promise((resolve) => { answer = resolve; });
   await page.evaluate(() => { window.firstCard = document.querySelector('article').id; });
   const started = Date.now();
-  await press(page, 'Approve for', 'article');
+  await press(page, 'Approve', 'article');
   await page.waitForFunction(() => document.querySelector('article') && document.querySelector('article').id !== window.firstCard, { timeout: 1500 });
   assert.ok(Date.now() - started < 1500);
   assert.equal(state.sent.length, 0, 'the server has not answered yet');

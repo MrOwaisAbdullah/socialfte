@@ -18,11 +18,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import nacl from "tweetnacl";
 import { db } from "@/lib/db/client";
-import { posts, auditLog } from "@/lib/db/schema";
+import { brands, posts, auditLog } from "@/lib/db/schema";
 import { and, eq } from "drizzle-orm";
 import { canMove, STATE_LABELS } from "@/lib/post-states";
-import { UNDO_MS } from "@/lib/review";
+import { nextPlace } from "@/lib/slots";
 import { latestVersion, postHash, type Content } from "@/lib/versions";
+import { when } from "@/lib/when";
 
 const needsDashboard = (content?: Content) => Boolean(content?.review_role || content?.expires_at);
 
@@ -159,7 +160,7 @@ export async function POST(req: NextRequest) {
     if (newState && postId) {
       try {
         const [current] = await db
-          .select({ state: posts.state, renderUrl: posts.renderUrl, isTest: posts.isTest, caption: posts.caption, scheduledAt: posts.scheduledAt })
+          .select({ state: posts.state, brandId: posts.brandId, platform: posts.platform, format: posts.format, renderUrl: posts.renderUrl, isTest: posts.isTest, caption: posts.caption, scheduledAt: posts.scheduledAt })
           .from(posts)
           .where(eq(posts.id, postId));
         const refused = !current
@@ -179,16 +180,16 @@ export async function POST(req: NextRequest) {
           return NextResponse.json({ type: 4, data: { content: refused, flags: 64 } });
         }
 
-        const changed = await db
-          .update(posts)
-          .set({
-            state: newState,
-            updatedAt: new Date(),
-            ...(newState === "approved" && !(current.scheduledAt && current.scheduledAt.getTime() > Date.now() + UNDO_MS)
-              ? { scheduledAt: new Date(Date.now() + UNDO_MS) } : {}),
-          })
-          .where(and(eq(posts.id, postId), eq(posts.state, current.state)))
-          .returning({ id: posts.id });
+        // The same place it would get in the dashboard: the next free one within the daily limit.
+        const [brand] = await db.select({ id: brands.id, timezone: brands.timezone, caps: brands.caps }).from(brands).where(eq(brands.id, current.brandId));
+        const { changed, scheduledAt } = await db.transaction(async (tx) => {
+          const scheduledAt = newState === "approved" ? await nextPlace(tx, brand, current) : current.scheduledAt;
+          const changed = await tx.update(posts)
+            .set({ state: newState, scheduledAt, updatedAt: new Date() })
+            .where(and(eq(posts.id, postId), eq(posts.state, current.state)))
+            .returning({ id: posts.id });
+          return { changed, scheduledAt };
+        });
         if (changed.length === 0) {
           return NextResponse.json({
             type: 4,
@@ -205,6 +206,7 @@ export async function POST(req: NextRequest) {
             discordUserId: interaction.member?.user?.id,
             discordUsername: interaction.member?.user?.username,
             action,
+            scheduledAt,
           },
         });
 
@@ -212,7 +214,7 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({
           type: 7, // UPDATE_MESSAGE
           data: {
-            content: `**${action.toUpperCase()}D**`,
+            content: newState === "approved" && scheduledAt ? `**APPROVED**. It goes out ${when(scheduledAt.toISOString(), brand.timezone)}.` : `**${action.toUpperCase()}D**`,
             components: [], // Remove buttons after action
           },
         });

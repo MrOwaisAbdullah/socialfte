@@ -3,6 +3,9 @@ import { and, asc, count, desc, eq, inArray, ne, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/client';
 import { brands, briefs, draftVersions, facts, posts, renditions } from '@/lib/db/schema';
 import { currentBrandId } from '@/lib/brand';
+import { freePlace } from '@/lib/bulk';
+import { getDailyCap } from '@/lib/cap-limits';
+import { clockOf, takenBy } from '@/lib/slots';
 import { postHash, type Content } from '@/lib/versions';
 
 export const runtime = 'nodejs';
@@ -37,6 +40,8 @@ export async function GET(request: NextRequest) {
   const briefIds = [...newest.values()].map((v) => (v.content as Content).brief_id as string).filter(Boolean);
   const reasons = briefIds.length ? await db.select().from(briefs).where(inArray(briefs.id, briefIds)) : [];
   const known = await db.select().from(facts).where(inArray(facts.brandId, ids));
+  const offered = state === 'review' || state === 'failed';
+  const taken = await takenBy(db, offered ? open.filter((b) => ids.includes(b.id)) : []);
 
   return NextResponse.json({
     counts: Object.fromEntries(counted.map((c) => [c.state, c.value])),
@@ -61,6 +66,9 @@ export async function GET(request: NextRequest) {
         images: post.format === 'reel' ? mine.filter((r) => r.role === 'cover').map((r) => r.url!)
           : mine.length > 1 ? mine.map((r) => r.url!) : post.renderUrl ? [post.renderUrl] : [],
         scheduledAt: post.scheduledAt,
+        // Where it lands if it is approved next, and the limit that decides it.
+        slot: offered && brand && !post.isTest ? freePlace(post, taken.get(brand.id)!, clockOf(brand)) : null,
+        cap: brand ? getDailyCap(post.platform, post.format, brand.caps) : null,
         error: post.error,
         isTest: post.isTest,
         aiImage: content.ai_image === true,

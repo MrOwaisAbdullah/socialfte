@@ -10,6 +10,7 @@ import { Button, ButtonLink, Empty, PageHead, Problem, Tabs } from '@/components
 import Thumb from '@/components/Thumb';
 import { api } from '@/lib/api';
 import { formatName, platformName } from '@/lib/platforms';
+import { when } from '@/lib/when';
 
 type State = 'review' | 'approved' | 'failed' | 'publish_unknown';
 const EMPTY: Record<State, [string, string]> = {
@@ -37,6 +38,8 @@ export default function ReviewPage() {
   const [leaving, setLeaving] = useState<'' | 'yes' | 'no'>('');
   const [refused, setRefused] = useState<{ id: string; text: string } | null>(null);
   const saving = useRef(0);
+  const newest = useRef(0); // the last decision. Only its message is brought up to date.
+  const [placeKnown, setPlaceKnown] = useState(true);
   const turn = useRef(0); // the newest request for the list. An older answer is dropped.
   const shown = useRef(''); // the post on screen
   const wanted = useRef(''); // the post that should be on screen once the list has it
@@ -48,6 +51,7 @@ export default function ReviewPage() {
     if (!reply.ok) return setError(reply.error);
     setError('');
     wanted.current ||= shown.current;
+    setPlaceKnown(saving.current === 0);
     setData(reply.data);
   }, [state, all]);
 
@@ -108,7 +112,7 @@ export default function ReviewPage() {
 
   async function decide(one: Item, { action, said, extra = {} }: Decision) {
     if (leaving) return;
-    const send = (what: string, more = {}) => api(`/api/review/${one.id}`, {
+    const send = (what: string, more = {}) => api<{ scheduledAt?: string | null }>(`/api/review/${one.id}`, {
       method: 'POST', brandId: one.brandId, body: { action: what, brandId: one.brandId, contentHash: one.contentHash, ...more },
     });
     const bring = (id: string) => {
@@ -116,16 +120,20 @@ export default function ReviewPage() {
       setGone((now) => new Set([...now].filter((key) => !key.endsWith(one.id))));
     };
     saving.current++;
+    const mine = ++newest.current;
+    if (action === 'approve') setPlaceKnown(false);
     setRefused(null);
     setLeaving(action === 'reject' ? 'no' : 'yes');
     const saved = send(action, extra);
-    toast({ text: said, action: action !== 'approve' ? undefined : { label: 'Undo', run: async () => {
+    const undo = action !== 'approve' ? undefined : { label: 'Undo', run: async () => {
+      newest.current++;
       saving.current++;
       bring(one.id);
       const undone = (await saved).ok ? await send('undo') : null;
       if (undone) toast(undone.ok ? { text: 'Taken back. It is waiting for review again.' } : { text: undone.error, bad: true });
       settle();
-    } } });
+    } };
+    toast({ text: said, action: undo });
     const [reply] = await Promise.all([saved, new Promise<void>((resolve) => setTimeout(() => {
       wanted.current = '';
       setGone((now) => new Set([...[...now].filter((key) => !key.endsWith(one.id)), keyOf(one)]));
@@ -140,6 +148,9 @@ export default function ReviewPage() {
       setRefused({ id: one.id, text: reply.error });
       toast({ text: `Not saved: ${reply.error}`, bad: true, action: { label: 'Show the post', run: () => bring(one.id) } });
     }
+    // The server chose the place. Say so if it is another one than the page expected.
+    const placed = reply.ok && reply.data?.scheduledAt && extra.when === 'slot' ? `Approved. It goes out ${when(reply.data.scheduledAt, one.timezone)}.` : said;
+    if (placed !== said && mine === newest.current) toast({ text: placed, action: undo });
     settle();
   }
   const tab = (id: State, label: string) => ({ id, label, count: data ? count(id) : undefined, quiet: id === 'approved' });
@@ -186,7 +197,7 @@ export default function ReviewPage() {
             </div>
           )}
           <div ref={card} key={`${item.id}-${item.contentHash}`} inert={!!leaving} className={`scroll-mt-20 ${leaving === 'yes' ? 'card-out' : leaving === 'no' ? 'card-out card-no' : 'card-in'}`}>
-            <DraftCard item={item} showBrand={all} problem={refused?.id === item.id ? refused.text : ''} onDecide={(decision) => decide(item, decision)} onDone={done} />
+            <DraftCard item={item} showBrand={all} problem={refused?.id === item.id ? refused.text : ''} placeKnown={placeKnown} onDecide={(decision) => decide(item, decision)} onDone={done} />
           </div>
         </>
       )}

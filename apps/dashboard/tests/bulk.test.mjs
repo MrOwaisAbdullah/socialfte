@@ -25,9 +25,9 @@ async function add(brand, { state = 'review', at = null, test: isTest = false, p
   await db.query("INSERT INTO draft_versions (brand_id, post_id, version, content, claims, created_by, content_hash) VALUES ($1, $2, 1, $3, $4, 'test', 'h')", [brand, id, JSON.stringify(content), JSON.stringify(claims)]);
   return id;
 }
-async function call(brand, method, query = '', body) {
+async function call(brand, method, query = '', body, path = '/api/review/all') {
   const token = createHmac('sha256', process.env.SESSION_SECRET).update('socialfte-session').digest('hex');
-  const res = await fetch(`${BASE}/api/review/all${query}`, {
+  const res = await fetch(`${BASE}${path}${query}`, {
     method, headers: { cookie: `socialfte_session=${token}`, 'x-brand-id': brand, 'content-type': 'application/json' }, body: body && JSON.stringify(body),
   });
   return { status: res.status, data: await res.json() };
@@ -61,6 +61,34 @@ test('approving all does what the confirmation said, for that brand alone, and c
 
   assert.equal((await call(mine, 'POST', '', { brandId: mine, action: 'undo', ids: done.data.ids })).data.count, 3);
   assert.equal(Object.values(await states(mine)).filter((s) => s === 'review').length, 6);
+});
+
+test('approving posts one by one gives each its own place within the daily limit', { skip }, async () => {
+  const brand = await newBrand(); // two Instagram posts a day
+  await add(brand, { state: 'approved', at: new Date(Date.now() - DAY) }); // overdue, so it goes first
+  const ids = [];
+  for (let i = 0; i < 6; i++) ids.push(await add(brand));
+  const { data } = await call(brand, 'GET', '?state=review', undefined, '/api/review');
+  assert.ok(data.items.every((i) => i.slot && i.cap === 2));
+  // All at the same moment, as quick clicks on a slow line would be.
+  const replies = await Promise.all(data.items.map((i) => call(brand, 'POST', '', { action: 'approve', when: 'slot', brandId: brand, contentHash: i.contentHash }, `/api/review/${i.id}`)));
+  assert.deepEqual(replies.map((r) => r.status), Array(6).fill(200));
+  const times = replies.map((r) => Date.parse(r.data.scheduledAt));
+  assert.equal(new Set(times).size, 6, 'no two at the same moment');
+  assert.ok(times.every((t) => t > Date.now()));
+  const perDay = {};
+  for (const t of times) {
+    const day = new Date(t).toLocaleDateString('en-CA', { timeZone: 'Asia/Karachi' });
+    perDay[day] = (perDay[day] ?? 0) + 1;
+  }
+  assert.ok(Object.values(perDay).every((n) => n <= 2), JSON.stringify(perDay));
+  // It takes a place of today, or half of the first day.
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Karachi' });
+  assert.ok(Object.values(perDay).includes(1) || !perDay[today], 'the overdue post holds a place');
+  // From All posts too, and right away when asked.
+  const [later, now] = [await add(brand, { state: 'rejected' }), await add(brand, { state: 'rejected' })];
+  assert.ok(Date.parse((await call(brand, 'PATCH', '', { state: 'approved' }, `/api/posts/${later}`)).data.scheduledAt) > Math.max(...times));
+  assert.ok(Date.parse((await call(brand, 'PATCH', '', { state: 'approved', when: 'now' }, `/api/posts/${now}`)).data.scheduledAt) < Date.now() + 60_000);
 });
 
 test('rejecting all needs a reason, leaves tests, and tells the writer nothing by note', { skip }, async () => {

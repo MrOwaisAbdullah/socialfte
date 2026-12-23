@@ -1,5 +1,6 @@
 import React from 'react';
-import { AbsoluteFill, Audio, Easing, Img, Sequence, interpolate, staticFile, useCurrentFrame } from 'remotion';
+import { AbsoluteFill, Audio, Img, Sequence, interpolate, staticFile, useCurrentFrame } from 'remotion';
+import { camera, entering, motionOf, placePhoto, wordIn, type Keep, type Motion } from '../camera';
 import { loadFont as loadArchivo } from '@remotion/google-fonts/Archivo';
 import { loadFont as loadFraunces } from '@remotion/google-fonts/Fraunces';
 import { loadFont as loadInstrument } from '@remotion/google-fonts/InstrumentSerif';
@@ -13,15 +14,13 @@ import { loadFont as loadNastaliq } from '@remotion/google-fonts/NotoNastaliqUrd
 export const compositionConfig = { id: 'SceneReel', durationInSeconds: 12, fps: 30, width: 1080, height: 1920 };
 const FPS = 30;
 
-type Box = [number, number, number, number];
-type Keep = { size?: [number, number]; faces?: Box[]; subject?: Box | null };
 type Scene = { role: string; text: string; seconds: number; imageUrl?: string; audioUrl?: string; cta?: string; spoken?: number; protect?: Keep; disclosure?: string };
 type Brand = {
   colors: { primary: string; accent: string; light: string; dark: string };
   fonts?: { heading?: string; body?: string };
   wordmark?: string; logoUrl?: string | null; phone?: string | null; website?: string | null;
 };
-export type ReelProps = { scenes?: Scene[]; brand?: Brand; music?: string; urdu?: boolean };
+export type ReelProps = { scenes?: Scene[]; brand?: Brand; music?: string; urdu?: boolean; /** One of MOTIONS in ../camera.ts. */ motion?: string };
 
 const DEFAULTS: Required<Pick<ReelProps, 'scenes' | 'brand'>> = {
   brand: { colors: { primary: '#1f2937', accent: '#d97706', light: '#f8fafc', dark: '#111827' }, wordmark: 'Your brand' },
@@ -75,51 +74,36 @@ export function wordFrames(words: string[], span: number): number[] {
   return weights.map((w) => { const at = (before / all) * span; before += w; return at; });
 }
 
-// Where the subject belongs: above the words.
-// A little narrower than the frame, so the slow push in shaves nothing off a wide subject.
-const STAGE = { top: 180, height: 1040, width: 1020 };
-
-/** Where to put the photo so its faces and subject are whole and above the words. Null when nothing is known. */
-export function placePhoto(keep?: Keep) {
-  const boxes = [...(keep?.faces ?? []), ...(keep?.subject ? [keep.subject] : [])];
-  if (!keep?.size || !boxes.length) return null;
-  const [width, height] = keep.size;
-  const left = Math.min(...boxes.map((b) => b[0])), top = Math.min(...boxes.map((b) => b[1]));
-  const boxWidth = Math.max(...boxes.map((b) => b[0] + b[2])) - left, boxHeight = Math.max(...boxes.map((b) => b[1] + b[3])) - top;
-  // Fill the frame unless that would make the subject larger than its stage.
-  const scale = Math.min(Math.max(1080 / width, 1920 / height), STAGE.width / (boxWidth * width), STAGE.height / (boxHeight * height));
-  const w = width * scale, h = height * scale;
-  const along = (frame: number, drawn: number, wanted: number) =>
-    drawn >= frame ? Math.min(0, Math.max(frame - drawn, wanted)) : (frame - drawn) / 2;
-  const x = along(1080, w, 540 - (left + boxWidth / 2) * w);
-  const y = drawnBelow(h) ? along(1920, h, STAGE.top + STAGE.height / 2 - (top + boxHeight / 2) * h)
-    : STAGE.top + STAGE.height / 2 - (top + boxHeight / 2) * h;
-  return { left: x, top: y, width: w, height: h, centre: [x + (left + boxWidth / 2) * w, y + (top + boxHeight / 2) * h] };
-}
-const drawnBelow = (height: number) => height >= 1920;
-
 // Kept clear of the app's own buttons: top, bottom and the right-hand column.
 const SAFE = { top: 260, bottom: 440, left: 80, right: 150 };
-const CHANGE = 9; // frames in which a scene slides over the one before
+const CHANGE = 11; // frames in which a scene comes in over the one before
 
 /** Slow shapes behind the words, close to the background so the words stay readable. */
-function Artwork({ background, ink, accent, index, frame }: { background: string; ink: string; accent: string; index: number; frame: number }) {
+function Artwork({ background, ink, accent, index, frame: passed, motion }: { background: string; ink: string; accent: string; index: number; frame: number; motion: Motion }) {
   const away = mix(background, ink === '#ffffff' ? '#000000' : '#ffffff', ink === '#ffffff' ? 0.22 : 0.4);
   const hint = mix(background, accent, 0.12);
-  const drift = frame * 0.5;
+  const kind = motion.shapes;
+  const frame = Math.min(passed, 240); // in a long scene they come to rest before their edges show
+  const drift = kind === 'grow' ? frame * 0.7 : 0;
+  // Slow enough to be felt rather than watched. The shapes run off the edge, so moving one uncovers nothing.
+  const whole: React.CSSProperties = { position: 'absolute', inset: 0, transform:
+    kind === 'across' ? `translateX(${60 - frame * 0.8}px)` : kind === 'rise' ? `translateY(${70 - frame * 0.8}px)` : kind === 'turn' ? `rotate(${frame * 0.06 - 3}deg)` : undefined };
+  const shape = (index + motion.shape) % 5;
   const at = (style: React.CSSProperties) => <div style={{ position: 'absolute', ...style }} />;
-  if (index % 3 === 0) return <>{[1500, 1040, 580].map((d, i) => <React.Fragment key={d}>{at({ right: -d / 2, top: -d / 2, width: d + drift, height: d + drift, borderRadius: '50%', background: i === 1 ? background : away })}</React.Fragment>)}</>;
-  if (index % 3 === 1) return at({ right: -320, bottom: -260 + drift, width: 1180, height: 1180, borderRadius: '50%', background: hint });
-  return at({ right: -120, bottom: -40, width: 780, height: 1150 + drift, borderRadius: '390px 390px 0 0', background: away });
+  if (shape === 0) return <div style={whole}>{[1500, 1040, 580].map((d, i) => <React.Fragment key={d}>{at({ right: -d / 2, top: -d / 2, width: d + drift, height: d + drift, borderRadius: '50%', background: i === 1 ? background : away })}</React.Fragment>)}</div>;
+  if (shape === 1) return <div style={whole}>{at({ right: -320, bottom: -260 + drift, width: 1180, height: 1180, borderRadius: '50%', background: hint })}</div>;
+  if (shape === 2) return <div style={whole}>{at({ right: -120, bottom: -240, width: 780, height: 1350 + drift, borderRadius: '390px 390px 0 0', background: away })}</div>;
+  if (shape === 3) return <div style={whole}>{at({ left: -700, top: 1080 - drift, width: 2600, height: 520 + drift, rotate: '-24deg', background: away })}{at({ left: -700, top: 1700, width: 2600, height: 90, rotate: '-24deg', background: hint })}</div>;
+  return <div style={whole}>{[380, 640, 930, 1260].map((height, i) => <React.Fragment key={height}>{at({ left: -60 + i * 310, bottom: -220, width: 270, height: height + 160 + drift, borderRadius: '60px 60px 0 0', background: i % 2 ? hint : away })}</React.Fragment>)}</div>;
 }
 
-function SceneView({ scene, index, brand, urdu, fonts }: {
-  scene: Scene; index: number; brand: Brand; urdu: boolean; fonts: { head: string; body: string; letter: number; weight: number };
+function SceneView({ scene, index, photo, motion, brand, urdu, fonts }: {
+  scene: Scene; index: number; /** Which photo of the reel this is. */ photo: number; motion: Motion; brand: Brand; urdu: boolean; fonts: { head: string; body: string; letter: number; weight: number };
 }) {
   const frame = useCurrentFrame();
   const total = Math.round(scene.seconds * FPS);
   const { colors } = brand;
-  const background = [colors.dark, colors.light, colors.primary][index % 3];
+  const background = [colors.dark, colors.light, colors.primary][(index + motion.tone) % 3];
   const ink = scene.imageUrl ? '#ffffff' : textOn(background);
   const words = scene.text.split(' ');
   const place = placePhoto(scene.protect);
@@ -127,26 +111,26 @@ function SceneView({ scene, index, brand, urdu, fonts }: {
   const size = urdu ? (scene.text.length <= 30 ? 104 : scene.text.length <= 55 ? 84 : 68)
     : fitSize(scene.text, fonts.letter, 1080 - SAFE.left - SAFE.right, scene.imageUrl ? 460 : scene.role === 'end' ? 620 : 960, scene.imageUrl ? 116 : 172);
   const mark = brand.wordmark || brand.logoUrl;
-  const enter = index === 0 ? 0 : interpolate(frame, [0, CHANGE], [100, 0], { extrapolateRight: 'clamp', easing: Easing.out(Easing.cubic) });
+  const enter = index === 0 ? {} : entering(motion.enter[(index - 1) % motion.enter.length], frame / CHANGE);
+  const view = camera(motion.camera[photo % motion.camera.length], frame / total, place);
+  const moved = `translate(${view.x}px, ${view.y}px) scale(${view.scale})`;
   return (
-    <AbsoluteFill style={{ backgroundColor: background, overflow: 'hidden', transform: `translateY(${enter}%)` }}>
-      {!scene.imageUrl && <Artwork background={background} ink={ink} accent={colors.accent} index={index} frame={frame} />}
+    <AbsoluteFill style={{ backgroundColor: background, overflow: 'hidden', ...enter }}>
+      {!scene.imageUrl && <Artwork background={background} ink={ink} accent={colors.accent} index={index} frame={frame} motion={motion} />}
       {scene.imageUrl && (
         <>
           {place ? (
             <>
               <Img src={scene.imageUrl} style={{ width: '100%', height: '100%', objectFit: 'cover', filter: 'blur(40px) brightness(0.8)' }} />
-              {/* A slow push in, centred on the subject so it stays whole. */}
+              {/* Centred on the subject, which stays whole however the camera moves. */}
               <Img src={scene.imageUrl} style={{
                 position: 'absolute', left: place.left, top: place.top, width: place.width, height: place.height, maxWidth: 'none',
-                transformOrigin: `${place.centre[0] - place.left}px ${place.centre[1] - place.top}px`,
-                transform: `scale(${interpolate(frame, [0, total], [1, 1.05])})`,
+                transformOrigin: `${place.box[0] + place.box[2] / 2 - place.left}px ${place.box[1] + place.box[3] / 2 - place.top}px`, transform: moved,
               }} />
             </>
           ) : (
             <Img src={scene.imageUrl} style={{
-              width: '100%', height: '100%', objectFit: 'cover',
-              transform: `scale(${interpolate(frame, [0, total], [1.04, 1.14])})`,
+              width: '100%', height: '100%', objectFit: 'cover', transform: moved,
             }} />
           )}
           <AbsoluteFill style={{ background: 'linear-gradient(180deg, rgba(0,0,0,0.5) 0%, rgba(0,0,0,0.04) 20%, rgba(0,0,0,0.04) 44%, rgba(0,0,0,0.66) 60%, rgba(0,0,0,0.86) 100%)' }} />
@@ -165,7 +149,7 @@ function SceneView({ scene, index, brand, urdu, fonts }: {
               <React.Fragment key={i}>
                 <span style={{
                   display: 'inline-block', opacity: whole ? 1 : interpolate(frame, [at, at + 5], [0, 1], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' }),
-                  transform: `translateY(${whole ? 0 : interpolate(frame, [at, at + 8], [26, 0], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp', easing: Easing.out(Easing.cubic) })}px)`,
+                  transform: whole ? undefined : wordIn(motion.words, (frame - at) / 8, urdu),
                 }}>{word}</span>{' '}
               </React.Fragment>
             );
@@ -220,6 +204,7 @@ const SceneReel: React.FC<ReelProps> = (props) => {
   const face = brand.fonts?.heading ?? '';
   const [letter, weight] = face.includes('jakarta') ? [0.61, 700] : face.includes('fraunces') ? [0.56, 500] : face.includes('playfair') ? [0.53, 500] : [0.445, 400];
   const fonts = { head, body: body(brand.fonts?.body)().fontFamily, letter, weight: urdu ? 400 : weight };
+  const motion = motionOf(props.motion, scenes.map((s) => s.text).join(' '));
   const starts: number[] = [];
   scenes.reduce((at, s) => { starts.push(at); return at + Math.round(s.seconds * FPS); }, 0);
   const spoken = (frame: number) => scenes.some((s, i) => s.audioUrl && frame >= starts[i] && frame < starts[i] + Math.round(s.seconds * FPS));
@@ -227,9 +212,9 @@ const SceneReel: React.FC<ReelProps> = (props) => {
     <AbsoluteFill style={{ backgroundColor: brand.colors.dark }}>
       {scenes.map((scene, i) => (
         <React.Fragment key={i}>
-          {/* Stays a moment longer, so the next scene slides over it and not over an empty frame. */}
+          {/* Stays a moment longer, so the next scene comes in over it and not over an empty frame. */}
           <Sequence from={starts[i]} durationInFrames={Math.round(scene.seconds * FPS) + CHANGE}>
-            <SceneView scene={scene} index={i} brand={brand} urdu={urdu} fonts={fonts} />
+            <SceneView scene={scene} index={i} photo={scenes.slice(0, i).filter((s) => s.imageUrl).length} motion={motion} brand={brand} urdu={urdu} fonts={fonts} />
           </Sequence>
           {scene.audioUrl && (
             <Sequence from={starts[i]} durationInFrames={Math.round(scene.seconds * FPS)}><Audio src={scene.audioUrl} /></Sequence>

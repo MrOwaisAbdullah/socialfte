@@ -6,6 +6,8 @@ import { getDailyCap } from "@/lib/cap-limits";
 import { canMove, STATE_LABELS } from "@/lib/post-states";
 import { currentBrand } from "@/lib/brand";
 import { deletePosts } from "@/lib/delete-posts";
+import { UNDO_MS } from "@/lib/review";
+import { nextPlace } from "@/lib/slots";
 import { fromZone, partsIn } from "@/lib/zone";
 
 const ACTIVE_STATES = ["review", "approved", "publishing", "publish_unknown", "tiktok_ready"];
@@ -13,7 +15,7 @@ const ACTIVE_STATES = ["review", "approved", "publishing", "publish_unknown", "t
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
 
-  let body: { scheduledAt?: string; state?: string };
+  let body: { scheduledAt?: string; state?: string; when?: "now" };
   try {
     body = await request.json();
   } catch {
@@ -45,16 +47,22 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     }
     // Conditional on the state we just read: if the worker claimed the post in
     // between, nothing changes and the person is told.
-    const changed = await db
-      .update(posts)
-      .set({
-        state: body.state,
-        error: null,
-        updatedAt: new Date(),
-        ...(body.state === "published" ? { publishedAt: new Date() } : {}),
-      })
-      .where(and(eq(posts.id, id), eq(posts.state, existing.state)))
-      .returning({ id: posts.id });
+    // An approved post gets the next free place within the daily limit, unless it is wanted now.
+    const { changed, scheduledAt } = await db.transaction(async (tx) => {
+      const scheduledAt = body.state !== "approved" ? existing.scheduledAt
+        : body.when === "now" ? new Date(Date.now() + UNDO_MS) : await nextPlace(tx, brand, existing);
+      const changed = await tx.update(posts)
+        .set({
+          state: body.state,
+          scheduledAt,
+          error: null,
+          updatedAt: new Date(),
+          ...(body.state === "published" ? { publishedAt: new Date() } : {}),
+        })
+        .where(and(eq(posts.id, id), eq(posts.state, existing.state)))
+        .returning({ id: posts.id });
+      return { changed, scheduledAt };
+    });
     if (changed.length === 0) {
       return NextResponse.json({ error: "This post just changed. Refresh and try again." }, { status: 409 });
     }
@@ -64,7 +72,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       actor: "dashboard",
       action: `post_${body.state}`,
       subjectId: id,
-      payload: { previousState: existing.state, newState: body.state },
+      payload: { previousState: existing.state, newState: body.state, scheduledAt },
     });
 
     // Retire the concept this post was composed from — an approved concept
@@ -89,7 +97,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       });
     }
 
-    return NextResponse.json({ id, state: body.state });
+    return NextResponse.json({ id, state: body.state, scheduledAt });
   }
 
   if (["publishing", "published", "publish_unknown"].includes(existing.state)) {

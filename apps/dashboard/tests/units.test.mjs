@@ -180,32 +180,53 @@ test('the video limit on the page is the one the server keeps', async () => {
 });
 
 test('approving everything keeps planned times and spreads the rest within the daily limit', async () => {
-  const { planApproval, slotKey, summarize } = await import('../lib/bulk.ts');
+  const { freePlace, planApproval, slotKey, summarize } = await import('../lib/bulk.ts');
   const { getDailyCap } = await import('../lib/cap-limits.ts');
   const { fromZone, partsIn } = await import('../lib/zone.ts');
   const zone = 'Asia/Karachi';
-  const now = new Date('2026-12-23T10:00:00Z');
-  const options = { now, capOf: (platform, format) => getDailyCap(platform, format, { instagram: 2 }), dateOf: (at) => partsIn(at, zone).date, at: (date, time) => fromZone(date, time, zone) };
+  const now = new Date('2026-12-23T10:00:00Z'); // 15:00 there
+  const options = { now, capOf: (platform, format) => getDailyCap(platform, format, { instagram: 2, facebook: 1, tiktok: 20 }), dateOf: (at) => partsIn(at, zone).date, at: (date, time) => fromZone(date, time, zone) };
   const one = (id, more = {}) => ({ id, platform: 'instagram', format: 'image', scheduledAt: null, isTest: false, hasPicture: true, role: null, expiresAt: null, unbacked: 0, ...more });
+  const shown = (at) => Object.values(partsIn(at, zone)).join(' ');
+
+  // One post at a time: later today, then the day after, then further on.
+  const taken = new Map();
+  const next = (post) => {
+    const at = freePlace(post, taken, options);
+    const key = slotKey(post.platform, post.format, partsIn(at, zone).date);
+    taken.set(key, [...(taken.get(key) ?? []), at.getTime()]);
+    return shown(at);
+  };
+  assert.deepEqual([1, 2, 3, 4, 5].map(() => next(one('a'))), ['2026-12-23 18:00', '2026-12-23 21:00', '2026-12-24 18:00', '2026-12-24 12:00', '2026-12-25 18:00']);
+  assert.deepEqual([1, 2, 3].map(() => next(one('b', { platform: 'facebook' }))), ['2026-12-23 18:00', '2026-12-24 18:00', '2026-12-25 18:00'], 'one a day, and each platform has its own places');
+  assert.equal(next(one('c', { format: 'story' })), '2026-12-23 18:00', 'stories have their own limit');
+  assert.equal(next(one('d', { scheduledAt: new Date('2026-12-28T04:30:00Z') })), '2026-12-28 09:30', 'a planned time with room is kept');
+  assert.equal(next(one('e', { scheduledAt: new Date('2026-12-24T13:00:00Z') })), '2026-12-25 12:00', 'a planned day that is full gives way to the next');
+  assert.equal(next(one('f', { scheduledAt: new Date('2026-12-28T04:30:00Z') })), '2026-12-28 18:00', 'never two at the same moment');
+  const many20 = Array.from({ length: 40 }, () => next(one('g', { platform: 'tiktok' })));
+  assert.equal(new Set(many20).size, 40);
+  assert.ok(many20.filter((t) => t.startsWith('2026-12-24')).length === 20, 'a high limit is used in full');
+
   const many = [
     one('planned', { scheduledAt: new Date('2026-12-25T13:00:00Z') }),
     ...Array.from({ length: 100 }, (_, i) => one(`late${i}`, { scheduledAt: i % 2 ? new Date('2026-12-01T13:00:00Z') : null })),
     one('test', { isTest: true }), one('bare', { hasPicture: false }), one('expert', { role: 'a doctor' }), one('claim', { unbacked: 1 }),
     one('old news', { expiresAt: new Date('2026-12-23T12:00:00Z') }),
   ];
-  const taken = new Map([[slotKey('instagram', 'image', '2026-12-24'), 1]]);
-  const plan = planApproval(many, taken, options);
+  const before = new Map([[slotKey('instagram', 'image', '2026-12-24'), [Date.parse('2026-12-24T13:00:00Z')]]]);
+  const plan = planApproval(many, before, options);
   assert.deepEqual(plan.left, { test: 1, picture: 1, role: 1, claims: 1, news: 1 });
   assert.equal(plan.ready.length, 101);
   assert.equal(plan.ready.find((r) => r.id === 'planned').at.toISOString(), '2026-12-25T13:00:00.000Z');
   const perDay = {};
   for (const r of plan.ready) perDay[partsIn(r.at, zone).date] = (perDay[partsIn(r.at, zone).date] ?? 0) + 1;
-  assert.equal(perDay['2026-12-23'], undefined, 'nothing is squeezed into today');
+  assert.equal(perDay['2026-12-23'], 2, 'today has two places left');
   assert.equal(perDay['2026-12-24'], 1, 'one place was already taken');
-  assert.ok(Object.values(perDay).every((n) => n <= 2));
+  assert.ok(Object.values(perDay).every((n) => n <= 2) && plan.ready.every((r) => r.at > now));
   assert.equal(new Set(plan.ready.map((r) => r.at.getTime())).size, 101, 'no two at the same moment');
   assert.deepEqual([summarize(plan).planned, summarize(plan).spread], [1, 100]);
-  assert.equal(planApproval(many, taken, { ...options, claimsToo: true }).left.claims, 0);
+  assert.equal(before.get(slotKey('instagram', 'image', '2026-12-24')).length, 1, 'counting changes nothing');
+  assert.equal(planApproval(many, before, { ...options, claimsToo: true }).left.claims, 0);
   // A limit of nothing must not search for a free day for ever.
   assert.equal(planApproval([one('a')], new Map(), { ...options, capOf: () => 0 }).ready.length, 1);
 });

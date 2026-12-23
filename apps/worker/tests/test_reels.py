@@ -105,6 +105,7 @@ async def test_a_reel_is_saved_whole_and_sent_to_render(monkeypatch):
     assert cover.role == "cover" and (video.role, video.status, video.attempt) == ("reel", "queued", 1)
     sent = reels.dispatch_video_render.await_args.args
     assert sent[1] == "SceneReel" and sum(s["seconds"] for s in sent[2]["scenes"]) >= reels.MIN_SECONDS
+    assert sent[2]["motion"] in reels.MOTIONS
 
 
 @pytest.mark.asyncio
@@ -117,3 +118,31 @@ async def test_a_scene_carries_how_long_it_is_said_and_what_to_keep(monkeypatch)
     keep = {"size": [1200, 900], "faces": [], "subject": [0.1, 0.1, 0.5, 0.5]}
     scenes = await reels._scenes(SimpleNamespace(id=1), script(), "https://r.example/p.jpg", "en-US-AvaNeural", "k", keep)
     assert scenes[0]["protect"] == keep and all(s["spoken"] == 2.5 for s in scenes if "audioUrl" in s)
+
+
+def test_a_brand_sees_every_way_of_moving_before_one_returns():
+    seen = []
+    for _ in range(24):
+        seen.insert(0, reels.pick_motion(seen))
+    assert set(seen[:8]) == set(seen[8:16]) == set(reels.MOTIONS)
+    assert reels.pick_motion([*reels.MOTIONS]) == reels.MOTIONS[-1]  # the one used longest ago
+
+
+def test_the_worker_and_the_video_know_the_same_ways_of_moving():
+    import re
+    from pathlib import Path
+
+    source = (Path(__file__).resolve().parents[3] / "packages/remotion/src/camera.ts").read_text(encoding="utf-8")
+    block = source[source.index("export const MOTIONS"):]
+    assert tuple(re.findall(r"^  (\w+): \{", block[:block.index("\n};")], re.M)) == reels.MOTIONS
+
+
+def test_more_photos_show_the_same_thing_and_are_fit_to_use():
+    def photo(n, **changes):
+        return SimpleNamespace(**{**dict(id=n, kind="photo", processed=True, reject_reason=None, consent=False, has_people=False,
+                                         has_text=False, piece="Bed", description="", times_used=0, quality_score=1), **changes})
+
+    first = photo(1)
+    others = [first, photo(2), photo(3, piece="Sofa"), photo(4, reject_reason="dark"), photo(5, piece="bed"), photo(6)]
+    assert [p.id for p in reels.more_photos(others, first, "a bed")] == [2, 5]
+    assert reels.more_photos(others, None, "a bed") == [] == reels.more_photos(others, photo(1, piece=None), "a bed")

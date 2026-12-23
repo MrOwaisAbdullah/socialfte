@@ -2,19 +2,18 @@
 // GET  ?states=review&platform=  what would happen, for the confirmation
 // POST {brandId, action: approve|reject|delete|undo, states, platform, seenAt, claimsToo, reasonCode, ids}
 import { NextRequest, NextResponse } from 'next/server';
-import { and, desc, eq, gt, inArray, lte, ne, type SQL } from 'drizzle-orm';
+import { and, desc, eq, inArray, lte, ne, type SQL } from 'drizzle-orm';
 import { currentBrand } from '@/lib/brand';
-import { getDailyCap } from '@/lib/cap-limits';
 import { isUuid } from '@/lib/brand-id';
-import { planApproval, slotKey, summarize } from '@/lib/bulk';
+import { planApproval, summarize } from '@/lib/bulk';
 import { db } from '@/lib/db/client';
 import { deletePosts } from '@/lib/delete-posts';
 import { auditLog, draftVersions, facts, posts, reviewDecisions } from '@/lib/db/schema';
 import { PLATFORMS } from '@/lib/platforms';
 import { STATE_LABELS } from '@/lib/post-states';
 import { REJECT_REASONS } from '@/lib/reasons';
+import { clockOf, holdPlaces, takenBy, type Reader } from '@/lib/slots';
 import type { Content } from '@/lib/versions';
-import { fromZone, partsIn } from '@/lib/zone';
 
 export const runtime = 'nodejs';
 
@@ -37,26 +36,20 @@ function readScope(states: unknown, platform: unknown) {
   return { states: list as string[], platform: (platform as string) || '' };
 }
 
-async function newestVersions(ids: string[]) {
+async function newestVersions(ids: string[], from: Reader = db) {
   const newest = new Map<string, typeof draftVersions.$inferSelect>();
   if (!ids.length) return newest;
-  for (const v of await db.select().from(draftVersions).where(inArray(draftVersions.postId, ids)).orderBy(desc(draftVersions.version))) {
+  for (const v of await from.select().from(draftVersions).where(inArray(draftVersions.postId, ids)).orderBy(desc(draftVersions.version))) {
     if (!newest.has(v.postId)) newest.set(v.postId, v);
   }
   return newest;
 }
 
-async function readyToApprove(brand: Brand, where: SQL | undefined) {
-  const rows = await db.select().from(posts).where(where).orderBy(posts.createdAt);
-  const versions = await newestVersions(rows.map((r) => r.id));
-  const known = new Set((await db.select({ id: facts.id }).from(facts).where(eq(facts.brandId, brand.id))).map((f) => f.id));
-  const coming = await db.select({ platform: posts.platform, format: posts.format, scheduledAt: posts.scheduledAt }).from(posts)
-    .where(and(eq(posts.brandId, brand.id), eq(posts.state, 'approved'), gt(posts.scheduledAt, new Date())));
-  const taken = new Map<string, number>();
-  for (const p of coming) {
-    const key = slotKey(p.platform, p.format, partsIn(p.scheduledAt!, brand.timezone).date);
-    taken.set(key, (taken.get(key) ?? 0) + 1);
-  }
+async function readyToApprove(brand: Brand, where: SQL | undefined, from: Reader = db) {
+  const rows = await from.select().from(posts).where(where).orderBy(posts.createdAt);
+  const versions = await newestVersions(rows.map((r) => r.id), from);
+  const known = new Set((await from.select({ id: facts.id }).from(facts).where(eq(facts.brandId, brand.id))).map((f) => f.id));
+  const taken = (await takenBy(from, [brand])).get(brand.id)!;
   const candidates = rows.map((post) => {
     const version = versions.get(post.id);
     const content = (version?.content ?? {}) as Content;
@@ -66,10 +59,7 @@ async function readyToApprove(brand: Brand, where: SQL | undefined) {
       unbacked: ((version?.claims ?? []) as { fact_id: string }[]).filter((c) => !known.has(c.fact_id)).length,
     };
   });
-  const plan = (claimsToo: boolean) => planApproval(candidates, taken, {
-    capOf: (platform, format) => getDailyCap(platform, format, brand.caps), dateOf: (at) => partsIn(at, brand.timezone).date,
-    at: (date, time) => fromZone(date, time, brand.timezone), claimsToo,
-  });
+  const plan = (claimsToo: boolean) => planApproval(candidates, taken, { ...clockOf(brand), claimsToo });
   return { rows, versions, plan };
 }
 
@@ -158,9 +148,10 @@ export async function POST(request: NextRequest) {
   }
 
   if (body.action === 'approve') {
-    const { versions, plan } = await readyToApprove(brand, where);
-    const { ready } = plan(body.claimsToo === true);
     const approved = await db.transaction(async (tx) => {
+      await holdPlaces(tx, brand.id);
+      const { versions, plan } = await readyToApprove(brand, where, tx);
+      const { ready } = plan(body.claimsToo === true);
       const changed: { id: string; at: Date }[] = [];
       const open = (ids: string[]) => and(where, inArray(posts.id, ids));
       const planned = ready.filter((r) => r.planned);
