@@ -3,7 +3,7 @@
 // Set SHOTS=<folder> to keep the pictures.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { after, before, test } from 'node:test';
+import { after, before, describe, test } from 'node:test';
 import puppeteer from 'puppeteer';
 import { intendedText, measurePage, protectPhoto } from '../lib/render/measure.mjs';
 import { search } from '../lib/render/place.mjs';
@@ -75,8 +75,11 @@ const CASES = {
   bold: (f) => ({ ...content(f.limits, true), emphasis: ['wood'], heading: 'bold', highlight: 'box' }),
   nophoto: (f) => ({ ...content(f.limits, true), imageUrl: undefined }),
 };
+// Each measurement has its own page, so several layouts can be measured at once.
+const AT_ONCE = { concurrency: Number(process.env.PAGES ?? 2) };
 const NEEDS_PHOTO = ['photo_hero', 'framed_product', 'shape_window', 'circle_window', 'split_panel', 'magazine', 'price_plate', 'spec_grid', 'screen_frame'];
 
+describe('every shape', AT_ONCE, () => {
 for (const [family, spec] of Object.entries(families)) {
   test(`${family} holds its copy in every shape and style`, async () => {
     const failures = [];
@@ -90,10 +93,12 @@ for (const [family, spec] of Object.entries(families)) {
     assert.deepEqual(failures, []);
   });
 }
+});
 
 // The other faces a brand can choose are wider, and each background has its own artwork behind the words.
 const FACES = ['fraunces', 'jakarta', 'playfair'];
 const SURFACES = ['light', 'tint', 'sand', 'brand', 'deep', 'dark', 'accent', 'bold'];
+describe('every face', AT_ONCE, () => {
 for (const [family, spec] of Object.entries(families)) {
   test(`${family} holds its copy in every face and on every background`, async () => {
     const failures = [];
@@ -106,6 +111,7 @@ for (const [family, spec] of Object.entries(families)) {
     assert.deepEqual(failures, []);
   });
 }
+});
 
 // A subject against the right edge, and one almost as wide as the picture.
 const scene = (x, y, w, h) => ({

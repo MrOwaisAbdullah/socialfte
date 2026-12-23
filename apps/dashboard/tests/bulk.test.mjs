@@ -1,13 +1,14 @@
-// Approve, reject and delete all, on a real database. Needs a running dashboard whose
+// Approve, reject and delete all, on a real database. Needs a second dashboard at DB_BASE_URL whose
 // DATABASE_URL is the throwaway database in TEST_DATABASE_URL. Skipped otherwise. CI always runs it.
+// The screen tests need a dashboard without one, so that no real brands mix with their made-up ones.
 import assert from 'node:assert/strict';
 import { createHmac, randomUUID } from 'node:crypto';
 import { after, before, test } from 'node:test';
 import pg from 'pg';
 
 const URL = process.env.TEST_DATABASE_URL;
-const BASE = process.env.BASE_URL ?? 'http://localhost:3000';
-const skip = !URL || !process.env.SESSION_SECRET;
+const BASE = process.env.DB_BASE_URL;
+const skip = !URL || !BASE || !process.env.SESSION_SECRET;
 const DAY = 86_400_000;
 let db;
 before(() => { if (!skip) db = new pg.Pool({ connectionString: URL }); });

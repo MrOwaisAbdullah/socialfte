@@ -467,6 +467,7 @@ async def test_the_dashboards_brand_overview_counts_each_brand_alone(db):
     assert second["drafting"] and second["lastDraft"] is None
 
 
+@pytest.mark.asyncio
 async def test_a_published_post_can_be_deleted_once_its_results_are(publishing):
     """What the dashboard's lib/delete-posts.ts does, in its order. The record of the sending stays."""
     from db.models import FIRST_BRAND, Metric, Publication

@@ -46,7 +46,7 @@ jobs:
     env:
       SESSION_SECRET: ci-session-secret
       RENDER_INTERNAL_SECRET: ci-render-secret
-      DATABASE_URL: postgresql://postgres:test@localhost:5432/postgres
+      DATABASE_URL: postgresql://user:pass@localhost:1/none
       TEST_DATABASE_URL: postgresql://postgres:test@localhost:5432/postgres
       PUPPETEER_SKIP_DOWNLOAD: "1"
       BASE_URL: http://localhost:3000
@@ -56,13 +56,17 @@ jobs:
         with:
           node-version: 24
       - run: npm ci --no-audit --no-fund
-      - run: psql "$DATABASE_URL" -q -v ON_ERROR_STOP=1 -f ../worker/db/schema.sql -f ../worker/db/schema_concepts.sql
+      - run: psql "$TEST_DATABASE_URL" -q -v ON_ERROR_STOP=1 -f ../worker/db/schema.sql -f ../worker/db/schema_concepts.sql
       - run: npm run build
       - run: npm run typecheck
       - name: Test
         env:
           PUPPETEER_EXECUTABLE_PATH: /usr/bin/google-chrome  # preinstalled on the runner
+          DB_BASE_URL: http://localhost:3001
+          PAGES: "3"
         run: |
           npm start &
-          timeout 60 sh -c 'until curl -s -o /dev/null localhost:3000/login; do sleep 1; done'
+          DATABASE_URL="$TEST_DATABASE_URL" PORT=3001 npm start &
+          for port in 3000 3001; do timeout 60 sh -c "until curl -s -o /dev/null localhost:$port/login; do sleep 1; done"; done
+          node --test tests/bulk.test.mjs
           npm test
