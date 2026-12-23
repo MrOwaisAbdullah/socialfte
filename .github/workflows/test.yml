@@ -32,6 +32,7 @@ jobs:
 
   dashboard:
     runs-on: ubuntu-latest
+    timeout-minutes: 20  # a stuck browser must not hold the queue for hours
     services:
       postgres:
         image: pgvector/pgvector:pg17
@@ -63,7 +64,7 @@ jobs:
         env:
           PUPPETEER_EXECUTABLE_PATH: /usr/bin/google-chrome  # preinstalled on the runner
           DB_BASE_URL: http://localhost:3001
-          PAGES: "3"
+          PAGES: "2"
         run: |
           npm start &
           DATABASE_URL="$TEST_DATABASE_URL" PORT=3001 npm start &

@@ -45,25 +45,41 @@ function content(limits, long, words) {
 }
 
 let browser;
+// Several layouts are measured at once, each in a browser of its own: Chrome lets a tab
+// that is not in front stand still, and the measurement with it.
+const AT_ONCE = Number(process.env.PAGES ?? 2);
+const free = [];
+const waiting = [];
+const all = [];
+const give = (one) => (waiting.length ? waiting.shift()(one) : free.push(one));
 before(async () => {
-  browser = await puppeteer.launch({ headless: true, args: ['--no-sandbox'] });
+  for (let i = 0; i < AT_ONCE; i++) {
+    all.push(await puppeteer.launch({ headless: true, args: ['--no-sandbox'] }));
+    free.push(all[i]);
+  }
+  browser = all[0];
 });
-after(() => browser?.close());
+after(() => Promise.all(all.map((one) => one.close())));
 
 async function measure(family, aspect, props, name, brand = BRAND) {
   const [width, height] = SIZES[aspect];
-  const page = await browser.newPage();
-  await page.setViewport({ width, height });
-  const url = new URL('/render-preview', BASE);
-  url.search = new URLSearchParams({ templateId: family, aspect, props: JSON.stringify(props), brand: JSON.stringify(brand) });
-  const response = await page.goto(url.toString(), { waitUntil: 'networkidle0' });
-  assert.equal(response.status(), 200);
-  await page.evaluate(() => document.fonts.ready);
-  await protectPhoto(page, props);
-  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${family}-${aspect}-${name}.png` });
-  const measured = await measurePage(page, intendedText(props), props.protect ?? null);
-  await page.close();
-  return measured.failures;
+  const own = free.pop() ?? await new Promise((resolve) => waiting.push(resolve));
+  const page = await own.newPage();
+  try {
+    await page.setViewport({ width, height });
+    const url = new URL('/render-preview', BASE);
+    url.search = new URLSearchParams({ templateId: family, aspect, props: JSON.stringify(props), brand: JSON.stringify(brand) });
+    const response = await page.goto(url.toString(), { waitUntil: 'networkidle0' });
+    assert.equal(response.status(), 200);
+    await page.evaluate(() => document.fonts.ready);
+    await protectPhoto(page, props);
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${family}-${aspect}-${name}.png` });
+    const measured = await measurePage(page, intendedText(props), props.protect ?? null);
+    return measured.failures;
+  } finally {
+    await page.close();
+    give(own);
+  }
 }
 
 const URDU = 'آپ کے کمرے کے ناپ کے مطابق لکڑی کا فرنیچر ';
@@ -75,11 +91,9 @@ const CASES = {
   bold: (f) => ({ ...content(f.limits, true), emphasis: ['wood'], heading: 'bold', highlight: 'box' }),
   nophoto: (f) => ({ ...content(f.limits, true), imageUrl: undefined }),
 };
-// Each measurement has its own page, so several layouts can be measured at once.
-const AT_ONCE = { concurrency: Number(process.env.PAGES ?? 2) };
 const NEEDS_PHOTO = ['photo_hero', 'framed_product', 'shape_window', 'circle_window', 'split_panel', 'magazine', 'price_plate', 'spec_grid', 'screen_frame'];
 
-describe('every shape', AT_ONCE, () => {
+describe('every shape', { concurrency: AT_ONCE }, () => {
 for (const [family, spec] of Object.entries(families)) {
   test(`${family} holds its copy in every shape and style`, async () => {
     const failures = [];
@@ -98,7 +112,7 @@ for (const [family, spec] of Object.entries(families)) {
 // The other faces a brand can choose are wider, and each background has its own artwork behind the words.
 const FACES = ['fraunces', 'jakarta', 'playfair'];
 const SURFACES = ['light', 'tint', 'sand', 'brand', 'deep', 'dark', 'accent', 'bold'];
-describe('every face', AT_ONCE, () => {
+describe('every face', { concurrency: AT_ONCE }, () => {
 for (const [family, spec] of Object.entries(families)) {
   test(`${family} holds its copy in every face and on every background`, async () => {
     const failures = [];
