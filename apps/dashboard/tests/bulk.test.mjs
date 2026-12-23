@@ -77,17 +77,20 @@ test('approving posts one by one gives each its own place within the daily limit
   assert.equal(new Set(times).size, 6, 'no two at the same moment');
   assert.ok(times.every((t) => t > Date.now()));
   const perDay = {};
-  for (const t of times) {
+  const count = (t) => {
     const day = new Date(t).toLocaleDateString('en-CA', { timeZone: 'Asia/Karachi' });
     perDay[day] = (perDay[day] ?? 0) + 1;
-  }
+  };
+  times.forEach(count);
   assert.ok(Object.values(perDay).every((n) => n <= 2), JSON.stringify(perDay));
   // It takes a place of today, or half of the first day.
   const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Karachi' });
   assert.ok(Object.values(perDay).includes(1) || !perDay[today], 'the overdue post holds a place');
   // From All posts too, and right away when asked.
   const [later, now] = [await add(brand, { state: 'rejected' }), await add(brand, { state: 'rejected' })];
-  assert.ok(Date.parse((await call(brand, 'PATCH', '', { state: 'approved' }, `/api/posts/${later}`)).data.scheduledAt) > Math.max(...times));
+  const place = Date.parse((await call(brand, 'PATCH', '', { state: 'approved' }, `/api/posts/${later}`)).data.scheduledAt);
+  count(place); // it may fill a day that had one place left
+  assert.ok(place > Date.now() && !times.includes(place) && Object.values(perDay).every((n) => n <= 2), JSON.stringify(perDay));
   assert.ok(Date.parse((await call(brand, 'PATCH', '', { state: 'approved', when: 'now' }, `/api/posts/${now}`)).data.scheduledAt) < Date.now() + 60_000);
 });
 
