@@ -62,7 +62,7 @@ class Script(BaseModel):
 
 
 script_agent = Agent(name="Reel writer", instructions=load_prompt("reel.md"), model=model("caption"), output_type=Script,
-                     model_settings=ModelSettings(max_tokens=5000))
+                     model_settings=ModelSettings(max_tokens=12000))
 
 
 def pick_motion(recent: list) -> str:

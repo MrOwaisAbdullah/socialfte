@@ -55,7 +55,7 @@ async def compare(brand_id, options: list[list[str]], brief: dict) -> tuple[int,
         name="VisualReviewer",
         instructions=load_prompt("visual-review.md"),
         model=model("vision"),
-        model_settings=ModelSettings(temperature=0.1, max_tokens=3000),
+        model_settings=ModelSettings(temperature=0.1, max_tokens=8000),
         output_type=Verdict,
     )
     result = await Runner.run(agent, [{"role": "user", "content": content}])

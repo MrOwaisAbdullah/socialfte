@@ -186,9 +186,12 @@ async def draft_brief(brand: Brand, brief_id: uuid.UUID, seed: int | None = None
         number = len(drafts) + repairs
         try:
             draft = await attempt(number, tried, [*(d["look"] for d in reversed(drafts)), *looks])
-        except writer.DraftRejected as e:
+        except Exception as e:
             if drafts:  # one good design is enough
+                logger.warning("Only one design was made: %s", e)
                 break
+            if not isinstance(e, writer.DraftRejected):
+                raise
             trouble, repairs = e, repairs + 1
             continue
         tried.add(draft["family"])

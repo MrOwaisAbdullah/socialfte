@@ -31,13 +31,28 @@ REPO = next(
     Path(__file__).resolve().parent.parent,
 )
 
-MODEL_MAP = {
+# Names that stood in an earlier .env.example and that OpenRouter refuses. A server set up from
+# it would write nothing, so each is replaced by what does the same job today.
+WITHDRAWN = {
+    "deepseek/deepseek-v4-flash-latest": "~deepseek/deepseek-v4-flash-latest",
+    "google/gemini-2.5-flash": "deepseek/deepseek-v4-flash-vision-exp",
+    "openai/gpt-oss-20b:free": "recursive/flint-v1.1:free",
+}
+
+
+def usable(role: str, name: str) -> str:
+    if name in WITHDRAWN:
+        logger.warning("MODEL_%s is %s, which no longer exists. Using %s.", role.upper(), name, WITHDRAWN[name])
+    return WITHDRAWN.get(name, name)
+
+
+MODEL_MAP = {role: usable(role, name) for role, name in {
     "caption": settings.MODEL_CAPTION,
     "judgement": settings.MODEL_JUDGEMENT,
     "vision": settings.MODEL_VISION,
     "embed": settings.MODEL_EMBED,
     "free": settings.MODEL_FREE,
-}
+}.items()}
 
 
 def model(name: str) -> str:

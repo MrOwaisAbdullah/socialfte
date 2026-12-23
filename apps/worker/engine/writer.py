@@ -59,7 +59,7 @@ class DraftRejected(Exception):
 
 
 writer_agent = Agent(name="Writer", instructions=load_prompt("writer.md"), model=model("caption"), output_type=Message,
-                     model_settings=ModelSettings(max_tokens=5000))
+                     model_settings=ModelSettings(max_tokens=12000))
 
 
 def problems(message: Message, facts: list, pack: Pack, *, limits: dict = DEFAULT_LIMITS,

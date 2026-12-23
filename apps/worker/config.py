@@ -200,33 +200,21 @@ class Settings(BaseSettings):
     OPENROUTER_SITE_URL: str = Field(default="")
     OPENROUTER_APP_NAME: str = Field(default="SocialFTE")
 
-    MODEL_CAPTION: str = Field(default="~deepseek/deepseek-v4-flash-latest")     # $0.09/$0.09 per M
-    MODEL_JUDGEMENT: str = Field(default="google/gemini-3.7-flash")              # $0.375/$1.875 per M (75% off — limited time)
+    MODEL_CAPTION: str = Field(default="~deepseek/deepseek-v4-flash-latest")     # $0.06/$0.18 per M
+    MODEL_JUDGEMENT: str = Field(default="google/gemini-3.7-flash")              # $0.75/$3.75 per M
     MODEL_VISION: str = Field(default="deepseek/deepseek-v4-flash-vision-exp")   # $0.22/$0.66 per M
     MODEL_EMBED: str = Field(default="openai/text-embedding-3-small")            # $0.02 per M
     # MODEL_FREE is what test_free_tier_round_trip and BOOTSTRAP's Step 6 LLM
-    # check hit. Previously deepseek/deepseek-v4-flash-latest:free, which OpenRouter
-    # has deprecated ("use this slug instead: deepseek/deepseek-v4-flash-latest", a
-    # paid model, per its own 404 response) — switched to a general-purpose
-    # free-tier chat model confirmed available as of 2026-07-28. Other
-    # free-tier slugs confirmed available the same day, any of which could
-    # also work here (task-specialized ones — code, safety, reasoning — are
-    # a worse fit for this general dry-run-only round-trip check):
-    #   inclusionai/ling-3.0-flash:free
-    #   cohere/north-mini-code:free
-    #   nvidia/nemotron-3.5-content-safety:free
-    #   google/gemma-4-26b-a4b-it:free
-    #   nvidia/nemotron-3-ultra-550b-a55b:free
-    #   nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free
-    #   google/gemma-4-31b-it:free
-    #   nvidia/nemotron-3-super-120b-a12b:free
-    #   poolside/laguna-s-2.1:free
+    # check hit. OpenRouter withdraws free models without notice (this is the third
+    # default). The current ones: https://openrouter.ai/models?max_price=0. Seen on
+    # 2026-12-23: recursive/flint-v1.1:free, nvidia/nemotron-3.5-super-vl:free,
+    # liquid/lfm-3-1.7b:free. The larger ones were often over their shared limit.
     #
     # Free-tier embedding models (not chat — candidates for MODEL_EMBED
     # instead, if OpenAI's paid embedding model ever needs a free fallback):
     #   nvidia/nemotron-3-embed-1b:free
     #   nvidia/llama-nemotron-embed-vl-1b-v2:free
-    MODEL_FREE: str = Field(default="openai/gpt-oss-20b:free")
+    MODEL_FREE: str = Field(default="recursive/flint-v1.1:free")
 
     LLM_MAX_RETRIES: int = Field(default=3)
     LLM_TIMEOUT_SECONDS: int = Field(default=120)

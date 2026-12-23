@@ -40,7 +40,7 @@ class Order(BaseModel):
 
 
 hook_agent = Agent(name="Headlines", instructions=load_prompt("hooks.md"), model=model("caption"), output_type=Hooks,
-                   model_settings=ModelSettings(max_tokens=3000))
+                   model_settings=ModelSettings(max_tokens=8000))
 judge_agent = Agent(name="Headline judge", instructions=load_prompt("hooks-judge.md"), model=model("judgement"),
                     output_type=Order, model_settings=ModelSettings(max_tokens=2000))
 

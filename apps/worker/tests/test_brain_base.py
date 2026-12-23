@@ -25,6 +25,14 @@ def test_model_map_covers_every_role():
         assert model(role) == f"litellm/openrouter/{MODEL_MAP[role]}"
 
 
+def test_a_withdrawn_model_name_is_replaced():
+    from brain.base import WITHDRAWN, usable
+
+    assert usable("caption", "deepseek/deepseek-v4-flash-latest") == "~deepseek/deepseek-v4-flash-latest"
+    assert usable("caption", "deepseek/deepseek-v4-pro") == "deepseek/deepseek-v4-pro"
+    assert not set(WITHDRAWN.values()) & set(WITHDRAWN), "a replacement is never itself withdrawn"
+
+
 def test_model_rejects_unknown_role():
     from brain.base import model
 

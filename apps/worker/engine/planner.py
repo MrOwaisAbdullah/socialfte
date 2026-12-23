@@ -142,7 +142,7 @@ async def propose_topics(brand: Brand, slots: list[dict], recent_topics: list[st
         for n, s in enumerate(slots, 1)
     )
     # Every slot needs room for its ideas. With no limit at all the provider sets aside credit for its longest answer.
-    agent = idea_agent.clone(model_settings=ModelSettings(max_tokens=3000 + 600 * len(slots)))
+    agent = idea_agent.clone(model_settings=ModelSettings(max_tokens=5000 + 600 * len(slots)))
     result = await Runner.run(agent, (
         f"{brand_profile(brand)}\n\nTopics already used, do not repeat them:\n"
         + ("\n".join(f"- {t}" for t in recent_topics) or "- none")

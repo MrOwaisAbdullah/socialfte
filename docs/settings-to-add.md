@@ -9,6 +9,7 @@ to this file. Secrets are never written here, only names.
 |---|---|---|---|
 | `COMPOSE_BATCH_CRON` | `*/15 * * * *` | Drafting each brand at 04:00 its own time | With `0 4 * * *` drafts arrive hours late. A schedule saved on the Automations page does the same: reset it there |
 | `CREDENTIAL_KEY` | 32 random bytes in base64. In the worker container: `python -m db.accounts new-key` | Encrypted accounts, and any second brand | Only the first brand can connect accounts, and tokens stay unencrypted. Keep a copy of the key |
+| `MODEL_CAPTION`, `MODEL_JUDGEMENT`, `MODEL_VISION` | Leave out, or copy from `apps/worker/.env.example` | Writing, planning and comparing designs | The defaults in `config.py` are used. An older root `.env.example` had names OpenRouter now refuses. The worker replaces those and logs a warning |
 | `MONTHLY_BUDGET_USD` | A number, optional | One spending limit across all brands | Only each brand's own limit applies |
 | `TIKTOK_PRIVACY_LEVEL` | e.g. `SELF_ONLY` | TikTok direct posting | Direct posting is refused |
 | `PUBLISH_PAUSED` | `true` or `false` | Stopping all publishing | `false` |

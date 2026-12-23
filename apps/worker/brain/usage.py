@@ -14,8 +14,8 @@ logger = logging.getLogger("worker.usage")
 
 # USD per million tokens (input, output), for models litellm has no price for.
 PRICES = {
-    "~deepseek/deepseek-v4-flash-latest": (0.09, 0.09),
-    "google/gemini-3.7-flash": (0.375, 1.875),
+    "~deepseek/deepseek-v4-flash-latest": (0.06, 0.18),
+    "google/gemini-3.7-flash": (0.75, 3.75),
     "deepseek/deepseek-v4-flash-vision-exp": (0.22, 0.66),
     "openai/text-embedding-3-small": (0.02, 0.0),
 }

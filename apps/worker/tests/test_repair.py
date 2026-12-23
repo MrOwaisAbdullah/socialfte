@@ -83,9 +83,10 @@ async def test_a_draft_that_never_passes_is_not_saved():
 
 
 @pytest.mark.asyncio
-async def test_one_good_design_is_enough_when_the_second_cannot_be_written():
+@pytest.mark.parametrize("trouble", [writer.DraftRejected("too long"), RuntimeError("the provider is down")])
+async def test_one_good_design_is_enough_when_the_second_cannot_be_written(trouble):
     words = message(body_points=["One", "Two", "Three"])
-    write = AsyncMock(side_effect=[words, writer.DraftRejected("too long")])
+    write = AsyncMock(side_effect=[words, trouble])
     saved, render = await run([rendered()], [[scored(4)]], write)
     assert render.await_count == 1 and checks_of(saved)["vision"]["score"] == 4
 

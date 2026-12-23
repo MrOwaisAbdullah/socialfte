@@ -84,7 +84,7 @@ async def _write_digest(weekly_data: dict, brand_id=None) -> str:
         name="WeeklyDigestWriter",
         instructions="You write short, factual performance summaries for a social media operator.",
         model=model("caption"),
-        model_settings=ModelSettings(max_tokens=2000),
+        model_settings=ModelSettings(max_tokens=6000),
     )
     result = await Runner.run(agent, prompt)
     await usage.record(brand_id, "digest", MODEL_MAP["caption"], result)
