@@ -35,7 +35,7 @@ REPO = next(
 # it would write nothing, so each is replaced by what does the same job today.
 WITHDRAWN = {
     "deepseek/deepseek-v4-flash-latest": "~deepseek/deepseek-v4-flash-latest",
-    "google/gemini-2.5-flash": "deepseek/deepseek-v4-flash-vision-exp",
+    "google/gemini-2.5-flash": "deepseek/deepseek-v4.1-flash-1214",
     "openai/gpt-oss-20b:free": "recursive/flint-v1.1:free",
 }
 
