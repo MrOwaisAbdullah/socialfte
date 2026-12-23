@@ -16,6 +16,7 @@ logger = logging.getLogger("worker.usage")
 PRICES = {
     "deepseek/deepseek-v4.1-flash-1214": (0.02, 0.10),
     "~deepseek/deepseek-v4-flash-latest": (0.06, 0.18),
+    "google/gemini-3.8-flash": (0.825, 4.125),
     "google/gemini-3.7-flash": (0.75, 3.75),
     "deepseek/deepseek-v4-flash-vision-exp": (0.22, 0.66),
     "openai/text-embedding-3-small": (0.02, 0.0),

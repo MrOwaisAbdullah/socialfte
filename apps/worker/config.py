@@ -201,7 +201,7 @@ class Settings(BaseSettings):
     OPENROUTER_APP_NAME: str = Field(default="SocialFTE")
 
     MODEL_CAPTION: str = Field(default="deepseek/deepseek-v4.1-flash-1214")      # $0.02/$0.10 per M
-    MODEL_JUDGEMENT: str = Field(default="google/gemini-3.7-flash")              # $0.75/$3.75 per M
+    MODEL_JUDGEMENT: str = Field(default="google/gemini-3.8-flash")              # $0.825/$4.12 per M
     MODEL_VISION: str = Field(default="deepseek/deepseek-v4.1-flash-1214")       # $0.02/$0.10 per M, reads images
     MODEL_EMBED: str = Field(default="openai/text-embedding-3-small")            # $0.02 per M
     # MODEL_FREE is what test_free_tier_round_trip and BOOTSTRAP's Step 6 LLM
