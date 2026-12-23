@@ -48,3 +48,20 @@ html {
 @keyframes skeleton-breathe {
   50% { opacity: 0.45; }
 }
+
+/* A decided post leaves to one side and the next one comes in. */
+.card-in {
+  animation: card-in 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.card-out {
+  animation: card-out 0.16s ease-in forwards;
+}
+.card-no {
+  --to: -2.5rem;
+}
+@keyframes card-in {
+  from { opacity: 0; transform: translateY(0.75rem); }
+}
+@keyframes card-out {
+  to { opacity: 0; transform: translateX(var(--to, 2.5rem)); }
+}

@@ -20,6 +20,8 @@ export async function api<T = unknown>(
         ...(brandId ? { 'x-brand-id': brandId } : {}),
         ...(body !== undefined && !form ? { 'Content-Type': 'application/json' } : {}),
       },
+      // A decision made just before the tab closes still arrives.
+      keepalive: method !== 'GET' && !form,
       body: body === undefined ? undefined : form ? (body as FormData) : JSON.stringify(body),
     });
     const data = await res.json().catch(() => null);

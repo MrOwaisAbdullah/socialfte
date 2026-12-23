@@ -5,6 +5,7 @@ import { posts, auditLog, concepts } from "@/lib/db/schema";
 import { getDailyCap } from "@/lib/cap-limits";
 import { canMove, STATE_LABELS } from "@/lib/post-states";
 import { currentBrand } from "@/lib/brand";
+import { deletePosts } from "@/lib/delete-posts";
 import { fromZone, partsIn } from "@/lib/zone";
 
 const ACTIVE_STATES = ["review", "approved", "publishing", "publish_unknown", "tiktok_ready"];
@@ -163,7 +164,7 @@ export async function DELETE(_request: NextRequest, { params }: { params: Promis
     return NextResponse.json({ error: "Post not found" }, { status: 404 });
   }
 
-  await db.delete(posts).where(eq(posts.id, id));
+  await db.transaction((tx) => deletePosts(tx, eq(posts.id, id)));
 
   await db.insert(auditLog).values({
     brandId: brand.id,

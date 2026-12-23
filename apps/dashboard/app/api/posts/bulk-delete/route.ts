@@ -3,6 +3,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { posts, auditLog } from "@/lib/db/schema";
 import { currentBrandId } from "@/lib/brand";
+import { deletePosts } from "@/lib/delete-posts";
 
 export async function POST(request: NextRequest) {
   const { ids } = (await request.json()) as { ids?: string[] };
@@ -10,15 +11,9 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "No post IDs provided" }, { status: 400 });
   }
 
-  // Fetch posts before deleting for audit log
   const brandId = await currentBrandId();
   const mine = and(inArray(posts.id, ids), eq(posts.brandId, brandId));
-  const rows = await db
-    .select({ id: posts.id, platform: posts.platform, state: posts.state })
-    .from(posts)
-    .where(mine);
-
-  await db.delete(posts).where(mine);
+  const rows = await db.transaction((tx) => deletePosts(tx, mine));
 
   await db.insert(auditLog).values({
     brandId,

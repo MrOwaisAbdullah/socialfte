@@ -2,7 +2,7 @@
 // places, so nothing jumps when the real content takes over.
 import { ReactNode } from 'react';
 
-const Bar = ({ className = '' }: { className?: string }) => <span className={`skeleton block rounded ${className}`} />;
+export const Bar = ({ className = '' }: { className?: string }) => <span className={`skeleton block rounded ${className}`} />;
 const times = (n: number) => Array.from({ length: n }, (_, i) => i);
 const CARD = 'rounded-xl border border-line bg-light';
 

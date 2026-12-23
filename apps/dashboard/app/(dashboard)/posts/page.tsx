@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { useShell } from '@/components/shell/Shell';
 import Thumb, { isVideo, Player } from '@/components/Thumb';
+import AllDialog from '@/components/review/AllDialog';
 import { TilesSkeleton } from '@/components/Skeleton';
 import { Button, ButtonLink, Dialog, Empty, INPUT, PageHead, Problem, StateTag, Tabs, Tag } from '@/components/ui';
 import { api } from '@/lib/api';
@@ -34,6 +35,7 @@ export default function PostsPage() {
   const [opened, setOpened] = useState<Post | null>(null);
   const [picked, setPicked] = useState<Set<string> | null>(null); // null while not selecting
   const [busy, setBusy] = useState('');
+  const [deciding, setDeciding] = useState(false); // the window for all posts at once
 
   // The tab is in the address, so Home can link to one and Back returns to it.
   useEffect(() => {
@@ -63,12 +65,13 @@ export default function PostsPage() {
   const refresh = () => Promise.all([load(), reload()]);
 
   async function move(post: Post, state: string, said: string) {
-    setBusy(state);
-    const reply = await api(`/api/posts/${post.id}`, { method: 'PATCH', body: { state } });
-    setBusy('');
-    if (!reply.ok) return toast({ text: reply.error, bad: true });
-    toast({ text: said });
+    // Shown at once and saved meanwhile. A refusal is said, and the list is read again either way.
     setOpened(null);
+    const states = SHOW[show ?? 'all'].states;
+    setPosts((now) => now && (states && !states.split(',').includes(state) ? now.filter((p) => p.id !== post.id) : now.map((p) => (p.id === post.id ? { ...p, state, error: null } : p))));
+    toast({ text: said });
+    const reply = await api(`/api/posts/${post.id}`, { method: 'PATCH', body: { state } });
+    if (!reply.ok) toast({ text: `Not saved: ${reply.error}`, bad: true });
     await refresh();
   }
 
@@ -105,7 +108,10 @@ export default function PostsPage() {
   return (
     <div className="flex flex-col gap-5">
       <PageHead title="All posts" intro={`Every post made for ${brand.name}, newest first. To approve one, open it in Review.`}
-        action={visible.length > 0 && <Button kind="plain" onClick={() => setPicked(picked ? null : new Set())}>{picked ? 'Stop selecting' : 'Select several'}</Button>} />
+        action={visible.length > 0 && <>
+          <Button kind="plain" onClick={() => setPicked(picked ? null : new Set())}>{picked ? 'Stop selecting' : 'Select several'}</Button>
+          {!picked && show && <Button kind="plain" onClick={() => setDeciding(true)}>{show === 'review' ? 'Approve, reject or delete all' : 'Delete all'}</Button>}
+        </>} />
       <div className="flex flex-wrap items-end justify-between gap-3">
         <Tabs label="Which posts" value={show ?? 'all'} onChange={choose} items={(Object.keys(SHOW) as Show[]).map((id) => ({ id, label: SHOW[id].label, count: id === 'review' ? brand.waiting : id === 'problems' ? brand.problems : undefined }))} />
         <select value={platform} onChange={(e) => setPlatform(e.target.value)} aria-label="Platform" className={`${INPUT} !w-auto`}>
@@ -145,6 +151,11 @@ export default function PostsPage() {
       </ul>
       {posts?.length === 100 && <p className="text-sm text-muted">Showing the newest 100.</p>}
 
+      {deciding && show && (
+        <AllDialog states={SHOW[show].states.split(',').filter(Boolean)} platform={platform} where={`${show === 'all' ? 'posts' : `in “${SHOW[show].label}”`}${platform ? ` for ${platformName(platform)}` : ''}`}
+          actions={show === 'review' ? ['approve', 'reject', 'delete'] : ['delete']} onClose={() => setDeciding(false)} onDone={refresh} />
+      )}
+
       {opened && (
         <Dialog wide title={`${formatName(opened.format)} for ${platformName(opened.platform)}`} onClose={() => setOpened(null)}>
           <div className="grid gap-5 md:grid-cols-2">
@@ -162,13 +173,13 @@ export default function PostsPage() {
               <div className="mt-auto flex flex-wrap gap-2 border-t border-line pt-4">
                 {opened.state === 'review' && <ButtonLink href={`/review#${opened.id}`}>Open in review</ButtonLink>}
                 {opened.state === 'publish_unknown' && <ButtonLink href="/review">Settle it in review</ButtonLink>}
-                {!opened.isTest && opened.state === 'tiktok_ready' && <Button kind="good" busy={busy === 'published'} onClick={() => move(opened, 'published', 'Marked as published.')}>It is live on TikTok</Button>}
+                {!opened.isTest && opened.state === 'tiktok_ready' && <Button kind="good" onClick={() => move(opened, 'published', 'Marked as published.')}>It is live on TikTok</Button>}
                 {!opened.isTest && ['failed', 'rejected', 'skipped', 'draft', 'render'].includes(opened.state) && opened.renderUrl && (
-                  <Button kind="good" busy={busy === 'approved'} onClick={() => move(opened, 'approved', opened.scheduledAt && new Date(opened.scheduledAt) > new Date() ? `Approved for ${when(opened.scheduledAt, brand.timezone)}.` : 'Approved. It goes out in a few minutes.')}>
+                  <Button kind="good" onClick={() => move(opened, 'approved', opened.scheduledAt && new Date(opened.scheduledAt) > new Date() ? `Approved for ${when(opened.scheduledAt, brand.timezone)}.` : 'Approved. It goes out in a few minutes.')}>
                     {opened.scheduledAt && new Date(opened.scheduledAt) > new Date() ? `Approve for ${when(opened.scheduledAt, brand.timezone)}` : opened.state === 'failed' ? 'Send again now' : 'Approve and publish now'}
                   </Button>
                 )}
-                {!opened.isTest && opened.state === 'approved' && <Button kind="plain" busy={busy === 'review'} onClick={() => move(opened, 'review', 'Taken back. It is waiting for review again.')}>Take back approval</Button>}
+                {!opened.isTest && opened.state === 'approved' && <Button kind="plain" onClick={() => move(opened, 'review', 'Taken back. It is waiting for review again.')}>Take back approval</Button>}
                 {opened.renderUrl && <Link href={opened.renderUrl} target="_blank" className="inline-flex min-h-11 items-center px-2 text-accent underline underline-offset-4">Open the file</Link>}
                 <Button kind="danger" className="ml-auto" busy={busy === 'delete'} onClick={() => remove([opened.id])}>Delete</Button>
               </div>

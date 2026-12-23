@@ -465,3 +465,24 @@ async def test_the_dashboards_brand_overview_counts_each_brand_alone(db):
     assert first["nextAt"].endswith("Z") and first["lastDraft"]["made"] == 2 and not first["drafting"]
     assert (second["waiting"], second["scheduled"], second["name"]) == (0, 0, "Second")
     assert second["drafting"] and second["lastDraft"] is None
+
+
+async def test_a_published_post_can_be_deleted_once_its_results_are(publishing):
+    """What the dashboard's lib/delete-posts.ts does, in its order. The record of the sending stays."""
+    from db.models import FIRST_BRAND, Metric, Publication
+
+    Session = publishing["Session"]
+    post_id = await _add(Session, state="published")
+    async with Session() as s:
+        s.add_all([
+            Metric(brand_id=FIRST_BRAND, post_id=post_id, window="24h", reach=10),
+            Publication(brand_id=FIRST_BRAND, post_id=post_id, platform="facebook", status="published"),
+        ])
+        await s.commit()
+    async with Session() as s:
+        await s.execute(text("DELETE FROM metrics WHERE post_id = :id"), {"id": post_id})
+        await s.execute(text("DELETE FROM posts WHERE id = :id"), {"id": post_id})
+        await s.commit()
+    async with Session() as s:
+        assert (await s.execute(text("SELECT count(*) FROM posts WHERE id = :id"), {"id": post_id})).scalar() == 0
+        assert (await s.execute(select(Publication.post_id))).scalars().all() == [None]

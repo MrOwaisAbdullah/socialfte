@@ -1,0 +1,92 @@
+// Approve, reject and delete all, on a real database. Needs a running dashboard whose
+// DATABASE_URL is the throwaway database in TEST_DATABASE_URL. Skipped otherwise. CI always runs it.
+import assert from 'node:assert/strict';
+import { createHmac, randomUUID } from 'node:crypto';
+import { after, before, test } from 'node:test';
+import pg from 'pg';
+
+const URL = process.env.TEST_DATABASE_URL;
+const BASE = process.env.BASE_URL ?? 'http://localhost:3000';
+const skip = !URL || !process.env.SESSION_SECRET;
+const DAY = 86_400_000;
+let db;
+before(() => { if (!skip) db = new pg.Pool({ connectionString: URL }); });
+after(() => db?.end());
+
+async function newBrand() {
+  const id = randomUUID();
+  await db.query("INSERT INTO brands (id, slug, name, status, caps) VALUES ($1, $2, 'Made up', 'active', '{\"instagram\": 2}')", [id, `t-${id}`]);
+  return id;
+}
+async function add(brand, { state = 'review', at = null, test: isTest = false, picture = 'https://example.com/a.jpg', content = {}, claims = [] } = {}) {
+  const { rows: [{ id }] } = await db.query(
+    "INSERT INTO posts (brand_id, platform, format, state, scheduled_at, is_test, render_url) VALUES ($1, 'instagram', 'image', $2, $3, $4, $5) RETURNING id", [brand, state, at, isTest, picture]);
+  await db.query("INSERT INTO draft_versions (brand_id, post_id, version, content, claims, created_by, content_hash) VALUES ($1, $2, 1, $3, $4, 'test', 'h')", [brand, id, JSON.stringify(content), JSON.stringify(claims)]);
+  return id;
+}
+async function call(brand, method, query = '', body) {
+  const token = createHmac('sha256', process.env.SESSION_SECRET).update('socialfte-session').digest('hex');
+  const res = await fetch(`${BASE}/api/review/all${query}`, {
+    method, headers: { cookie: `socialfte_session=${token}`, 'x-brand-id': brand, 'content-type': 'application/json' }, body: body && JSON.stringify(body),
+  });
+  return { status: res.status, data: await res.json() };
+}
+const states = async (brand) => Object.fromEntries((await db.query('SELECT id, state FROM posts WHERE brand_id = $1', [brand])).rows.map((r) => [r.id, r.state]));
+
+test('approving all does what the confirmation said, for that brand alone, and can be undone', { skip }, async () => {
+  const [mine, other] = [await newBrand(), await newBrand()];
+  const planned = new Date(Date.now() + 5 * DAY);
+  const [kept, late, none, isTest, claim, sent] = [
+    await add(mine, { at: planned }), await add(mine, { at: new Date(Date.now() - DAY) }), await add(mine), await add(mine, { test: true }),
+    await add(mine, { claims: [{ text: 'Best', fact_id: randomUUID() }] }), await add(mine, { state: 'published' }),
+  ];
+  const theirs = await add(other);
+  const seen = await call(mine, 'GET', '?states=review&platform=');
+  assert.equal(seen.status, 200);
+  assert.deepEqual([seen.data.total, seen.data.tests, seen.data.approve.count, seen.data.approve.left.claims, seen.data.approveClaims.count], [5, 1, 3, 1, 4]);
+  const newer = await add(mine); // made while the person was reading
+
+  const ask = { brandId: mine, action: 'approve', states: ['review'], seenAt: seen.data.seenAt };
+  assert.equal((await call(other, 'POST', '', ask)).status, 400, 'the brand must be named the same twice');
+  const done = await call(mine, 'POST', '', ask);
+  assert.deepEqual([done.status, done.data.count], [200, 3]);
+  assert.deepEqual(await states(mine), { [kept]: 'approved', [late]: 'approved', [none]: 'approved', [isTest]: 'review', [claim]: 'review', [sent]: 'published', [newer]: 'review' });
+  assert.equal((await states(other))[theirs], 'review');
+  const times = Object.fromEntries((await db.query('SELECT id, scheduled_at FROM posts WHERE brand_id = $1', [mine])).rows.map((r) => [r.id, r.scheduled_at]));
+  assert.equal(times[kept].getTime(), planned.getTime());
+  assert.ok(times[late] > new Date() && times[none] > new Date(), 'nothing goes out at once');
+  const logged = await db.query("SELECT count(*)::int AS n FROM audit_log WHERE brand_id = $1 AND action = 'post_approve'", [mine]);
+  assert.equal(logged.rows[0].n, 3);
+
+  assert.equal((await call(mine, 'POST', '', { brandId: mine, action: 'undo', ids: done.data.ids })).data.count, 3);
+  assert.equal(Object.values(await states(mine)).filter((s) => s === 'review').length, 6);
+});
+
+test('rejecting all needs a reason, leaves tests, and tells the writer nothing by note', { skip }, async () => {
+  const brand = await newBrand();
+  const [one, isTest] = [await add(brand), await add(brand, { test: true })];
+  const { data } = await call(brand, 'GET', '?states=review');
+  const ask = { brandId: brand, action: 'reject', states: ['review'], seenAt: data.seenAt };
+  assert.equal((await call(brand, 'POST', '', ask)).status, 400);
+  assert.equal((await call(brand, 'POST', '', { ...ask, reasonCode: 'not_now' })).data.count, 1);
+  assert.deepEqual(await states(brand), { [one]: 'rejected', [isTest]: 'review' });
+  const { rows } = await db.query('SELECT reason_code, note FROM review_decisions WHERE brand_id = $1', [brand]);
+  assert.deepEqual(rows, [{ reason_code: 'not_now', note: null }]);
+});
+
+test('deleting all takes the tab it was asked for, results included, and never a post being sent', { skip }, async () => {
+  const [brand, other] = [await newBrand(), await newBrand()];
+  const [live, waiting, sending, theirs] = [await add(brand, { state: 'published' }), await add(brand), await add(brand, { state: 'publishing' }), await add(other)];
+  await db.query("INSERT INTO metrics (brand_id, post_id, \"window\", reach) VALUES ($1, $2, '24h', 5)", [brand, live]);
+  await db.query("INSERT INTO publications (brand_id, post_id, platform, status) VALUES ($1, $2, 'instagram', 'published')", [brand, live]);
+  const all = async (list) => {
+    const { data } = await call(brand, 'GET', `?states=${list.join()}`);
+    return call(brand, 'POST', '', { brandId: brand, action: 'delete', states: list, seenAt: data.seenAt });
+  };
+  assert.deepEqual(await all(['published']), { status: 200, data: { count: 1 } });
+  assert.deepEqual(await states(brand), { [waiting]: 'review', [sending]: 'publishing' });
+  assert.equal((await all([])).data.count, 1);
+  assert.deepEqual(await states(brand), { [sending]: 'publishing' });
+  assert.equal((await states(other))[theirs], 'review');
+  assert.equal((await call(brand, 'POST', '', { brandId: brand, action: 'delete', states: ['nonsense'], seenAt: new Date().toISOString() })).status, 400);
+});

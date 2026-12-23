@@ -32,13 +32,22 @@ jobs:
 
   dashboard:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_PASSWORD: test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
     defaults:
       run:
         working-directory: apps/dashboard
     env:
       SESSION_SECRET: ci-session-secret
       RENDER_INTERNAL_SECRET: ci-render-secret
-      DATABASE_URL: postgresql://user:pass@localhost:1/none
+      DATABASE_URL: postgresql://postgres:test@localhost:5432/postgres
+      TEST_DATABASE_URL: postgresql://postgres:test@localhost:5432/postgres
       PUPPETEER_SKIP_DOWNLOAD: "1"
       BASE_URL: http://localhost:3000
     steps:
@@ -47,6 +56,7 @@ jobs:
         with:
           node-version: 24
       - run: npm ci --no-audit --no-fund
+      - run: psql "$DATABASE_URL" -q -v ON_ERROR_STOP=1 -f ../worker/db/schema.sql -f ../worker/db/schema_concepts.sql
       - run: npm run build
       - run: npm run typecheck
       - name: Test

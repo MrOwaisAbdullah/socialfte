@@ -52,11 +52,16 @@ function answer(state, method, path, query, headers, body) {
   if (method !== 'GET') {
     state.sent.push({ method, path, brand: headers['x-brand-id'], body });
     if (path === '/api/brands/select') state.current = body.id;
+    if (path === '/api/review/all') return { count: 120, ids: ['a'] };
     if (path === '/api/brands' && method === 'POST') {
       state.brands = [...state.brands, overview({ ...body, id: NEW })];
       return { id: NEW };
     }
     return { ok: true };
+  }
+  if (path === '/api/review/all') {
+    const plan = (claims) => ({ count: 120 + claims, planned: 40, spread: 80 + claims, last: days(30), left: { test: 1, picture: 0, role: 0, claims: 16 - claims, news: 0 } });
+    return query.get('states') === 'review' ? { seenAt: days(0), total: 137, tests: 1, live: 0, platforms: ['instagram', 'tiktok'], approve: plan(0), approveClaims: plan(16) } : { seenAt: days(0), total: 14, tests: 0, live: 14, platforms: [] };
   }
   if (path === '/api/brands/overview') return { current: state.current, brands: state.brands };
   if (path === '/api/brands') return { current: state.current, brands: state.brands.map(full) };
@@ -105,6 +110,8 @@ async function open(path, { width = 1366, brand = ONE, hold = false } = {}) {
     }
     if (!url.pathname.startsWith('/api/')) return request.continue();
     if (gate && url.pathname !== '/api/brands/overview') await gate;
+    if (request.method() !== 'GET' && state.slow) await state.slow;
+    if (request.method() !== 'GET' && state.refuse) return request.respond({ status: 409, contentType: 'application/json', body: JSON.stringify({ error: state.refuse }) });
     let body = null;
     try { body = JSON.parse(request.postData() ?? 'null'); } catch { /* a file */ }
     request.respond({ contentType: 'application/json', body: JSON.stringify(answer(state, request.method(), url.pathname, url.searchParams, request.headers(), body)) });
@@ -236,6 +243,79 @@ test('home shows the next seven days, the empty ones too', { skip }, async () =>
     await shot(page, `${width}-week`);
     await done();
   }
+});
+
+test('a decision shows at once, however slow the server is, and a refused one comes back', { skip }, async () => {
+  const { page, state, done } = await open('/review');
+  let answer;
+  state.slow = new Promise((resolve) => { answer = resolve; });
+  await page.evaluate(() => { window.firstCard = document.querySelector('article').id; });
+  const started = Date.now();
+  await press(page, 'Approve for', 'article');
+  await page.waitForFunction(() => document.querySelector('article') && document.querySelector('article').id !== window.firstCard, { timeout: 1500 });
+  assert.ok(Date.now() - started < 1500);
+  assert.equal(state.sent.length, 0, 'the server has not answered yet');
+  await sees(page, '1 of 136');
+  // The next one can be decided without waiting for the first.
+  await press(page, 'Reject', 'article');
+  await press(page, 'Wording', 'article');
+  await sees(page, '1 of 135');
+  answer();
+  await page.waitForNetworkIdle();
+  assert.deepEqual(state.sent.map((s) => s.body.action), ['approve', 'reject']);
+  // Refused late: the next post is being read by then and stays.
+  state.slow = new Promise((resolve) => { answer = resolve; });
+  state.refuse = 'This post changed after you opened it.';
+  const reading = await page.$eval('article', (a) => a.id);
+  await press(page, 'Approve', 'article');
+  await page.waitForFunction((id) => document.querySelector('article').id !== id, { timeout: 1500 }, reading);
+  const next = await page.$eval('article', (a) => a.id);
+  answer();
+  await sees(page, 'Not saved: This post changed');
+  assert.equal(await page.$eval('article', (a) => a.id), next, 'what is on screen stays');
+  await press(page, 'Show the post');
+  await page.waitForFunction((id) => document.querySelector('article').id === id, { timeout: 3000 }, reading);
+  assert.match(await page.$eval('article [role=alert]', (a) => a.innerText), /This post changed/);
+  // Refused at once: the same post comes straight back with the reason.
+  state.slow = null;
+  await press(page, 'Approve', 'article');
+  await new Promise((resolve) => setTimeout(resolve, 600));
+  assert.equal(await page.$eval('article', (a) => a.id), reading);
+  assert.match(await page.$eval('article [role=alert]', (a) => a.innerText), /This post changed/);
+  await done();
+});
+
+test('all posts are decided together only after a clear yes', { skip }, async () => {
+  for (const width of [1366, 375]) {
+    const { page, state, done } = await open('/review', { width });
+    await press(page, 'Approve, reject or delete all');
+    await sees(page, '137 posts of Walnut Street Furniture');
+    await press(page, 'Approve all', 'dialog');
+    await sees(page, 'The last one goes out');
+    await sees(page, '16 make a claim');
+    await sees(page, 'TikTok is not connected');
+    await shot(page, `${width}-approve-all`);
+    await press(page, 'Reject all', 'dialog');
+    await sees(page, '136 posts of');
+    await press(page, 'Delete all', 'dialog');
+    await sees(page, 'cannot be undone');
+    await shot(page, `${width}-delete-all`);
+    assert.equal(state.sent.length, 0, 'nothing is sent before the yes');
+    await press(page, 'Approve all', 'dialog');
+    await press(page, 'Approve 120 posts', 'dialog');
+    await sees(page, '120 posts approved.');
+    const [{ path, brand, body }] = state.sent;
+    assert.deepEqual([path, brand, body.brandId, body.action, body.states.join(), body.claimsToo], ['/api/review/all', ONE, ONE, 'approve', 'review', false]);
+    await press(page, 'Undo');
+    await sees(page, 'taken back');
+    await done();
+  }
+  const { page, state, done } = await open('/posts?show=published');
+  await press(page, 'Delete all');
+  await sees(page, '14 are already live');
+  await press(page, 'Cancel', 'dialog');
+  assert.equal(state.sent.length, 0);
+  await done();
 });
 
 test('a link to one draft opens that draft', { skip }, async () => {

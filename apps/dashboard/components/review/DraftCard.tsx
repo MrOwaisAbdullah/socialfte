@@ -36,36 +36,21 @@ function Caption({ text }: { text: string }) {
   );
 }
 
-export default function DraftCard({ item, showBrand, onDone }: { item: Item; showBrand: boolean; onDone: () => Promise<void> }) {
+/** `extra` goes to the server with the decision. */
+export type Decision = { action: string; said: string; extra?: Record<string, unknown> };
+
+export default function DraftCard({ item, showBrand, problem = '', onDecide, onDone }: {
+  item: Item; showBrand: boolean; /** Why the last decision on it was refused. */ problem?: string; onDecide: (decision: Decision) => void; onDone: () => Promise<void>;
+}) {
   const { toast, brands } = useShell();
-  const [busy, setBusy] = useState('');
-  const [error, setError] = useState('');
+  const [error, setError] = useState(problem);
   const [time, setTime] = useState('');
   const [open, setOpen] = useState<Open>(null);
   const [reviewer, setReviewer] = useState('');
   const [asked, setAsked] = useState(false);
   const toggle = (which: Open) => setOpen(open === which ? null : which);
 
-  const send = (action: string, extra: Record<string, unknown> = {}) => api(`/api/review/${item.id}`, {
-    method: 'POST', brandId: item.brandId, body: { action, brandId: item.brandId, contentHash: item.contentHash, ...extra },
-  });
-
-  async function act(action: string, said: string, extra: Record<string, unknown> = {}) {
-    setBusy(action + (extra.when ?? ''));
-    setError('');
-    const reply = await send(action, extra);
-    setBusy('');
-    if (!reply.ok) return setError(reply.error);
-    toast({
-      text: said,
-      action: action === 'approve' ? { label: 'Undo', run: async () => {
-        const undone = await send('undo');
-        toast(undone.ok ? { text: 'Taken back. It is waiting for review again.' } : { text: undone.error, bad: true });
-        await onDone();
-      } } : undefined,
-    });
-    await onDone();
-  }
+  const act = (action: string, said: string, extra?: Record<string, unknown>) => onDecide({ action, said, extra });
 
   function approve(at: Date | null) {
     if (item.reviewRole && !reviewer.trim()) return setError(`Write who is approving. This topic needs ${item.reviewRole}.`);
@@ -147,14 +132,14 @@ export default function DraftCard({ item, showBrand, onDone }: { item: Item; sho
             )}
             <div className="flex flex-wrap gap-2">
               {planned
-                ? <Button kind="good" busy={busy.startsWith('approve')} onClick={() => approve(planned)}>Approve for {when(planned.toISOString(), item.timezone)}</Button>
-                : <Button kind="good" busy={busy.startsWith('approve')} onClick={() => approve(null)}>{item.state === 'failed' ? 'Send again now' : 'Approve and publish now'}</Button>}
-              <Button kind="danger" disabled={!!busy} aria-expanded={open === 'reject'} onClick={() => toggle('reject')}>Reject</Button>
+                ? <Button kind="good" onClick={() => approve(planned)}>Approve for {when(planned.toISOString(), item.timezone)}</Button>
+                : <Button kind="good" onClick={() => approve(null)}>{item.state === 'failed' ? 'Send again now' : 'Approve and publish now'}</Button>}
+              <Button kind="danger" aria-expanded={open === 'reject'} onClick={() => toggle('reject')}>Reject</Button>
             </div>
             <div className="flex flex-wrap gap-2">
-              <Button kind="plain" disabled={!!busy} aria-expanded={open === 'time'} onClick={() => toggle('time')}>Choose another time</Button>
+              <Button kind="plain" aria-expanded={open === 'time'} onClick={() => toggle('time')}>Choose another time</Button>
               <Button kind="plain" aria-expanded={open === 'edit'} onClick={() => toggle('edit')}>Edit</Button>
-              {item.state === 'review' && item.version && item.layout && <Button kind="plain" disabled={!!busy || asked} onClick={again}>{asked ? 'Making another version' : 'Make another version'}</Button>}
+              {item.state === 'review' && item.version && item.layout && <Button kind="plain" disabled={asked} onClick={again}>{asked ? 'Making another version' : 'Make another version'}</Button>}
             </div>
             {open === 'time' && (
               <form className="flex flex-wrap items-end gap-2 rounded-md bg-canvas p-3" onSubmit={(e) => { e.preventDefault(); approve(fromZone(time.slice(0, 10), time.slice(11, 16), item.timezone)); }}>
@@ -162,8 +147,8 @@ export default function DraftCard({ item, showBrand, onDone }: { item: Item; sho
                   <input type="datetime-local" required value={time} onChange={(e) => setTime(e.target.value)} className={INPUT} />
                 </Field>
                 <div className="flex flex-wrap gap-2 pb-[1.4rem]">
-                  <Button type="submit" busy={busy.startsWith('approve')}>Approve for this time</Button>
-                  {planned && <Button kind="plain" disabled={!!busy} onClick={() => approve(null)}>Publish now instead</Button>}
+                  <Button type="submit">Approve for this time</Button>
+                  {planned && <Button kind="plain" onClick={() => approve(null)}>Publish now instead</Button>}
                 </div>
               </form>
             )}
@@ -171,7 +156,7 @@ export default function DraftCard({ item, showBrand, onDone }: { item: Item; sho
               <fieldset className="rounded-md bg-canvas p-3">
                 <legend className="float-left mb-2 w-full font-medium">What is wrong with it? This helps the next drafts.</legend>
                 <div className="clear-left flex flex-wrap gap-2">
-                  {Object.entries(REJECT_REASONS).map(([code, label]) => <Button key={code} kind="plain" disabled={!!busy} onClick={() => act('reject', 'Rejected.', { reasonCode: code })}>{label}</Button>)}
+                  {Object.entries(REJECT_REASONS).map(([code, label]) => <Button key={code} kind="plain" onClick={() => act('reject', 'Rejected.', { reasonCode: code })}>{label}</Button>)}
                 </div>
               </fieldset>
             )}
@@ -182,12 +167,12 @@ export default function DraftCard({ item, showBrand, onDone }: { item: Item; sho
           <div className="flex flex-col gap-2 border-t border-line pt-4">
             <p>{platformName(item.platform)} never confirmed this post. Open the app and look. Is it there?</p>
             <div className="flex flex-wrap gap-2">
-              <Button kind="good" busy={busy === 'live'} onClick={() => act('live', 'Marked as published.')}>Yes, it is live</Button>
-              <Button kind="plain" busy={busy === 'not_live'} onClick={() => act('not_live', 'It will be sent again.')}>No, send it again</Button>
+              <Button kind="good" onClick={() => act('live', 'Marked as published.')}>Yes, it is live</Button>
+              <Button kind="plain" onClick={() => act('not_live', 'It will be sent again.')}>No, send it again</Button>
             </div>
           </div>
         )}
-        {item.state === 'approved' && <div><Button kind="plain" busy={busy === 'undo'} onClick={() => act('undo', 'Taken back. It is waiting for review again.')}>Take back approval</Button></div>}
+        {item.state === 'approved' && <div><Button kind="plain" onClick={() => act('undo', 'Taken back. It is waiting for review again.')}>Take back approval</Button></div>}
         {error && <p role="alert" className="text-bad">{error}</p>}
         {open === 'edit' && <EditPanel item={item} onSaved={onDone} />}
       </div>
